@@ -73,6 +73,7 @@ import HousingLeasingDashboardPage from "@/pages/portals/housing-leasing/Dashboa
 import ManagePropertiesPage from "@/pages/portals/housing-leasing/ManagePropertiesPage";
 import ManageHousingLeasingPage from "@/pages/portals/housing-leasing/ManageHousingLeasingPage";
 import HousingLeasingDetailedPage from "@/pages/portals/housing-leasing/HousingLeasingDetailedPage";
+import HousingOccupantsPage from "@/pages/portals/housing-leasing/HousingOccupantsPage";
 import HousingManageRentPaymentListPage from "@/pages/portals/housing-leasing/ManageRentPaymentListPage";
 import HousingManageRentPaymentAgreementPage from "@/pages/portals/housing-leasing/ManageRentPaymentAgreementPage";
 import HousingRentAgreement2MonthlyRentPage from "@/pages/portals/housing-leasing/RentAgreement2MonthlyRentPage";
@@ -827,6 +828,16 @@ export function AppRoutes() {
             <PortalRouteGuard portalKey="housingLeasing">
               <PermissionRouteGuard permKey="housingleasing.show_leasing_detail">
                 <HousingLeasingDetailedPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/occupants"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_occupants">
+                <HousingOccupantsPage />
               </PermissionRouteGuard>
             </PortalRouteGuard>
           }

@@ -13,7 +13,6 @@ const HEADERS = [
   "Year",
   "Month",
   "Base Rent",
-  "CAM Charges",
   "Adjustment",
   "Total",
   "Paid",
@@ -85,7 +84,6 @@ export default function MonthlyBillingActivitySection({ unitId }: { unitId: numb
                   <td className="whitespace-nowrap px-3 py-2">{row.year ?? "N/A"}</td>
                   <td className="whitespace-nowrap px-3 py-2">{row.month ?? "N/A"}</td>
                   <td className="whitespace-nowrap px-3 py-2">{money(row.total_rent)}</td>
-                  <td className="whitespace-nowrap px-3 py-2">{row.total_cam ?? 0}</td>
                   <td className="whitespace-nowrap px-3 py-2">{money(row.total_adjustment)}</td>
                   <td className="whitespace-nowrap px-3 py-2">{money(row.total_payment)}</td>
                   <td className="whitespace-nowrap px-3 py-2">{row.paid ? "Yes" : "No"}</td>

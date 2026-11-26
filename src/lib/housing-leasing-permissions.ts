@@ -43,6 +43,7 @@ export const HOUSING_LEASING_PAGE_PERMISSION_KEYS: Record<string, string> = {
   "/housing-leasing/lease-monitor/next-month-rent-change": "housingleasing.show_lease_monitor",
   "/housing-leasing/lease-monitor/lease-expiry-breakdown": "housingleasing.show_lease_monitor",
   "/housing-leasing/reports": "housingleasing.show_leasing_reports",
+  "/housing-leasing/occupants": "housingleasing.show_occupants",
   "/housing-leasing/bulk-upload/rent": "housingleasing.show_leasing_bulk_upload",
   "/housing-leasing/bulk-upload/accounting": "housingleasing.show_leasing_bulk_upload",
   "/housing-leasing/bulk-upload/lease-details": "housingleasing.show_leasing_bulk_upload",

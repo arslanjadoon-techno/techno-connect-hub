@@ -17,4 +17,7 @@ export type {
   AddHousingOccupantRequest,
   ShiftHousingOccupantRequest,
   RemoveHousingOccupantRequest,
+  SetHousingOccupantPointOfContactRequest,
+  HousingAppliance,
+  SaveHousingAppliancesRequest,
 } from "./types";

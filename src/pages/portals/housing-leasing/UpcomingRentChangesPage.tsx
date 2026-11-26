@@ -87,7 +87,6 @@ export default function UpcomingRentChangesPage() {
         "unitId",
         "unitName",
         "marketName",
-        "tier",
         "curTotal",
         "newTotal",
         "diff",
@@ -98,7 +97,6 @@ export default function UpcomingRentChangesPage() {
         unitId: "Unit ID",
         unitName: "Unit",
         marketName: "Market",
-        tier: "Tier",
         curTotal: "Current Total",
         newTotal: "New Total",
         diff: "Change",
@@ -152,7 +150,6 @@ export default function UpcomingRentChangesPage() {
                   "Unit",
                   "Unit ID",
                   "Market",
-                  "Tier",
                   "Current Total",
                   "New Total",
                   "Change",
@@ -172,13 +169,13 @@ export default function UpcomingRentChangesPage() {
             <tbody className="divide-y">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center">
+                  <td colSpan={9} className="py-12 text-center">
                     <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
                   </td>
                 </tr>
               ) : rows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={9} className="py-12 text-center text-sm text-muted-foreground">
                     {data.length === 0
                       ? `No rent changes scheduled for ${nextMonthName()}`
                       : "No results match your search"}
@@ -203,7 +200,6 @@ export default function UpcomingRentChangesPage() {
                       <td className="px-3 py-2 capitalize">{r.unitName?.toLowerCase() ?? "—"}</td>
                       <td className="px-3 py-2 font-medium">{r.unitId}</td>
                       <td className="px-3 py-2 capitalize">{r.marketName?.toLowerCase() ?? "—"}</td>
-                      <td className="px-3 py-2">{r.tier ?? "—"}</td>
                       <td className="px-3 py-2">${fmt(r.curTotal)}</td>
                       <td className="px-3 py-2 font-semibold">${fmt(r.newTotal)}</td>
                       <td className="px-3 py-2">

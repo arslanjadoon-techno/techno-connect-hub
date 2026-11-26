@@ -130,7 +130,7 @@ export default function HousingLeaseExpiryBreakdownPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50">
               <tr>
-                {["Unit Name", "Market", "Expiry Date", "Days Left", "Tier", "Action"].map((h) => (
+                {["Unit Name", "Market", "Expiry Date", "Days Left", "Action"].map((h) => (
                   <th
                     key={h}
                     className="whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold text-muted-foreground"
@@ -143,7 +143,7 @@ export default function HousingLeaseExpiryBreakdownPage() {
             <tbody className="divide-y">
               {selectedList.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={5} className="py-12 text-center text-sm text-muted-foreground">
                     No leases in this category
                   </td>
                 </tr>
@@ -160,7 +160,6 @@ export default function HousingLeaseExpiryBreakdownPage() {
                         {row.daysLeft}d
                       </Badge>
                     </td>
-                    <td className="px-3 py-2">{row.tier ?? "—"}</td>
                     <td className="px-3 py-2">
                       <Button
                         size="sm"

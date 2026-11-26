@@ -2,7 +2,7 @@
  * Mirrors TechnoComm.DTO.HousingLeaseJoined exactly (camelCased - ASP.NET's
  * default System.Text.Json naming policy). One row = one housing unit's full
  * lease record, joined across HousingLeaseData / HousingOwnersAccount /
- * HousingLandlord / HousingPropertyManagement / HousingFinancialStaticFigures
+ * HousingLandlord / HousingFinancialStaticFigures
  * / the pre-existing House registry (unitId == House.Id, joined live against
  * userManagementContext.Houses - no local HousingUnits table).
  *
@@ -25,16 +25,23 @@ export interface HousingLeaseRecord {
   bankInformation?: string | null;
   entityName?: string | null;
   ownerEmail?: string | null;
+  tenantEmployeeId?: number | null;
+  housePocName?: string | null;
+  housePocPhone?: string | null;
+  housePocEmail?: string | null;
   createdAt?: string | null;
   lease_Term?: string | null;
   start_Date?: string | null;
   expiry_Due?: string | null;
   isDeleted?: boolean | null;
   deletedAt?: string | null;
-  // Agreement Clauses, Housing-specific (not a copy of Leasing's commercial-lease
-  // clauses) - free-text tag lists, comma-separated.
+  // Kept but unused after the Appliances section moved to the structured
+  // housing_appliances table (see HousingAppliance below).
   appliancesByOwner?: string | null;
   appliancesByTenant?: string | null;
+  numberOfRooms?: number | null;
+  numberOfRestrooms?: number | null;
+  totalSqFt?: number | null;
 
   // HousingOwnersAccount
   ownerAccountNumber?: string | null;
@@ -50,6 +57,9 @@ export interface HousingLeaseRecord {
   ownerPaymentMode?: string | null;
   ownerBankName?: string | null;
   ownerCheckAddress?: string | null;
+  portalUsername?: string | null;
+  portalPassword?: string | null;
+  portalLink?: string | null;
   landlordId?: number | null;
 
   // HousingLandlord
@@ -60,17 +70,13 @@ export interface HousingLeaseRecord {
   landLordAddress?: string | null;
   landLordIndividualOrCompany?: string | null;
   landLordPointOfContact?: string | null;
-
-  // HousingPropertyManagement
-  propertyMgtName?: string | null;
-  propertyMgtPointOfContact?: string | null;
-  propertyMgtEmail?: string | null;
-  propertyMgtPhoneNumber?: string | null;
-  propertyMgtAddress?: string | null;
+  website?: string | null;
 
   // HousingFinancialStaticFigures
   security_deposit?: number | null;
-  tier?: string | null;
+  noticeToVacate?: string | null;
+  penaltyForBreakingLease?: string | null;
+  lastMonthRentDeposit?: number | null;
   assignmentDate?: string | null;
   leaseSignedBy?: string | null;
   takeOverDate?: string | null;
@@ -109,7 +115,6 @@ export interface HousingUpcomingRentChange {
   unitId?: number | null;
   unitName?: string | null;
   marketName?: string | null;
-  tier?: string | null;
   currentMonthlyRent?: number | null;
   currentCamCharges?: number | null;
   currentOtherCharges?: number | null;
@@ -206,6 +211,9 @@ export interface NewHousingLeaseAgreement {
   camCharges: string | number;
   adjustments?: string | number;
   otherCharges?: string | number;
+  utilities?: string | number;
+  rentDueDate?: string;
+  paymentFrequency?: string;
   comments?: string;
   startDate: string;
   endDate: string;
@@ -219,6 +227,9 @@ export interface HousingLeaseRentAgreement {
   monthlyRent?: number | null;
   camCharges?: number | null;
   otherCharges?: number | null;
+  utilities?: number | null;
+  rentDueDate?: string | null;
+  paymentFrequency?: string | null;
   comments?: string | null;
   [key: string]: unknown;
 }
@@ -243,10 +254,12 @@ export interface HousingOccupant {
   userId: number;
   employeeName?: string | null;
   employeeEmail?: string | null;
+  employeePhone?: string | null;
   moveInDate: string;
   moveOutDate?: string | null;
   status?: string | null;
   remarks?: string | null;
+  isPointOfContact: boolean;
 }
 
 export interface AddHousingOccupantRequest {
@@ -254,6 +267,12 @@ export interface AddHousingOccupantRequest {
   userId: number;
   moveInDate: string;
   remarks?: string | null;
+  isPointOfContact?: boolean;
+}
+
+export interface SetHousingOccupantPointOfContactRequest {
+  occupantId: number;
+  isPointOfContact: boolean;
 }
 
 export interface ShiftHousingOccupantRequest {
@@ -267,4 +286,24 @@ export interface RemoveHousingOccupantRequest {
   occupantId: number;
   moveOutDate: string;
   remarks?: string | null;
+}
+
+/** Mirrors TechnoComm.Modal.HousingAppliance exactly (camelCased). One row per
+ * appliance per unit - replaces the old free-text appliancesByOwner/Tenant
+ * fields with a structured per-item Landlord/Tenant assignment. */
+export interface HousingAppliance {
+  id?: number;
+  unitId: number;
+  applianceName: string;
+  responsibleParty: string;
+  isCustom: boolean;
+}
+
+export interface SaveHousingAppliancesRequest {
+  unitId: number;
+  appliances: {
+    applianceName: string;
+    responsibleParty: string;
+    isCustom: boolean;
+  }[];
 }

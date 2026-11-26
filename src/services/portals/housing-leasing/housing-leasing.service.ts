@@ -21,6 +21,9 @@ import type {
   AddHousingOccupantRequest,
   ShiftHousingOccupantRequest,
   RemoveHousingOccupantRequest,
+  SetHousingOccupantPointOfContactRequest,
+  HousingAppliance,
+  SaveHousingAppliancesRequest,
 } from "./types";
 
 /**
@@ -495,6 +498,32 @@ export class HousingLeasingService {
     return this.request(HOUSING_LEASING_API_PATHS.removeHousingOccupant, {
       method: "POST",
       body: data,
+    });
+  }
+
+  async setHousingOccupantPointOfContact(
+    data: SetHousingOccupantPointOfContactRequest,
+  ): Promise<unknown> {
+    return this.request(HOUSING_LEASING_API_PATHS.setHousingOccupantPointOfContact, {
+      method: "POST",
+      body: data,
+    });
+  }
+
+  // ---------- Appliances ---------- //
+
+  async getHousingAppliances(unitId: number): Promise<HousingAppliance[]> {
+    const data = await this.request<HousingAppliance[]>(
+      HOUSING_LEASING_API_PATHS.getHousingAppliances,
+      { query: { UnitId: unitId } },
+    );
+    return Array.isArray(data) ? data : [];
+  }
+
+  async saveHousingAppliances(data: SaveHousingAppliancesRequest): Promise<unknown> {
+    return this.request(HOUSING_LEASING_API_PATHS.saveHousingAppliances, {
+      method: "POST",
+      body: { UnitId: data.unitId, Appliances: data.appliances },
     });
   }
 }

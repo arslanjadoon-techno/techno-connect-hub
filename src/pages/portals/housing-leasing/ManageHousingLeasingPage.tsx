@@ -49,7 +49,6 @@ const EXPORT_COLUMNS = [
   "landLordEmail",
   "landLordAddress",
   "landLordIndividualOrCompany",
-  "tier",
   "assignmentDate",
   "leaseSignedBy",
   "takeOverDate",
@@ -107,7 +106,6 @@ interface Row extends HousingLeaseRecord {
 const filterCache = {
   search: "",
   market: "all",
-  tier: "all",
   status: "all",
   locationKey: null as string | null,
 };
@@ -124,7 +122,6 @@ export default function ManageHousingLeasingPage() {
 
   const [search, setSearch] = useState(returning ? filterCache.search : "");
   const [market, setMarket] = useState(returning ? filterCache.market : "all");
-  const [tier, setTier] = useState(returning ? filterCache.tier : "all");
   const [status, setStatus] = useState(returning ? filterCache.status : "all");
 
   useEffect(() => {
@@ -134,9 +131,8 @@ export default function ManageHousingLeasingPage() {
   useEffect(() => {
     filterCache.search = search;
     filterCache.market = market;
-    filterCache.tier = tier;
     filterCache.status = status;
-  }, [search, market, tier, status]);
+  }, [search, market, status]);
 
   const fetchData = async (options?: { force?: boolean }) => {
     setLoading(true);
@@ -168,11 +164,6 @@ export default function ManageHousingLeasingPage() {
     () => [...new Set(allLeases.map((l) => normalizeMarket(l.marketName)).filter(Boolean))].sort(),
     [allLeases],
   );
-  const tierOptions = useMemo(
-    () => [...new Set(allLeases.map((l) => l.tier).filter(Boolean) as string[])].sort(),
-    [allLeases],
-  );
-
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return rows.filter((item) => {
@@ -185,17 +176,11 @@ export default function ManageHousingLeasingPage() {
           item.landLordEmail?.toLowerCase().includes(q) ||
           item.landLordName?.toLowerCase().includes(q) ||
           item.landLordAddress?.toLowerCase().includes(q) ||
-          item.ownerAccountTitle?.toLowerCase().includes(q) ||
-          item.propertyMgtName?.toLowerCase().includes(q) ||
-          item.propertyMgtPointOfContact?.toLowerCase().includes(q) ||
-          item.propertyMgtEmail?.toLowerCase().includes(q) ||
-          item.propertyMgtPhoneNumber?.includes(search) ||
-          item.propertyMgtAddress?.toLowerCase().includes(q)
+          item.ownerAccountTitle?.toLowerCase().includes(q)
         )
       )
         return false;
       if (market !== "all" && normalizeMarket(item.marketName) !== normalizeMarket(market)) return false;
-      if (tier !== "all" && item.tier !== tier) return false;
       if (status === "active" && item.effectiveStatus !== "Active") return false;
       if (status === "expired" && item.effectiveStatus !== "Expired") return false;
       if (status === "expiring" && item.effectiveStatus !== "Expiring Soon") return false;
@@ -203,7 +188,7 @@ export default function ManageHousingLeasingPage() {
       if (status === "doorclosure" && item.effectiveStatus !== "Door Closure") return false;
       return true;
     });
-  }, [rows, search, market, tier, status]);
+  }, [rows, search, market, status]);
 
   const columns: Column<Row>[] = [
     {
@@ -229,23 +214,8 @@ export default function ManageHousingLeasingPage() {
       accessor: (r) => <span className="capitalize">{r.marketName?.toLowerCase() || "—"}</span>,
     },
     {
-      key: "tier",
-      header: "Tier",
-      accessor: (r) =>
-        r.tier ? (
-          <Badge
-            variant="outline"
-            className="border-indigo-300 bg-indigo-50 text-indigo-800 dark:bg-indigo-950/30 dark:text-indigo-400"
-          >
-            {r.tier}
-          </Badge>
-        ) : (
-          "—"
-        ),
-    },
-    {
       key: "entity",
-      header: "Entity name",
+      header: "Tenant name",
       accessor: (r) => (
         <span className="capitalize text-muted-foreground">
           {r.entityName?.toLowerCase() || "—"}
@@ -367,19 +337,6 @@ export default function ManageHousingLeasingPage() {
             {marketOptions.map((m) => (
               <SelectItem key={m} value={m}>
                 {m.toLowerCase()}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={tier} onValueChange={setTier}>
-          <SelectTrigger className="h-9 w-36">
-            <SelectValue placeholder="Tier" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All tiers</SelectItem>
-            {tierOptions.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t}
               </SelectItem>
             ))}
           </SelectContent>

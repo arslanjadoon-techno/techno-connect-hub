@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 
-type FieldType = "text" | "date" | "select" | "textarea" | "email" | "number";
+type FieldType = "text" | "date" | "select" | "textarea" | "email" | "number" | "password";
 
 interface EditableFieldProps {
   label: string;
@@ -71,7 +71,9 @@ export default function EditableField({
                   ? "email"
                   : type === "number"
                     ? "number"
-                    : "text"
+                    : type === "password"
+                      ? "password"
+                      : "text"
             }
             value={value}
             onChange={(e) => onChange(e.target.value)}
@@ -84,7 +86,9 @@ export default function EditableField({
           {displayValue ?? show(value)}
         </Badge>
       ) : (
-        <p className="text-sm">{displayValue ?? show(value)}</p>
+        <p className="text-sm">
+          {type === "password" && value ? "••••••••" : (displayValue ?? show(value))}
+        </p>
       )}
     </div>
   );
