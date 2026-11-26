@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+﻿import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
   housingLeasingService,
   type HousingLeaseRecord,
   type HousingLeaseRentAgreement,
+  type HousingAppliance,
   type HousingOccupant,
 } from "@/services/portals/housing-leasing";
 import { housesService } from "@/services/portals/commission";
@@ -29,21 +30,6 @@ import AttachmentsSection from "./components/AttachmentsSection";
 import MissingDocumentsSection from "./components/MissingDocumentsSection";
 import { useCanShow, useCanWrite } from "@/lib/housing-leasing-permissions";
 
-const ENTITY_OPTIONS = [
-  "Texas Mobile PCS LLC",
-  "Techno CA LLC",
-  "Techno Communications LLC",
-  "Active Wireless",
-  "MDH Estates LLC",
-  "MDY Estates LLC",
-  "Techno Oklahoma",
-  "Techno GA LLC",
-  "Techno Kentucky",
-  "Techno Portland",
-  "Techno Florida",
-  "TMDH WIRELESS LLC",
-  "Old Dealer",
-];
 const LEASE_TYPE_OPTIONS = [
   "Month to Month",
   "Master Lease",
@@ -51,16 +37,21 @@ const LEASE_TYPE_OPTIONS = [
   "Extension/Amendment",
   "Option Period",
 ];
-const PAYMENT_MODE_OPTIONS = [
-  "CORP PAY",
-  "AUTO DEBIT",
-  "PORTAL PAYMENT",
-  "CHECK PAYMENT",
-  "WIRE TRANSFER",
-  "Hold",
-  "COMPENSATION",
-  "PENDING",
+// Default appliance checklist - always shown even before anything's been
+// saved for a unit, so admins see the full list to assign on first edit.
+// Custom rows (added via the "Add item" control) are appended after these.
+const FIXED_APPLIANCES = [
+  "Refrigerator",
+  "Washing Machine",
+  "Dryer",
+  "Microwave",
+  "Dishwasher",
+  "Cooking Range",
+  "HVAC",
+  "Maintenance",
 ];
+
+const PAYMENT_MODE_OPTIONS = ["ACH", "Check Payment", "Portal Payment / Zillow"];
 
 // Mirrors the local `House` interface in commission/HousesPage.tsx - the
 // @/lib/api/client House type only declares the legacy flat stateName/
@@ -87,8 +78,13 @@ interface House {
 const AGREEMENT_TOTAL = (a: {
   monthlyRent?: number | null;
   camCharges?: number | null;
+  utilities?: number | null;
   otherCharges?: number | null;
-}) => (Number(a.monthlyRent) || 0) + (Number(a.camCharges) || 0) + (Number(a.otherCharges) || 0);
+}) =>
+  (Number(a.monthlyRent) || 0) +
+  (Number(a.camCharges) || 0) +
+  (Number(a.utilities) || 0) +
+  (Number(a.otherCharges) || 0);
 
 const money = (v?: number | null) =>
   v == null || Number.isNaN(Number(v)) ? "—" : Number(v).toFixed(2);
@@ -133,6 +129,9 @@ export default function HousingLeasingDetailedPage() {
     monthlyRent: "",
     camCharges: "",
     otherCharges: "",
+    utilities: "",
+    rentDueDate: "",
+    paymentFrequency: "",
     startDate: "",
     endDate: "",
     comments: "",
@@ -140,7 +139,9 @@ export default function HousingLeasingDetailedPage() {
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [savingRemarks, setSavingRemarks] = useState(false);
 
-  // Occupants
+  // Occupants - full add/shift/remove management, same as HousingOccupantsPage
+  // (the separate page stays available too, for a focused view of one unit's
+  // full history).
   const [occupants, setOccupants] = useState<HousingOccupant[]>([]);
   const [loadingOccupants, setLoadingOccupants] = useState(false);
   const [addingOccupant, setAddingOccupant] = useState(false);
@@ -152,11 +153,21 @@ export default function HousingLeasingDetailedPage() {
     new Date().toISOString().slice(0, 10),
   );
   const [newOccupantRemarks, setNewOccupantRemarks] = useState("");
+  const [newOccupantIsPoc, setNewOccupantIsPoc] = useState(false);
   const [savingOccupant, setSavingOccupant] = useState(false);
+  const [togglingPocId, setTogglingPocId] = useState<number | null>(null);
   const [shiftingOccupantId, setShiftingOccupantId] = useState<number | null>(null);
   const [shiftTargetUnitId, setShiftTargetUnitId] = useState("");
   const [shiftMoveDate, setShiftMoveDate] = useState(new Date().toISOString().slice(0, 10));
   const [shiftRemarks, setShiftRemarks] = useState("");
+
+  // Appliance Details - one row per appliance, each with its own
+  // Landlord/Tenant assignment. Saved immediately via its own button (not
+  // gated behind the page's Edit/Save toggle), same pattern as Remarks.
+  const [appliances, setAppliances] = useState<HousingAppliance[]>([]);
+  const [loadingAppliances, setLoadingAppliances] = useState(false);
+  const [savingAppliances, setSavingAppliances] = useState(false);
+  const [newApplianceName, setNewApplianceName] = useState("");
 
   // Section-level permissions. Each section's Card is omitted entirely when
   // "hide"; its fields stay read-only (even while the page is in Edit mode)
@@ -168,8 +179,8 @@ export default function HousingLeasingDetailedPage() {
   const canWriteRemarks = useCanWrite("housingleasing.edit_lease_expiration_remarks");
   const canShowLandlordInfo = useCanShow("housingleasing.edit_landlord_information");
   const canWriteLandlordInfo = useCanWrite("housingleasing.edit_landlord_information");
-  const canShowPropertyMgmt = useCanShow("housingleasing.edit_property_management_information");
-  const canWritePropertyMgmt = useCanWrite("housingleasing.edit_property_management_information");
+  const canShowTenantDetails = useCanShow("housingleasing.edit_tenant_details");
+  const canWriteTenantDetails = useCanWrite("housingleasing.edit_tenant_details");
   const canShowBilling = useCanShow("housingleasing.edit_landlord_billing_details");
   const canWriteBilling = useCanWrite("housingleasing.edit_landlord_billing_details");
   const canShowFinancial = useCanShow("housingleasing.edit_lease_agreement_and_financial_details");
@@ -178,15 +189,21 @@ export default function HousingLeasingDetailedPage() {
   const canWriteClauses = useCanWrite("housingleasing.edit_agreement_clauses");
   const canShowOccupants = useCanShow("housingleasing.edit_occupants");
   const canWriteOccupants = useCanWrite("housingleasing.edit_occupants");
+  const canShowOtherDetails = useCanShow("housingleasing.edit_other_details");
+  const canWriteOtherDetails = useCanWrite("housingleasing.edit_other_details");
+  const canShowRoomSpecification = useCanShow("housingleasing.edit_room_specification");
+  const canWriteRoomSpecification = useCanWrite("housingleasing.edit_room_specification");
   const anyWriteAccess =
     canWriteGeneralInfo ||
     canWriteLeaseStatus ||
     canWriteRemarks ||
     canWriteLandlordInfo ||
-    canWritePropertyMgmt ||
+    canWriteTenantDetails ||
     canWriteBilling ||
     canWriteFinancial ||
-    canWriteClauses;
+    canWriteClauses ||
+    canWriteOtherDetails ||
+    canWriteRoomSpecification;
 
   // When a house has no Housing lease row yet (brand new property, never saved
   // from this page before), GetHousingLeasingInfo won't return anything for it -
@@ -267,6 +284,15 @@ export default function HousingLeasingDetailedPage() {
     ? Math.floor((new Date(leaseData.expiry_Due).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
     : null;
 
+  // EditableField always hands back a raw string (even for type="number"
+  // inputs) - the backend's int?/int fields need an actual number or null,
+  // not the string "" or "12".
+  const toNullableNumber = (v: unknown): number | null => {
+    if (v === "" || v === null || v === undefined) return null;
+    const n = Number(v);
+    return Number.isNaN(n) ? null : n;
+  };
+
   const handleSave = async () => {
     if (!formData || !leaseData) return;
     setSaving(true);
@@ -285,6 +311,12 @@ export default function HousingLeasingDetailedPage() {
           formData.commencementDateRent?.trim() === "" ? null : formData.commencementDateRent,
         leaseStatusDate:
           formData.leaseStatusDate?.trim() === "" ? null : formData.leaseStatusDate,
+        security_deposit: toNullableNumber(formData.security_deposit),
+        lastMonthRentDeposit: toNullableNumber(formData.lastMonthRentDeposit),
+        numberOfRooms: toNullableNumber(formData.numberOfRooms),
+        numberOfRestrooms: toNullableNumber(formData.numberOfRestrooms),
+        totalSqFt: toNullableNumber(formData.totalSqFt),
+        tenantEmployeeId: toNullableNumber(formData.tenantEmployeeId),
         isDeleted: false,
       };
       await housingLeasingService.postHousingLeasingInfo(payload);
@@ -346,6 +378,9 @@ export default function HousingLeasingDetailedPage() {
         monthlyRent: "",
         camCharges: "",
         otherCharges: "",
+        utilities: "",
+        rentDueDate: "",
+        paymentFrequency: "",
         startDate: "",
         endDate: "",
         comments: "",
@@ -420,6 +455,7 @@ export default function HousingLeasingDetailedPage() {
     setSelectedEmployee(null);
     setNewOccupantMoveIn(new Date().toISOString().slice(0, 10));
     setNewOccupantRemarks("");
+    setNewOccupantIsPoc(false);
   };
 
   const handleAddOccupant = async () => {
@@ -434,6 +470,7 @@ export default function HousingLeasingDetailedPage() {
         userId: selectedEmployee.id,
         moveInDate: newOccupantMoveIn,
         remarks: newOccupantRemarks || null,
+        isPointOfContact: newOccupantIsPoc,
       });
       toast.success(`${selectedEmployee.fullName} added as an occupant.`);
       resetAddOccupantForm();
@@ -494,6 +531,100 @@ export default function HousingLeasingDetailedPage() {
     }
   };
 
+  const handleTogglePoc = async (occupant: HousingOccupant) => {
+    setTogglingPocId(occupant.id);
+    try {
+      await housingLeasingService.setHousingOccupantPointOfContact({
+        occupantId: occupant.id,
+        isPointOfContact: !occupant.isPointOfContact,
+      });
+      setOccupants((prev) =>
+        prev.map((o) => (o.id === occupant.id ? { ...o, isPointOfContact: !o.isPointOfContact } : o)),
+      );
+    } catch (error) {
+      toast.error((error as Error).message || "Failed to update Point of Contact.");
+    } finally {
+      setTogglingPocId(null);
+    }
+  };
+
+  const loadAppliances = useCallback(async () => {
+    if (!Number.isFinite(unitId)) return;
+    setLoadingAppliances(true);
+    try {
+      const data = await housingLeasingService.getHousingAppliances(unitId);
+      // Merge the 8 fixed defaults (so they always show up, even unsaved yet)
+      // with whatever's already saved - saved rows win, in whichever order
+      // the fixed list defines, followed by any custom rows already saved.
+      const byName = new Map(data.map((a) => [a.applianceName, a]));
+      const merged: HousingAppliance[] = FIXED_APPLIANCES.map(
+        (name) =>
+          byName.get(name) ?? {
+            unitId,
+            applianceName: name,
+            responsibleParty: "Landlord",
+            isCustom: false,
+          },
+      );
+      for (const row of data) {
+        if (!FIXED_APPLIANCES.includes(row.applianceName)) merged.push(row);
+      }
+      setAppliances(merged);
+    } catch (error) {
+      console.error("Error loading appliances:", error);
+    } finally {
+      setLoadingAppliances(false);
+    }
+  }, [unitId]);
+
+  useEffect(() => {
+    loadAppliances();
+  }, [loadAppliances]);
+
+  const setApplianceResponsible = (name: string, responsibleParty: string) => {
+    setAppliances((prev) =>
+      prev.map((a) => (a.applianceName === name ? { ...a, responsibleParty } : a)),
+    );
+  };
+
+  const addCustomAppliance = () => {
+    const name = newApplianceName.trim();
+    if (!name) return;
+    if (appliances.some((a) => a.applianceName.toLowerCase() === name.toLowerCase())) {
+      toast.error("That appliance is already in the list.");
+      return;
+    }
+    setAppliances((prev) => [
+      ...prev,
+      { unitId, applianceName: name, responsibleParty: "Landlord", isCustom: true },
+    ]);
+    setNewApplianceName("");
+  };
+
+  const removeCustomAppliance = (name: string) => {
+    setAppliances((prev) => prev.filter((a) => a.applianceName !== name));
+  };
+
+  const saveAppliances = async () => {
+    if (!Number.isFinite(unitId)) return;
+    setSavingAppliances(true);
+    try {
+      await housingLeasingService.saveHousingAppliances({
+        unitId,
+        appliances: appliances.map((a) => ({
+          applianceName: a.applianceName,
+          responsibleParty: a.responsibleParty,
+          isCustom: a.isCustom,
+        })),
+      });
+      toast.success("Appliance details saved.");
+    } catch (error) {
+      toast.error(`Failed to save: ${(error as Error).message}`);
+    } finally {
+      setSavingAppliances(false);
+    }
+  };
+
   if (pageLoading || !formData) {
     return (
       <div className="flex h-[80vh] flex-col items-center justify-center gap-3 text-muted-foreground">
@@ -530,7 +661,6 @@ export default function HousingLeasingDetailedPage() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-bold">{leaseData.unitName}</h1>
-                {leaseData.tier && <Badge className="uppercase">{leaseData.tier}</Badge>}
                 <span className="text-sm font-medium text-muted-foreground">
                   {leaseData.unitId}
                 </span>
@@ -631,14 +761,6 @@ export default function HousingLeasingDetailedPage() {
                 onChange={(v) => set("lease_Term", v)}
               />
               <EditableField
-                label="Tenant / Entity Name"
-                value={f.entityName ?? ""}
-                editing={isEditing && canWriteGeneralInfo}
-                type="select"
-                options={ENTITY_OPTIONS}
-                onChange={(v) => set("entityName", v)}
-              />
-              <EditableField
                 label="Lease Signed By"
                 value={f.leaseSignedBy ?? ""}
                 editing={isEditing && canWriteGeneralInfo}
@@ -649,7 +771,6 @@ export default function HousingLeasingDetailedPage() {
                 value={leaseData.districtName ?? ""}
                 editing={false}
               />
-              <EditableField label="Tier" value={leaseData.tier ?? ""} editing={false} />
               <EditableField
                 label="Lease Status"
                 value={f.leaseStatus ?? ""}
@@ -696,7 +817,7 @@ export default function HousingLeasingDetailedPage() {
             {(remarksBy || remarksEditDate) && (
               <p className="mt-2 text-xs text-muted-foreground">
                 {remarksBy && <>Added by: {remarksBy}</>}
-                {remarksBy && remarksEditDate && " · "}
+                {remarksBy && remarksEditDate && " Â· "}
                 {remarksEditDate && <>Last edited: {new Date(remarksEditDate).toLocaleString()}</>}
               </p>
             )}
@@ -704,132 +825,176 @@ export default function HousingLeasingDetailedPage() {
         )}
       </div>
 
-      {/* Landlord Information */}
-      {canShowLandlordInfo && (
+      {/* Tenant Details - split out of General Information so access can be
+          granted independently (e.g. HR vs. leasing staff). */}
+      {canShowTenantDetails && (
         <Card className="p-4">
-          <h2 className="mb-3 text-base font-bold">Landlord Information</h2>
+          <h2 className="mb-3 text-base font-bold">Tenant Details</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <EditableField
-              label="Landlord Name"
+              label="Lessee / Signatory Name"
+              value={f.entityName ?? ""}
+              editing={isEditing && canWriteTenantDetails}
+              onChange={(v) => set("entityName", v)}
+            />
+            <EditableField
+              label="Employee ID"
+              value={String(f.tenantEmployeeId ?? "")}
+              editing={isEditing && canWriteTenantDetails}
+              type="number"
+              onChange={(v) => set("tenantEmployeeId", v)}
+            />
+            <EditableField
+              label="House POC Name"
+              value={f.housePocName ?? ""}
+              editing={isEditing && canWriteTenantDetails}
+              onChange={(v) => set("housePocName", v)}
+            />
+            <EditableField
+              label="House POC Phone"
+              value={f.housePocPhone ?? ""}
+              editing={isEditing && canWriteTenantDetails}
+              onChange={(v) => set("housePocPhone", v)}
+            />
+            <EditableField
+              label="House POC Email"
+              value={f.housePocEmail ?? ""}
+              editing={isEditing && canWriteTenantDetails}
+              type="email"
+              onChange={(v) => set("housePocEmail", v)}
+            />
+          </div>
+        </Card>
+      )}
+
+      {/* Landlord Details (renamed from Landlord Information) - trimmed to
+          the fields this spec actually wants shown; landLordContactNumber/
+          landLordAddress/landLordIndividualOrCompany stay in the DB, unused,
+          same non-destructive pattern as AppliancesByOwner/Tenant. */}
+      {canShowLandlordInfo && (
+        <Card className="p-4">
+          <h2 className="mb-3 text-base font-bold">Landlord Details</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <EditableField
+              label="Landlord / Residence Name"
               value={f.landLordName ?? ""}
               editing={isEditing && canWriteLandlordInfo}
               onChange={(v) => set("landLordName", v)}
             />
             <EditableField
-              label="Point of Contact"
+              label="POC Name"
               value={f.landLordPointOfContact ?? ""}
               editing={isEditing && canWriteLandlordInfo}
               onChange={(v) => set("landLordPointOfContact", v)}
             />
             <EditableField
-              label="Phone Number"
-              value={f.landLordContactNumber ?? ""}
-              editing={isEditing && canWriteLandlordInfo}
-              onChange={(v) => set("landLordContactNumber", v)}
-            />
-            <EditableField
-              label="Email"
+              label="POC Email"
               value={f.landLordEmail ?? ""}
               editing={isEditing && canWriteLandlordInfo}
               type="email"
               onChange={(v) => set("landLordEmail", v)}
             />
             <EditableField
-              label="Address"
-              value={f.landLordAddress ?? ""}
+              label="Website"
+              value={f.website ?? ""}
               editing={isEditing && canWriteLandlordInfo}
-              type="textarea"
-              onChange={(v) => set("landLordAddress", v)}
+              onChange={(v) => set("website", v)}
             />
           </div>
         </Card>
       )}
 
-      {/* Property Management Information */}
-      {canShowPropertyMgmt && (
-        <Card className="p-4">
-          <h2 className="mb-3 text-base font-bold">Property Management Information</h2>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            <EditableField
-              label="Property Management Name"
-              value={f.propertyMgtName ?? ""}
-              editing={isEditing && canWritePropertyMgmt}
-              onChange={(v) => set("propertyMgtName", v)}
-            />
-            <EditableField
-              label="Point of Contact"
-              value={f.propertyMgtPointOfContact ?? ""}
-              editing={isEditing && canWritePropertyMgmt}
-              onChange={(v) => set("propertyMgtPointOfContact", v)}
-            />
-            <EditableField
-              label="Email"
-              value={f.propertyMgtEmail ?? ""}
-              editing={isEditing && canWritePropertyMgmt}
-              type="email"
-              onChange={(v) => set("propertyMgtEmail", v)}
-            />
-            <EditableField
-              label="Phone Number"
-              value={f.propertyMgtPhoneNumber ?? ""}
-              editing={isEditing && canWritePropertyMgmt}
-              onChange={(v) => set("propertyMgtPhoneNumber", v)}
-            />
-            <EditableField
-              label="Address"
-              value={f.propertyMgtAddress ?? ""}
-              editing={isEditing && canWritePropertyMgmt}
-              type="textarea"
-              onChange={(v) => set("propertyMgtAddress", v)}
-            />
-          </div>
-        </Card>
-      )}
-
-      {/* Landlord Billing Details */}
+      {/* Billing Details (renamed from Landlord Billing Details) - a Payment
+          Method selector shows only the fields relevant to that method. All
+          three methods' fields stay in HousingOwnersAccount regardless of
+          which is selected, so switching methods doesn't lose data already
+          entered for the others. */}
       {canShowBilling && (
         <Card className="p-4">
-          <h2 className="mb-3 text-base font-bold">Landlord Billing Details</h2>
+          <h2 className="mb-3 text-base font-bold">Billing Details</h2>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             <EditableField
-              label="Bank Name"
-              value={f.ownerBankName ?? ""}
-              editing={isEditing && canWriteBilling}
-              onChange={(v) => set("ownerBankName", v)}
-            />
-            <EditableField
-              label="Account Title"
-              value={f.ownerAccountTitle ?? ""}
-              editing={isEditing && canWriteBilling}
-              onChange={(v) => set("ownerAccountTitle", v)}
-            />
-            <EditableField
-              label="Routing Number"
-              value={f.ownerRoutingNumber ?? ""}
-              editing={isEditing && canWriteBilling}
-              onChange={(v) => set("ownerRoutingNumber", v)}
-            />
-            <EditableField
-              label="Account Number"
-              value={f.ownerAccountNumber ?? ""}
-              editing={isEditing && canWriteBilling}
-              onChange={(v) => set("ownerAccountNumber", v)}
-            />
-            <EditableField
-              label="Billing / Cheque Address"
-              value={f.ownerCheckAddress ?? ""}
-              editing={isEditing && canWriteBilling}
-              type="textarea"
-              onChange={(v) => set("ownerCheckAddress", v)}
-            />
-            <EditableField
-              label="Payment Mode"
+              label="Payment Method"
               value={f.ownerPaymentMode ?? ""}
               editing={isEditing && canWriteBilling}
               type="select"
               options={PAYMENT_MODE_OPTIONS}
               onChange={(v) => set("ownerPaymentMode", v)}
             />
+          </div>
+
+          {f.ownerPaymentMode === "ACH" && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              <EditableField
+                label="Account Title"
+                value={f.ownerAccountTitle ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("ownerAccountTitle", v)}
+              />
+              <EditableField
+                label="Routing Number"
+                value={f.ownerRoutingNumber ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("ownerRoutingNumber", v)}
+              />
+              <EditableField
+                label="Account Number"
+                value={f.ownerAccountNumber ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("ownerAccountNumber", v)}
+              />
+              <EditableField
+                label="Bank Name"
+                value={f.ownerBankName ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("ownerBankName", v)}
+              />
+            </div>
+          )}
+
+          {f.ownerPaymentMode === "Check Payment" && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <EditableField
+                label="Account Title"
+                value={f.ownerAccountTitle ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("ownerAccountTitle", v)}
+              />
+              <EditableField
+                label="Address"
+                value={f.ownerCheckAddress ?? ""}
+                editing={isEditing && canWriteBilling}
+                type="textarea"
+                onChange={(v) => set("ownerCheckAddress", v)}
+              />
+            </div>
+          )}
+
+          {f.ownerPaymentMode === "Portal Payment / Zillow" && (
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <EditableField
+                label="Username"
+                value={f.portalUsername ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("portalUsername", v)}
+              />
+              <EditableField
+                label="Password"
+                value={f.portalPassword ?? ""}
+                editing={isEditing && canWriteBilling}
+                type="password"
+                onChange={(v) => set("portalPassword", v)}
+              />
+              <EditableField
+                label="Portal Link"
+                value={f.portalLink ?? ""}
+                editing={isEditing && canWriteBilling}
+                onChange={(v) => set("portalLink", v)}
+              />
+            </div>
+          )}
+
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <EditableField
               label="Remarks"
               value={f.landLordRemarks ?? ""}
@@ -842,11 +1007,11 @@ export default function HousingLeasingDetailedPage() {
         </Card>
       )}
 
-      {/* Financial Details - Rent Agreements */}
+      {/* Rent Details/Method - Rent Agreements (renamed from Financial Details) */}
       {canShowFinancial && (
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-bold">Lease Agreement &mdash; Financial Details</h2>
+          <h2 className="text-base font-bold">Rent Details/Method</h2>
           {canWriteFinancial && (
             <Button size="sm" variant="outline" onClick={() => setAddingAgreement(true)}>
               <Plus className="mr-1.5 h-4 w-4" /> Add Agreement
@@ -857,18 +1022,25 @@ export default function HousingLeasingDetailedPage() {
         {addingAgreement && canWriteFinancial && (
           <Card className="mb-3 grid grid-cols-2 gap-2 p-3 sm:grid-cols-3 lg:grid-cols-6">
             <EditableField
-              label="Monthly Rent"
+              label="Base Rent"
               value={newAgreement.monthlyRent}
               editing
               type="number"
               onChange={(v) => setNewAgreement((a) => ({ ...a, monthlyRent: v }))}
             />
             <EditableField
-              label="CAM Charges"
+              label="CAM"
               value={newAgreement.camCharges}
               editing
               type="number"
               onChange={(v) => setNewAgreement((a) => ({ ...a, camCharges: v }))}
+            />
+            <EditableField
+              label="Utilities"
+              value={newAgreement.utilities}
+              editing
+              type="number"
+              onChange={(v) => setNewAgreement((a) => ({ ...a, utilities: v }))}
             />
             <EditableField
               label="Other Charges"
@@ -876,6 +1048,20 @@ export default function HousingLeasingDetailedPage() {
               editing
               type="number"
               onChange={(v) => setNewAgreement((a) => ({ ...a, otherCharges: v }))}
+            />
+            <EditableField
+              label="Rent Due Date"
+              value={newAgreement.rentDueDate}
+              editing
+              onChange={(v) => setNewAgreement((a) => ({ ...a, rentDueDate: v }))}
+            />
+            <EditableField
+              label="Payment Frequency"
+              value={newAgreement.paymentFrequency}
+              editing
+              type="select"
+              options={["Monthly", "Bi-Yearly", "Yearly"]}
+              onChange={(v) => setNewAgreement((a) => ({ ...a, paymentFrequency: v }))}
             />
             <EditableField
               label="Start Date"
@@ -913,12 +1099,15 @@ export default function HousingLeasingDetailedPage() {
             <thead className="bg-muted/50">
               <tr>
                 {[
-                  "Monthly Rent",
-                  "CAM Charges",
+                  "Base Rent",
+                  "CAM",
+                  "Utilities",
                   "Other Charges",
                   "Total",
                   "Start Date",
                   "End Date",
+                  "Rent Due Date",
+                  "Payment Frequency",
                   "Comments",
                   "",
                 ].map((h) => (
@@ -934,7 +1123,7 @@ export default function HousingLeasingDetailedPage() {
             <tbody className="divide-y">
               {agreements.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-sm text-muted-foreground">
+                  <td colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
                     No records added yet.
                   </td>
                 </tr>
@@ -976,6 +1165,19 @@ export default function HousingLeasingDetailedPage() {
                             <input
                               type="number"
                               className="h-8 w-24 rounded border border-input px-2 text-sm"
+                              value={agreementForm.utilities ?? ""}
+                              onChange={(e) =>
+                                setAgreementForm((p) => ({
+                                  ...p,
+                                  utilities: Number(e.target.value),
+                                }))
+                              }
+                            />
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <input
+                              type="number"
+                              className="h-8 w-24 rounded border border-input px-2 text-sm"
                               value={agreementForm.otherCharges ?? ""}
                               onChange={(e) =>
                                 setAgreementForm((p) => ({
@@ -1005,6 +1207,29 @@ export default function HousingLeasingDetailedPage() {
                                 setAgreementForm((p) => ({ ...p, endDate: e.target.value }))
                               }
                             />
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <input
+                              className="h-8 w-28 rounded border border-input px-2 text-sm"
+                              value={(agreementForm.rentDueDate as string) ?? ""}
+                              onChange={(e) =>
+                                setAgreementForm((p) => ({ ...p, rentDueDate: e.target.value }))
+                              }
+                            />
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <select
+                              className="h-8 w-32 rounded border border-input px-2 text-sm"
+                              value={(agreementForm.paymentFrequency as string) ?? ""}
+                              onChange={(e) =>
+                                setAgreementForm((p) => ({ ...p, paymentFrequency: e.target.value }))
+                              }
+                            >
+                              <option value="">—</option>
+                              <option value="Monthly">Monthly</option>
+                              <option value="Bi-Yearly">Bi-Yearly</option>
+                              <option value="Yearly">Yearly</option>
+                            </select>
                           </td>
                           <td className="px-3 py-1.5">
                             <input
@@ -1040,10 +1265,13 @@ export default function HousingLeasingDetailedPage() {
                         <>
                           <td className="px-3 py-2">{money(a.monthlyRent)}</td>
                           <td className="px-3 py-2">{money(a.camCharges)}</td>
+                          <td className="px-3 py-2">{money(a.utilities)}</td>
                           <td className="px-3 py-2">{money(a.otherCharges)}</td>
                           <td className="px-3 py-2 font-medium">{money(AGREEMENT_TOTAL(a))}</td>
                           <td className="px-3 py-2">{a.startDate?.split("T")[0] || "—"}</td>
                           <td className="px-3 py-2">{a.endDate?.split("T")[0] || "—"}</td>
+                          <td className="px-3 py-2">{(a.rentDueDate as string) || "—"}</td>
+                          <td className="px-3 py-2">{(a.paymentFrequency as string) || "—"}</td>
                           <td className="max-w-[20ch] whitespace-normal break-words px-3 py-2">
                             {(a.comments as string) || "—"}
                           </td>
@@ -1086,26 +1314,151 @@ export default function HousingLeasingDetailedPage() {
       </Card>
       )}
 
-      {/* Agreement Clauses - Housing-specific, not a copy of Leasing's
-          commercial-lease clauses (HVAC/Exclusivity/Termination/etc don't apply
-          to employee housing). Free-text tag lists instead. */}
+      {/* Appliance Details - one row per appliance (8 fixed + any custom rows),
+          each with its own Landlord/Tenant assignment. Saved immediately via
+          its own button, not gated behind the page's Edit/Save toggle - same
+          pattern as Remarks. */}
       {canShowClauses && (
       <Card className="p-4">
-        <h2 className="mb-3 text-base font-bold">Agreement Clauses</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-base font-bold">Appliance Details</h2>
+          {canWriteClauses && (
+            <Button size="sm" onClick={saveAppliances} disabled={savingAppliances}>
+              {savingAppliances ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Check className="mr-1.5 h-4 w-4" />
+              )}
+              Save
+            </Button>
+          )}
+        </div>
+
+        {loadingAppliances ? (
+          <p className="text-sm text-muted-foreground">Loading appliances...</p>
+        ) : (
+          <div className="space-y-2">
+            <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-1 text-xs font-semibold text-muted-foreground sm:grid-cols-[1fr_220px_32px]">
+              <span>Appliance</span>
+              <span>Responsible Party</span>
+              <span />
+            </div>
+            {appliances.map((a) => (
+              <div
+                key={a.applianceName}
+                className="grid grid-cols-[1fr_auto_auto] items-center gap-3 rounded-md border px-3 py-2 sm:grid-cols-[1fr_220px_32px]"
+              >
+                <span className="text-sm">{a.applianceName}</span>
+                {canWriteClauses ? (
+                  <Select
+                    value={a.responsibleParty}
+                    onValueChange={(v) => setApplianceResponsible(a.applianceName, v)}
+                  >
+                    <SelectTrigger className="h-8">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Landlord">Landlord</SelectItem>
+                      <SelectItem value="Tenant">Tenant</SelectItem>
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <Badge variant="outline">{a.responsibleParty}</Badge>
+                )}
+                {canWriteClauses && a.isCustom ? (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7 text-destructive"
+                    onClick={() => removeCustomAppliance(a.applianceName)}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </Button>
+                ) : (
+                  <span />
+                )}
+              </div>
+            ))}
+            {canWriteClauses && (
+              <div className="flex gap-2 pt-1">
+                <Input
+                  value={newApplianceName}
+                  onChange={(e) => setNewApplianceName(e.target.value)}
+                  placeholder="Add another appliance..."
+                  className="h-9"
+                />
+                <Button size="sm" variant="outline" onClick={addCustomAppliance}>
+                  <Plus className="mr-1 h-3.5 w-3.5" /> Add item
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+      )}
+
+      {/* Other Details - lease-level fields with no home elsewhere (Security
+          Deposit is read from the pre-existing HousingFinancialStaticFigures
+          row shared with Basic Rent/CAM/Other Charges). */}
+      {canShowOtherDetails && (
+      <Card className="p-4">
+        <h2 className="mb-3 text-base font-bold">Other Details</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <EditableField
-            label="Appliances by Owner"
-            value={f.appliancesByOwner ?? ""}
-            editing={isEditing && canWriteClauses}
-            onChange={(v) => set("appliancesByOwner", v)}
-            maxLength={1000}
+            label="Security Deposit"
+            value={String(f.security_deposit ?? "")}
+            editing={isEditing && canWriteOtherDetails}
+            type="number"
+            onChange={(v) => set("security_deposit", v)}
           />
           <EditableField
-            label="Appliances by Tenant"
-            value={f.appliancesByTenant ?? ""}
-            editing={isEditing && canWriteClauses}
-            onChange={(v) => set("appliancesByTenant", v)}
-            maxLength={1000}
+            label="Notice to Vacate"
+            value={f.noticeToVacate ?? ""}
+            editing={isEditing && canWriteOtherDetails}
+            onChange={(v) => set("noticeToVacate", v)}
+          />
+          <EditableField
+            label="Penalty for Breaking Lease"
+            value={f.penaltyForBreakingLease ?? ""}
+            editing={isEditing && canWriteOtherDetails}
+            onChange={(v) => set("penaltyForBreakingLease", v)}
+          />
+          <EditableField
+            label="Last Month Rent Deposit"
+            value={String(f.lastMonthRentDeposit ?? "")}
+            editing={isEditing && canWriteOtherDetails}
+            type="number"
+            onChange={(v) => set("lastMonthRentDeposit", v)}
+          />
+        </div>
+      </Card>
+      )}
+
+      {/* Room Specification */}
+      {canShowRoomSpecification && (
+      <Card className="p-4">
+        <h2 className="mb-3 text-base font-bold">Room Specification</h2>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <EditableField
+            label="No. of Rooms"
+            value={String(f.numberOfRooms ?? "")}
+            editing={isEditing && canWriteRoomSpecification}
+            type="number"
+            onChange={(v) => set("numberOfRooms", v)}
+          />
+          <EditableField
+            label="No. of Restrooms"
+            value={String(f.numberOfRestrooms ?? "")}
+            editing={isEditing && canWriteRoomSpecification}
+            type="number"
+            onChange={(v) => set("numberOfRestrooms", v)}
+          />
+          <EditableField
+            label="Total Sq.Ft."
+            value={String(f.totalSqFt ?? "")}
+            editing={isEditing && canWriteRoomSpecification}
+            type="number"
+            onChange={(v) => set("totalSqFt", v)}
           />
         </div>
       </Card>
@@ -1122,16 +1475,27 @@ export default function HousingLeasingDetailedPage() {
       {/* Occupants - employees currently/previously living in this unit. Add,
           Shift (move to another unit - closes this row and opens a new one
           there) and Remove all act immediately (not gated behind the page's
-          Edit/Save toggle), same as the Remarks section above. */}
+          Edit/Save toggle), same as the Remarks section above. The separate
+          Occupants page (linked via "View Full History") offers the same
+          management for a focused, single-unit view. */}
       {canShowOccupants && (
       <Card className="p-4">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-bold">Occupants</h2>
-          {canWriteOccupants && !addingOccupant && (
-            <Button size="sm" variant="outline" onClick={() => setAddingOccupant(true)}>
-              <Plus className="mr-1 h-3.5 w-3.5" /> Add Occupant
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => navigate(`/housing-leasing/occupants?unitId=${unitId}`)}
+            >
+              View Full History &rarr;
             </Button>
-          )}
+            {canWriteOccupants && !addingOccupant && (
+              <Button size="sm" variant="outline" onClick={() => setAddingOccupant(true)}>
+                <Plus className="mr-1 h-3.5 w-3.5" /> Add Occupant
+              </Button>
+            )}
+          </div>
         </div>
 
         {addingOccupant && (
@@ -1207,6 +1571,23 @@ export default function HousingLeasingDetailedPage() {
                 />
               </div>
             </div>
+            <div>
+              <div className="mb-1 text-xs font-semibold text-muted-foreground">
+                Point of Contact
+              </div>
+              <Select
+                value={newOccupantIsPoc ? "Yes" : "No"}
+                onValueChange={(v) => setNewOccupantIsPoc(v === "Yes")}
+              >
+                <SelectTrigger className="h-9 w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="Yes">Yes</SelectItem>
+                  <SelectItem value="No">No</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div className="flex justify-end gap-2">
               <Button size="sm" variant="ghost" onClick={resetAddOccupantForm}>
                 Cancel
@@ -1227,12 +1608,15 @@ export default function HousingLeasingDetailedPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b text-left text-xs font-semibold text-muted-foreground">
-                  <th className="py-2">Employee</th>
-                  <th className="py-2">Move In</th>
-                  <th className="py-2">Move Out</th>
-                  <th className="py-2">Status</th>
-                  <th className="py-2">Remarks</th>
-                  {canWriteOccupants && <th className="py-2 text-right">Actions</th>}
+                  <th className="px-3 py-2">Name</th>
+                  <th className="px-3 py-2">Emp ID</th>
+                  <th className="px-3 py-2">Phone Number</th>
+                  <th className="px-3 py-2">POC</th>
+                  <th className="px-3 py-2">Move In</th>
+                  <th className="px-3 py-2">Move Out</th>
+                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Remarks</th>
+                  {canWriteOccupants && <th className="px-3 py-2 text-right">Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -1244,13 +1628,34 @@ export default function HousingLeasingDetailedPage() {
                   return (
                     <Fragment key={o.id}>
                       <tr className="border-b last:border-0">
-                        <td className="py-2">
+                        <td className="px-3 py-2">
                           <div>{o.employeeName ?? `User #${o.userId}`}</div>
                           <div className="text-xs text-muted-foreground">{o.employeeEmail}</div>
                         </td>
-                        <td className="py-2">{o.moveInDate?.slice(0, 10)}</td>
-                        <td className="py-2">{o.moveOutDate?.slice(0, 10) ?? "—"}</td>
-                        <td className="py-2">
+                        <td className="px-3 py-2">{o.userId}</td>
+                        <td className="px-3 py-2">{o.employeePhone ?? "—"}</td>
+                        <td className="px-3 py-2">
+                          {canWriteOccupants ? (
+                            <Select
+                              value={o.isPointOfContact ? "Yes" : "No"}
+                              onValueChange={() => handleTogglePoc(o)}
+                              disabled={togglingPocId === o.id}
+                            >
+                              <SelectTrigger className="h-8 w-20">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="Yes">Yes</SelectItem>
+                                <SelectItem value="No">No</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          ) : (
+                            <span className="text-sm">{o.isPointOfContact ? "Yes" : "No"}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>
+                        <td className="px-3 py-2">{o.moveOutDate?.slice(0, 10) ?? "—"}</td>
+                        <td className="px-3 py-2">
                           <Badge
                             variant="outline"
                             className={
@@ -1262,9 +1667,9 @@ export default function HousingLeasingDetailedPage() {
                             {o.status ?? (isActive ? "Active" : "Moved Out")}
                           </Badge>
                         </td>
-                        <td className="py-2">{o.remarks ?? "—"}</td>
+                        <td className="px-3 py-2">{o.remarks ?? "—"}</td>
                         {canWriteOccupants && (
-                          <td className="py-2 text-right">
+                          <td className="px-3 py-2 text-right">
                             {isActive && (
                               <div className="flex justify-end gap-2">
                                 <Button
@@ -1294,7 +1699,7 @@ export default function HousingLeasingDetailedPage() {
                       </tr>
                       {shiftingOccupantId === o.id && (
                         <tr>
-                          <td colSpan={canWriteOccupants ? 6 : 5} className="pb-3">
+                          <td colSpan={canWriteOccupants ? 9 : 8} className="pb-3">
                             <div className="flex flex-wrap items-end gap-3 rounded-md border p-3">
                               <div className="min-w-[200px]">
                                 <div className="mb-1 text-xs font-semibold text-muted-foreground">

@@ -219,6 +219,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
         ],
       },
       { title: "Reports", url: "/housing-leasing/reports", icon: FileSpreadsheet },
+      { title: "Occupants", url: "/housing-leasing/occupants", icon: UsersIcon },
       {
         title: "Bulk Upload",
         url: "/housing-leasing/bulk-upload/rent",

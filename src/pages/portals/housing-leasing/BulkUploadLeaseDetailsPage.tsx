@@ -15,15 +15,19 @@ import BulkUploadCard from "./components/BulkUploadCard";
 
 const SECTIONS = [
   "General Information",
-  "Agreement Clause",
-  "Property Management Information",
-  "Landlord Information",
+  "Tenant Details",
+  "Landlord Details",
+  "Rent Details/Method",
+  "Billing Details",
+  "Other Details",
+  "Room Specification",
 ] as const;
 
 // Mirrors HousingLeaseDetailExcelTemplate (Enums/HousingLeaseEnums.cs) exactly -
-// "UNIT ID" instead of Leasing's "TECH ID", and (per HousingLeaseEnums.cs /
-// HousingLeasingService.cs) no Market Manager / Market Manager Phone Number
-// columns in General Information - no Housing backend equivalent.
+// "UNIT ID" instead of Leasing's "TECH ID". Appliances Details (structured,
+// 8 fixed rows per unit in a separate table) and Occupants (needs Emp ID ->
+// user-id resolution plus the duplicate-active-assignment rule) don't fit
+// this one-row-per-unit upsert pattern and aren't bulk-uploadable yet.
 const SECTION_COLUMNS: Record<string, string[]> = {
   "General Information": [
     "UNIT ID",
@@ -33,27 +37,49 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Take Over Date",
     "Commencement Date Rent",
     "Lease Type",
-    "Tenant / Entity Name",
     "Lease Signed By",
     "Status Date",
   ],
-  "Agreement Clause": ["UNIT ID", "Appliances by Owner", "Appliances by Tenant"],
-  "Property Management Information": [
+  "Tenant Details": [
     "UNIT ID",
-    "Property Mgt Name",
-    "Point of Contact",
-    "Email",
-    "Phone Number",
-    "Address",
+    "Lessee/Signatory Name",
+    "Employee ID",
+    "House POC Name",
+    "House POC Phone",
+    "House POC Email",
   ],
-  "Landlord Information": [
+  "Landlord Details": ["UNIT ID", "Landlord/Residence Name", "POC Name", "POC Email", "Website"],
+  "Rent Details/Method": [
     "UNIT ID",
-    "Landlord",
-    "Point of Contact",
-    "Email",
-    "Phone Number",
-    "Address",
+    "Base Rent",
+    "CAM",
+    "Utilities",
+    "Other Charges",
+    "Rent Start Date",
+    "Rent End Date",
+    "Rent Due Date",
+    "Payment Frequency",
   ],
+  "Billing Details": [
+    "UNIT ID",
+    "Payment Method",
+    "Account Title",
+    "Routing Number",
+    "Account Number",
+    "Bank Name",
+    "Address",
+    "Username",
+    "Password",
+    "Portal Link",
+  ],
+  "Other Details": [
+    "UNIT ID",
+    "Security Deposit",
+    "Notice to Vacate",
+    "Penalty for Breaking Lease",
+    "Last Month Rent Deposit",
+  ],
+  "Room Specification": ["UNIT ID", "No. of Rooms", "No. of Restrooms", "Total Sq.Ft."],
 };
 
 function downloadTemplate(section: string) {
