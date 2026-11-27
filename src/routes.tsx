@@ -68,6 +68,22 @@ import ManageLeasingPage from "@/pages/portals/leasing/ManageLeasingPage";
 import AddStorePage from "@/pages/portals/leasing/AddStorePage";
 import LeasingDetailedPage from "@/pages/portals/leasing/LeasingDetailedPage";
 
+// ---------- Housing Leasing Portal ---------- //
+import HousingLeasingDashboardPage from "@/pages/portals/housing-leasing/DashboardPage";
+import ManagePropertiesPage from "@/pages/portals/housing-leasing/ManagePropertiesPage";
+import ManageHousingLeasingPage from "@/pages/portals/housing-leasing/ManageHousingLeasingPage";
+import HousingLeasingDetailedPage from "@/pages/portals/housing-leasing/HousingLeasingDetailedPage";
+import HousingOccupantsPage from "@/pages/portals/housing-leasing/HousingOccupantsPage";
+import HousingManageRentPaymentListPage from "@/pages/portals/housing-leasing/ManageRentPaymentListPage";
+import HousingManageRentPaymentAgreementPage from "@/pages/portals/housing-leasing/ManageRentPaymentAgreementPage";
+import HousingRentAgreement2MonthlyRentPage from "@/pages/portals/housing-leasing/RentAgreement2MonthlyRentPage";
+import HousingUpcomingRentChangesPage from "@/pages/portals/housing-leasing/UpcomingRentChangesPage";
+import HousingLeaseExpiryBreakdownPage from "@/pages/portals/housing-leasing/HousingLeaseExpiryBreakdownPage";
+import HousingLeasingReportsPage from "@/pages/portals/housing-leasing/ReportsPage";
+import HousingBulkUploadRentPage from "@/pages/portals/housing-leasing/BulkUploadRentPage";
+import HousingBulkUploadAccountingPage from "@/pages/portals/housing-leasing/BulkUploadAccountingPage";
+import HousingBulkUploadLeaseDetailsPage from "@/pages/portals/housing-leasing/BulkUploadLeaseDetailsPage";
+
 // ---------- Leave Portal ---------- //
 import RequestLeavePage from "@/pages/portals/leave-management/RequestLeave";
 import ApproveLeavePage from "@/pages/portals/leave-management/ApproveLeave";
@@ -91,6 +107,12 @@ import {
   canAccessSurveillanceReports,
   getSurveillanceDefaultRoute,
 } from "@/services/portals/surveillance/types";
+
+// ---------- Recon Portal ---------- //
+import SummaryReportPage from "@/pages/portals/recon/SummaryReportPage";
+import LoomisReportPage from "@/pages/portals/recon/LoomisReportPage";
+import SalesReportPage from "@/pages/portals/recon/SalesReportPage";
+import CardPointerPage from "@/pages/portals/recon/CardPointerPage";
 
 // ---------- User manager ---------- //
 import UsersPage from "@/pages/user-manager/UsersPage";
@@ -280,9 +302,11 @@ function PortalRouteGuard({ portalKey, children }: { portalKey: string; children
             (target === "surveillance" &&
               (pNorm.includes("surveil") || pNorm === "surveillance")) ||
             (target === "leasing" && pNorm.includes("leas")) ||
+            (target === "housingleasing" && pNorm.includes("housingleas")) ||
             (target === "commission" && pNorm.includes("commiss")) ||
             (target === "ranker" && pNorm.includes("rank")) ||
-            (target === "reporting" && pNorm.includes("report"))
+            (target === "reporting" && pNorm.includes("report")) ||
+            (target === "recon" && pNorm.includes("recon"))
           );
         }) ||
         access.some((p: any) => {
@@ -296,9 +320,11 @@ function PortalRouteGuard({ portalKey, children }: { portalKey: string; children
             (target === "surveillance" &&
               (pNorm.includes("surveil") || pNorm === "surveillance")) ||
             (target === "leasing" && pNorm.includes("leas")) ||
+            (target === "housingleasing" && pNorm.includes("housingleas")) ||
             (target === "commission" && pNorm.includes("commiss")) ||
             (target === "ranker" && pNorm.includes("rank")) ||
-            (target === "reporting" && pNorm.includes("report"))
+            (target === "reporting" && pNorm.includes("report")) ||
+            (target === "recon" && pNorm.includes("recon"))
           );
         });
     }
@@ -658,7 +684,7 @@ export function AppRoutes() {
           path="/leasing/add-store"
           element={
             <PortalRouteGuard portalKey="leasing">
-              <PermissionRouteGuard permKey="leasing.show_manage_leasing">
+              <PermissionRouteGuard permKey="leasing.show_add_store">
                 <AddStorePage />
               </PermissionRouteGuard>
             </PortalRouteGuard>
@@ -670,6 +696,148 @@ export function AppRoutes() {
             <PortalRouteGuard portalKey="leasing">
               <PermissionRouteGuard permKey="leasing.show_leasing_detail">
                 <LeasingDetailedPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+
+        {/* ---------- Housing Leasing Portal ---------- */}
+        <Route
+          path="/housing-leasing/dashboard"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_leasing_dashboard">
+                <HousingLeasingDashboardPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/manage-properties"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_manage_properties">
+                <ManagePropertiesPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/manage-housing-leasing"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_manage_leasing">
+                <ManageHousingLeasingPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/manage-rent-payment-list"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_rentpayment_list">
+                <HousingManageRentPaymentListPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/manage-rent-payment-agreement"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_rent_agreement">
+                <HousingManageRentPaymentAgreementPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/rent-agreement-to-monthly-rent"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_rent_agreement_table">
+                <HousingRentAgreement2MonthlyRentPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/lease-monitor/next-month-rent-change"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_lease_monitor">
+                <HousingUpcomingRentChangesPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/lease-monitor/lease-expiry-breakdown"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_lease_monitor">
+                <HousingLeaseExpiryBreakdownPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/reports"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_leasing_reports">
+                <HousingLeasingReportsPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/bulk-upload/rent"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_leasing_bulk_upload">
+                <HousingBulkUploadRentPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/bulk-upload/accounting"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_leasing_bulk_upload">
+                <HousingBulkUploadAccountingPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/bulk-upload/lease-details"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_leasing_bulk_upload">
+                <HousingBulkUploadLeaseDetailsPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/detail/:unitId"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_leasing_detail">
+                <HousingLeasingDetailedPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/occupants"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_occupants">
+                <HousingOccupantsPage />
               </PermissionRouteGuard>
             </PortalRouteGuard>
           }
@@ -916,6 +1084,48 @@ export function AppRoutes() {
           element={
             <PortalRouteGuard portalKey="surveillance">
               <SurveillanceNoAccessPage />
+            </PortalRouteGuard>
+          }
+        />
+
+        {/* ---------- Recon Portal ---------- */}
+        <Route
+          path="/recon"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <Navigate to="/recon/summary-report" replace />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/summary-report"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <SummaryReportPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/loomis-report"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <LoomisReportPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/sales-report"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <SalesReportPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/card-pointer"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <CardPointerPage />
             </PortalRouteGuard>
           }
         />

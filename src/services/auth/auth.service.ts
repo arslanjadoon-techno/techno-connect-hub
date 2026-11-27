@@ -17,7 +17,11 @@ export class AuthService {
    * 3. 2FA Bypassed -> direct token + user
    */
   totpLogin(email: string, password: string) {
-    return http.post<TotpLoginResponseData>(AUTH_PATHS.totpLogin, { email, password }, false);
+    return http.post<TotpLoginResponseData>(
+      AUTH_PATHS.totpLogin,
+      { email, password, platform: "web" },
+      false,
+    );
   }
 
   /**
