@@ -181,6 +181,39 @@ export interface CardPointerRow {
   status: CardPointerStatus;
 }
 
+export interface ReconFileType {
+  id: number;
+  name: string;
+  description: string;
+}
+
+export interface ReconUploadResult {
+  fileType: number;
+  fileName: string;
+  totalRows: number;
+  insertedRows: number;
+  updatedRows: number;
+  duplicateRows: number;
+}
+
+export interface ReconMappingType {
+  id: number;
+  name: string;
+}
+
+export interface ReconMappingRequest {
+  mappingTypeId: number;
+  mappingKey: string;
+  market?: string | null;
+  storeCode?: string | null;
+  storeName?: string | null;
+  account?: string | null;
+}
+
+export interface ReconMapping extends ReconMappingRequest {
+  id: number;
+}
+
 export interface ReconStoreDirectoryInfo {
   responsible: string;
   address: string;

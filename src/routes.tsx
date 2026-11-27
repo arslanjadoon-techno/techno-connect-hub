@@ -112,6 +112,9 @@ import SummaryReportPage from "@/pages/portals/recon/SummaryReportPage";
 import LoomisReportPage from "@/pages/portals/recon/LoomisReportPage";
 import SalesReportPage from "@/pages/portals/recon/SalesReportPage";
 import CardPointerPage from "@/pages/portals/recon/CardPointerPage";
+import ReconUploaderPage from "@/pages/portals/recon/ReconUploaderPage";
+import ReconMappingPage from "@/pages/portals/recon/ReconMappingPage";
+import ReconDataPage from "@/pages/portals/recon/ReconDataPage";
 
 // ---------- User manager ---------- //
 import UsersPage from "@/pages/user-manager/UsersPage";
@@ -1115,6 +1118,30 @@ export function AppRoutes() {
           element={
             <PortalRouteGuard portalKey="recon">
               <CardPointerPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/vendor-reports"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconDataPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/uploader"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconUploaderPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/mapping"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconMappingPage />
             </PortalRouteGuard>
           }
         />
