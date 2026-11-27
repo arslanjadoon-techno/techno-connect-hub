@@ -306,6 +306,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
     items: [
       { title: "Summary Report", url: "/recon/summary-report", icon: FileText },
       { title: "Vendor Reports", url: "/recon/vendor-reports", icon: FileSpreadsheet },
+      { title: "Manual Entries", url: "/recon/manual-entries", icon: ClipboardList },
       { title: "Uploader", url: "/recon/uploader", icon: Upload },
       { title: "Mapping", url: "/recon/mapping", icon: Link2 },
     ],

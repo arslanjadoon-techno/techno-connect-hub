@@ -2,6 +2,8 @@ import { HttpClient, type ApiEnvelope } from "@/services/http";
 import { RECON_API_BASE_URL, RECON_API_PATHS } from "@/lib/config";
 import type {
   ReconFileType,
+  ReconManualEntry,
+  ReconManualEntryRequest,
   ReconMapping,
   ReconMappingRequest,
   ReconMappingType,
@@ -26,7 +28,41 @@ export class ReconAdminService {
     formData.append("File", file);
     formData.append("FileType", String(fileType));
     if (businessDate) formData.append("BusinessDate", businessDate);
+    return this.postForm(RECON_API_PATHS.uploadFile, formData);
+  }
 
+  async uploadManualEntries(file: File, entryType: number): Promise<ApiEnvelope<ReconUploadResult>> {
+    const formData = new FormData();
+    formData.append("File", file);
+    formData.append("EntryType", String(entryType));
+    return this.postForm(RECON_API_PATHS.uploadManualEntries, formData);
+  }
+
+  async getManualEntryTypes(): Promise<ReconMappingType[]> {
+    const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getManualEntryTypes);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async getManualEntries(entryType: number, fromDate: string, toDate: string): Promise<ReconManualEntry[]> {
+    const response = await this.http.get<ReconManualEntry[]>(RECON_API_PATHS.getManualEntries, { entryType, fromDate, toDate });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async addManualEntry(request: ReconManualEntryRequest): Promise<ReconManualEntry> {
+    const response = await this.http.post<ReconManualEntry>(RECON_API_PATHS.addManualEntry, request);
+    return response.data;
+  }
+
+  async updateManualEntry(id: number, request: ReconManualEntryRequest): Promise<ReconManualEntry> {
+    const response = await this.http.put<ReconManualEntry>(`${RECON_API_PATHS.updateManualEntry}/${id}`, request);
+    return response.data;
+  }
+
+  async deleteManualEntry(id: number): Promise<void> {
+    await this.http.delete(`${RECON_API_PATHS.deleteManualEntry}/${id}`);
+  }
+
+  private async postForm(path: string, formData: FormData): Promise<ApiEnvelope<ReconUploadResult>> {
     const headers: Record<string, string> = {};
     const token = this.http.getToken();
     if (token) {
@@ -34,7 +70,7 @@ export class ReconAdminService {
       headers["token"] = token;
     }
 
-    const res = await fetch(`${RECON_API_BASE_URL}${RECON_API_PATHS.uploadFile}`, {
+    const res = await fetch(`${RECON_API_BASE_URL}${path}`, {
       method: "POST",
       headers,
       body: formData,

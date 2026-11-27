@@ -115,6 +115,7 @@ import CardPointerPage from "@/pages/portals/recon/CardPointerPage";
 import ReconUploaderPage from "@/pages/portals/recon/ReconUploaderPage";
 import ReconMappingPage from "@/pages/portals/recon/ReconMappingPage";
 import ReconDataPage from "@/pages/portals/recon/ReconDataPage";
+import ReconManualEntryPage from "@/pages/portals/recon/ReconManualEntryPage";
 
 // ---------- User manager ---------- //
 import UsersPage from "@/pages/user-manager/UsersPage";
@@ -1126,6 +1127,14 @@ export function AppRoutes() {
           element={
             <PortalRouteGuard portalKey="recon">
               <ReconDataPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/manual-entries"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconManualEntryPage />
             </PortalRouteGuard>
           }
         />

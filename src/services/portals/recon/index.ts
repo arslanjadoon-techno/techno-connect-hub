@@ -9,6 +9,8 @@ export type {
   ReconMappingType,
   ReconMappingRequest,
   ReconMapping,
+  ReconManualEntry,
+  ReconManualEntryRequest,
   GetLoomisParams,
   LoomisApiRecord,
   LoomisReportRow,

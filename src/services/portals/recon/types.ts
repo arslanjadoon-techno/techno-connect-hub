@@ -196,6 +196,33 @@ export interface ReconUploadResult {
   duplicateRows: number;
 }
 
+export interface ReconManualEntryRequest {
+  entryType: number;
+  entryDate: string;
+  market?: string | null;
+  storeCode: string;
+  storeName?: string | null;
+  company?: string | null;
+  category?: string | null;
+  description?: string | null;
+  quantity?: number | null;
+  amount?: number | null;
+  actualAmount?: number | null;
+  status?: string | null;
+  empCode?: string | null;
+  empName?: string | null;
+  receipt?: string | null;
+  emailLink?: string | null;
+  dmMm?: string | null;
+  approval?: string | null;
+  managementApproval?: string | null;
+  remarks?: string | null;
+}
+
+export interface ReconManualEntry extends ReconManualEntryRequest {
+  id: number;
+}
+
 export interface ReconMappingType {
   id: number;
   name: string;
