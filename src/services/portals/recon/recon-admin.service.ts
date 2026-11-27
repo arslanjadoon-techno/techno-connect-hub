@@ -18,6 +18,10 @@ export class ReconAdminService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
+  async saveReconAdjustment(request: { storeCode: string; salesDate: string; checks: number | null; adjustments: number | null; remarks: string | null; comment: string | null }): Promise<void> {
+    await this.http.post(RECON_API_PATHS.saveReconAdjustment, request);
+  }
+
   async getFileTypes(): Promise<ReconFileType[]> {
     const response = await this.http.get<ReconFileType[]>(RECON_API_PATHS.getFileTypes);
     return Array.isArray(response.data) ? response.data : [];

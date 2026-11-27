@@ -43,6 +43,15 @@ const MAPPING_KEY_LABELS: Record<string, string> = {
   Superior: "Device",
   TWG: "Safe",
   Brinks: "Safe ID",
+  Responsible: "Market",
+  Bank: "Account (last 4)",
+};
+
+const HIDDEN_FIELDS: Record<string, string[]> = {
+  Superior: ["account"],
+  Brinks: ["account"],
+  "Card Point": ["account"],
+  Responsible: ["effectiveFrom", "effectiveTo"],
 };
 
 const EMPTY_FORM: ReconMappingRequest = {
@@ -52,6 +61,8 @@ const EMPTY_FORM: ReconMappingRequest = {
   storeCode: "",
   storeName: "",
   account: "",
+  effectiveFrom: "",
+  effectiveTo: "",
 };
 
 export default function ReconMappingPage() {
@@ -94,6 +105,8 @@ export default function ReconMappingPage() {
 
   const selectedType = mappingTypes.find((x) => String(x.id) === mappingTypeId);
   const keyLabel = (selectedType && MAPPING_KEY_LABELS[selectedType.name]) || "Mapping Key";
+  const storeNameLabel = selectedType?.name === "Responsible" ? "Responsible" : "Store Name/Address";
+  const hiddenFields = (selectedType && HIDDEN_FIELDS[selectedType.name]) || [];
 
   const filteredMappings = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -117,6 +130,8 @@ export default function ReconMappingPage() {
       storeCode: mapping.storeCode ?? "",
       storeName: mapping.storeName ?? "",
       account: mapping.account ?? "",
+      effectiveFrom: mapping.effectiveFrom?.slice(0, 10) ?? "",
+      effectiveTo: mapping.effectiveTo?.slice(0, 10) ?? "",
     });
   };
 
@@ -127,11 +142,12 @@ export default function ReconMappingPage() {
     }
     try {
       setSaving(true);
+      const request = { ...form, effectiveFrom: form.effectiveFrom || null, effectiveTo: form.effectiveTo || null };
       if (editingId == null) {
-        await reconAdminService.addMapping(form);
+        await reconAdminService.addMapping(request);
         toast.success("Mapping added successfully.");
       } else {
-        await reconAdminService.updateMapping(editingId, form);
+        await reconAdminService.updateMapping(editingId, request);
         toast.success("Mapping updated successfully.");
       }
       setForm(null);
@@ -155,12 +171,14 @@ export default function ReconMappingPage() {
     }
   };
 
-  const columns: Column<ReconMapping>[] = [
+  const allColumns: Column<ReconMapping>[] = [
     { key: "mappingKey", header: keyLabel, className: "whitespace-nowrap", accessor: (r) => <span className="font-mono text-xs">{r.mappingKey}</span> },
     { key: "market", header: "Market", className: "whitespace-nowrap", accessor: (r) => r.market || "—" },
     { key: "storeCode", header: "Store Code", className: "whitespace-nowrap", accessor: (r) => r.storeCode || "—" },
-    { key: "storeName", header: "Store Name", className: "whitespace-nowrap", accessor: (r) => r.storeName || "—" },
+    { key: "storeName", header: storeNameLabel, className: "whitespace-nowrap", accessor: (r) => r.storeName || "—" },
     { key: "account", header: "Account", className: "whitespace-nowrap", accessor: (r) => r.account || "—" },
+    { key: "effectiveFrom", header: "Effective From", className: "whitespace-nowrap", accessor: (r) => r.effectiveFrom?.slice(0, 10) || "—" },
+    { key: "effectiveTo", header: "Effective To", className: "whitespace-nowrap", accessor: (r) => r.effectiveTo?.slice(0, 10) || "—" },
     {
       key: "actions",
       header: "",
@@ -177,14 +195,17 @@ export default function ReconMappingPage() {
       ),
     },
   ];
+  const columns = allColumns.filter((column) => !hiddenFields.includes(column.key));
 
-  const formFields: [keyof ReconMappingRequest, string][] = [
+  const formFields = ([
     ["mappingKey", keyLabel],
     ["market", "Market"],
     ["storeCode", "Store Code"],
-    ["storeName", "Store Name"],
+    ["storeName", storeNameLabel],
     ["account", "Account"],
-  ];
+    ["effectiveFrom", "Effective From"],
+    ["effectiveTo", "Effective To"],
+  ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field));
 
   return (
     <div className="w-full space-y-4 animate-fade-in pb-8">
@@ -254,6 +275,7 @@ export default function ReconMappingPage() {
                 <div key={field} className="space-y-1.5">
                   <Label>{label}{field === "mappingKey" && " *"}</Label>
                   <Input
+                    type={field === "effectiveFrom" || field === "effectiveTo" ? "date" : "text"}
                     value={String(form[field] ?? "")}
                     onChange={(e) => setForm({ ...form, [field]: e.target.value })}
                     className="h-9"

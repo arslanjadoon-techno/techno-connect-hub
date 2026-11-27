@@ -235,48 +235,11 @@ export interface ReconMappingRequest {
   storeCode?: string | null;
   storeName?: string | null;
   account?: string | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
 }
 
 export interface ReconMapping extends ReconMappingRequest {
   id: number;
 }
 
-export interface ReconStoreDirectoryInfo {
-  responsible: string;
-  address: string;
-}
-
-export interface ReconSummaryStoreRow {
-  responsible: string;
-  salesDate: string;
-  market: string;
-  storeName: string;
-  address: string;
-  company: string;
-  salesCash: number;
-  salesCard: number;
-  totalRevenue: number;
-  tangibleRev: number;
-  serialRev: number;
-  serviceRev: number;
-  paymentRev: number;
-  loomisDrops: number;
-  loomisPickup: number;
-  loomisVerifiedCount: number;
-  loomisRecordCount: number;
-  cardPointerSettledAmount: number;
-  cardPointerAllAmount: number;
-  cardPointerTxnCount: number;
-  cardPointerIssueCount: number;
-  cashVariance: number;
-  cardVariance: number;
-  netVariance: number;
-  latestDate: string;
-}
-
-export interface ReconSummaryDataset {
-  loomisRows: LoomisReportRow[];
-  salesRows: SalesReportRow[];
-  cardPointerRows: CardPointerRow[];
-  storeDirectory: Record<string, ReconStoreDirectoryInfo>;
-}

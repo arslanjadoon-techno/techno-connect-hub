@@ -119,12 +119,25 @@ export default function ReconUploaderPage() {
               ))}
             </SelectContent>
           </Select>
-          {template && (
-            <Button variant="link" size="sm" className="h-auto px-0" onClick={handleDownloadTemplate}>
-              <Download className="mr-1 h-3.5 w-3.5" /> Download Template
-            </Button>
-          )}
         </div>
+
+        {template && (
+          <div className="space-y-2 rounded-lg border bg-muted/40 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-medium">Required columns</p>
+              <Button variant="outline" size="sm" onClick={handleDownloadTemplate}>
+                <Download className="mr-1.5 h-4 w-4" /> Download Template
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {Object.keys(template).map((column) => (
+                <span key={column} className="rounded border bg-background px-2 py-0.5 text-xs">
+                  {column}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {isSuperior && (
           <div className="space-y-1.5">
