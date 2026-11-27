@@ -42,7 +42,7 @@ const normalizeMessageReactions = (reactions: ChatRecord[] = [], currentUserId =
         user?.app_user_id ||
         reaction?.chatIdentityId ||
         reaction?.chat_identity_id ||
-      reaction?.ChatIdentityId ||
+        reaction?.ChatIdentityId ||
         "",
     );
     const existing = reactionsByEmoji.get(emoji) || {
@@ -85,6 +85,33 @@ const normalizeMessageReactions = (reactions: ChatRecord[] = [], currentUserId =
   });
 
   return Array.from(reactionsByEmoji.values());
+};
+
+const normalizeRepliedMessage = (message: ChatRecord | null | undefined): ChatRecord | null => {
+  if (!message || typeof message !== "object") return null;
+
+  const deletedAt = message.deletedAt || message.deleted_at || null;
+  const sender = message.sender || message.Sender || null;
+  const attachments = getMessageAttachments(message);
+
+  return {
+    ...message,
+    id:
+      message.id ||
+      message.messageId ||
+      message.message_id ||
+      message.publicId ||
+      message.public_id ||
+      "",
+    text: deletedAt
+      ? "Message deleted"
+      : getMessageText(message) || (attachments.length ? "" : "[Unsupported message]"),
+    authorId: getMessageSenderId(message),
+    authorName: getBuddyName(sender) || "Chat user",
+    sender,
+    attachments,
+    deletedAt,
+  };
 };
 
 /** Unwrap the response envelopes used by direct, group, and paginated history. */
@@ -146,6 +173,17 @@ export const normalizeChatMessages = (
       message?.reply_to_message_id ||
       message?.ReplyToMessageId ||
       null;
+    const repliedMessage = normalizeRepliedMessage(
+      message?.repliedMessage || message?.replyToMessage || message?.RepliedMessage,
+    );
+    const conversationId =
+      message?.chatId ||
+      message?.chat_id ||
+      message?.conversationId ||
+      message?.conversation_id ||
+      message?.ChatId ||
+      message?.ConversationId ||
+      null;
 
     return {
       id:
@@ -157,16 +195,15 @@ export const normalizeChatMessages = (
       clientMessageId:
         message?.clientMessageId ||
         message?.client_message_id ||
-        message?.metadata?.clientMessageId ||
-        message?.metadata?.client_message_id ||
         null,
       clientSequence:
         message?.clientSequence ??
         message?.client_sequence ??
         message?.metadata?.clientSequence ??
         message?.metadata?.client_sequence,
-      chatId: message?.chatId || message?.chat_id || message?.conversationId || null,
-      chat_id: message?.chat_id || message?.chatId || message?.conversationId || null,
+      chatId: conversationId,
+      chat_id: conversationId,
+      conversationId,
       createdAt: message?.createdAt || message?.created_at || null,
       updatedAt: message?.updatedAt || message?.updated_at || null,
       authorEmail:
@@ -178,7 +215,7 @@ export const normalizeChatMessages = (
       timestamp: formatMessageTime(getMessageTime(message)),
       authorId: senderId,
       authorName: getBuddyName(message?.sender) || "Chat user",
-      authorAvatarUrl: getImageUrl(message?.sender),
+      authorProfileImage: getImageUrl(message?.sender),
       direction,
       deliveryStatus:
         message?.deliveryStatus ||
@@ -217,6 +254,7 @@ export const normalizeChatMessages = (
       mentions: message?.metadata?.mentions || message?.mentions || [],
       replyTo,
       replyToMessageId: replyTo,
+      repliedMessage,
       edited: Boolean(
         message?.metadata?.edited || message?.edited || message?.isEdited || message?.is_edited,
       ),

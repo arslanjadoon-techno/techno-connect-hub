@@ -98,8 +98,14 @@ export function useChatRealtimeMessage({
         messageId !== undefined && messageId !== null && String(messageId).trim().length > 0;
 
       const realtimeMessageKey = `${String(chatId)}:${String(messageId)}`;
+      const hasReplyQuote = Boolean(
+        message?.repliedMessage || message?.replyToMessage || message?.RepliedMessage,
+      );
 
-      if (hasMessageId && messageKeysRef.current.has(realtimeMessageKey)) {
+      // The immediate message event and durable outbox event can share an ID.
+      // Keep ordinary duplicates suppressed, but allow a later event carrying
+      // the reply quote to enrich an earlier low-latency snapshot.
+      if (hasMessageId && messageKeysRef.current.has(realtimeMessageKey) && !hasReplyQuote) {
         return;
       }
 

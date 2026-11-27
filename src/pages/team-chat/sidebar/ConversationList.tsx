@@ -11,9 +11,12 @@ type Filter = "direct" | "groups";
 
 interface Props {
   connectUrl?: string;
+  conversationsHasMore?: boolean;
+  conversationsLoading?: boolean;
   filteredItems?: Conversation[];
   loadError?: string | null;
   loading?: boolean;
+  onLoadMoreConversations?: () => void;
   onRefresh?: () => void;
   onSelectBuddy: (item: Conversation) => void;
   onSelectChannel: (item: Conversation) => void;
@@ -29,8 +32,11 @@ const TABS: { value: Filter; label: string; type: string }[] = [
 
 export default function ConversationList({
   filteredItems = EMPTY,
+  conversationsHasMore = false,
+  conversationsLoading = false,
   loadError,
   loading = false,
+  onLoadMoreConversations,
   onRefresh,
   onSelectBuddy,
   onSelectChannel,
@@ -140,6 +146,24 @@ export default function ConversationList({
               />
             );
           })
+        )}
+        {!loading && conversationsHasMore && onLoadMoreConversations && (
+          <Button
+            className="mt-1 w-full"
+            disabled={conversationsLoading}
+            onClick={onLoadMoreConversations}
+            size="sm"
+            variant="outline"
+          >
+            {conversationsLoading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Loading conversations...
+              </>
+            ) : (
+              "Load more conversations"
+            )}
+          </Button>
         )}
       </div>
 

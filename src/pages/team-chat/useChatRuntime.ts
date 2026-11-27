@@ -11,15 +11,12 @@ import { useChatRealtimeMessageRead } from "./useChatRealtimeMessageRead";
 import { useChatRealtimeMemberRemoved } from "./useChatRealtimeMemberRemoved";
 import { useChatRealtimePresence } from "./useChatRealtimePresence";
 import { useChatRealtimeReaction } from "./useChatRealtimeReaction";
-import { useChatRealtimeCalls } from "./useChatRealtimeCalls";
 import { useChatClear } from "./useChatClear";
 import { useChatMarkRead } from "./useChatMarkRead";
 import { useChatMute } from "./useChatMute";
 import { useChatOlderMessages } from "./useChatOlderMessages";
-import { getActiveConversationCallsService } from "@/services/Team-chat/chat.service";
 import { getChatMessagesService } from "@/services/Team-chat/chat.service";
 import { getStoredUser } from "@/lib/api/client";
-import { normalizeCall, PENDING_CALL_STORAGE_KEY } from "./ChatSystemUtils";
 import { normalizeChatMessages, unwrapChatMessagesResponse } from "./chatMessageNormalization";
 import { getMessageClientId, getMessageServerId, mergeChatMessages } from "./chatMessageState";
 import { CHAT_APP_BASE_PATH } from "./chatRoutes";
@@ -48,11 +45,8 @@ const CHAT_RECONNECT_PAGE_SIZE = 100;
 
 export function useChatRuntime(options: ChatRuntimeOptions) {
   const {
-    activeCall,
     blockedUserIds,
     buddies,
-    callResponding,
-    callsEnabled,
     channels,
     chatClearVersionsRef,
     currentStatus,
@@ -60,7 +54,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     currentUserEmail,
     currentUserId,
     handledRealtimeMessageKeysRef,
-    incomingCall,
     mentionNotifications,
     messagesByChat,
     mutedChatIds,
@@ -69,13 +62,9 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     requestConfirmation,
     realtimeStartedAtRef,
     selectedChat,
-    setActiveCall,
     setBuddies,
-    setCallError,
-    setCallNotice,
     setChannels,
     setCurrentStatus,
-    setIncomingCall,
     setLoadError,
     setMessageInfoVersions,
     setMessagesByChat,
@@ -157,75 +146,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setMessagePaginationByChat,
     setSendError,
   });
-  useEffect(() => {
-    if (!callsEnabled) return undefined;
-    if (!currentUserId) return undefined;
-    let cancelled = false;
-
-    getActiveConversationCallsService()
-      .then((response: any) => {
-        if (cancelled) return;
-        const payload = response?.data?.data || response?.data || response;
-        const calls = payload?.calls || payload || [];
-        const call = Array.isArray(calls)
-          ? calls.find((candidate) =>
-              ["ringing", "connecting", "accepted"].includes(
-                String(candidate?.status || "").toLowerCase(),
-              ),
-            )
-          : null;
-        const normalizedCall = normalizeCall(call);
-        if (!normalizedCall?.id) {
-          try {
-            const savedCall = normalizeCall(
-              JSON.parse(localStorage.getItem(PENDING_CALL_STORAGE_KEY) || "null"),
-            );
-            if (savedCall?.id && String(savedCall.status || "").toLowerCase() === "ringing") {
-              setIncomingCall(savedCall);
-            }
-          } catch {
-            localStorage.removeItem(PENDING_CALL_STORAGE_KEY);
-          }
-          return;
-        }
-        const status = String(normalizedCall.status || "").toLowerCase();
-        const startedById =
-          normalizedCall.startedBy?.id ||
-          normalizedCall.startedBy?.userId ||
-          normalizedCall.startedBy?.user_id;
-        const acceptedById =
-          normalizedCall.acceptedBy?.id ||
-          normalizedCall.acceptedBy?.userId ||
-          normalizedCall.acceptedBy?.user_id;
-        const currentUserAccepted =
-          String(startedById) === currentUserId || String(acceptedById) === currentUserId;
-        if (status === "accepted" || status === "connecting") {
-          if (currentUserAccepted) setActiveCall(normalizedCall);
-          else setIncomingCall(normalizedCall);
-        } else if (String(startedById) === currentUserId) {
-          setActiveCall(normalizedCall);
-        } else if (status === "ringing") {
-          setIncomingCall(normalizedCall);
-        }
-      })
-      .catch(() => {
-        try {
-          const savedCall = normalizeCall(
-            JSON.parse(localStorage.getItem(PENDING_CALL_STORAGE_KEY) || "null"),
-          );
-          if (savedCall?.id && String(savedCall.status || "").toLowerCase() === "ringing") {
-            setIncomingCall(savedCall);
-          }
-        } catch {
-          localStorage.removeItem(PENDING_CALL_STORAGE_KEY);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [currentUserId]);
-
   const {
     allVisibleBuddies,
     activeConversationId,
@@ -508,26 +428,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setMessagesByChat,
   ]);
 
-  const {
-    handleRealtimeCallRinging,
-    handleRealtimeCallAccepted,
-    handleRealtimeCallClosed,
-    handleRealtimeCallDeclined,
-    handleRealtimeCallCancelled,
-    handleRealtimeCallEnded,
-    handleRealtimeCallMissed,
-  } = useChatRealtimeCalls({
-    activeCall,
-    incomingCall,
-    blockedUserIds,
-    buddies,
-    currentUserId,
-    setActiveCall,
-    setIncomingCall,
-    setCallError,
-    setCallNotice,
-  });
-
   const handleRealtimeMemberRemoved = useChatRealtimeMemberRemoved({
     currentUserId,
     selectedChat,
@@ -620,13 +520,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     onPresence: handleRealtimePresence,
     onAvatar: handleRealtimeAvatar,
     onNotification,
-    onCallStarted: handleRealtimeCallAccepted,
-    onCallRinging: handleRealtimeCallRinging,
-    onCallAccepted: handleRealtimeCallAccepted,
-    onCallDeclined: handleRealtimeCallDeclined,
-    onCallCancelled: handleRealtimeCallCancelled,
-    onCallEnded: handleRealtimeCallEnded,
-    onCallMissed: handleRealtimeCallMissed,
   });
 
   const clearUnreadForChat = useCallback(
@@ -704,13 +597,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     handleRealtimeReactionAdded,
     handleRealtimePresence,
     handleRealtimeAvatar,
-    handleRealtimeCallRinging,
-    handleRealtimeCallAccepted,
-    handleRealtimeCallClosed,
-    handleRealtimeCallDeclined,
-    handleRealtimeCallCancelled,
-    handleRealtimeCallEnded,
-    handleRealtimeCallMissed,
     handleRealtimeMemberRemoved,
     loadOlderMessages,
     callSocketRef,

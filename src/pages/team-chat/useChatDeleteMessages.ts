@@ -37,6 +37,25 @@ export function useChatDeleteMessages({
       .map(String);
     if (!chatId || messageIds.length === 0) return false;
 
+    const hasUnsentMessage = messageList.some((message) => {
+      const messageId = String(message?.id ?? "").toLowerCase();
+      const state = String(
+        message?.deliveryStatus ??
+          message?.delivery_status ??
+          message?.sendState ??
+          message?.send_state ??
+          "",
+      ).toLowerCase();
+      return (
+        messageId.startsWith("client-") ||
+        ["pending", "sending", "retrying", "failed", "cancelled"].includes(state)
+      );
+    });
+    if (hasUnsentMessage) {
+      setSendError("Wait until the message is sent before deleting it.");
+      return false;
+    }
+
     const confirmed = await requestConfirmation({
       title: messageIds.length === 1 ? "Delete message?" : "Delete messages?",
       message: `Delete ${messageIds.length === 1 ? "this message" : `${messageIds.length} messages`}? This cannot be undone.`,

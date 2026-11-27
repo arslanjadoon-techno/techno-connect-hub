@@ -2,15 +2,13 @@ import ChatSidebar from "./ChatSidebar";
 import ChatBodyPanels from "./ChatBodyPanels";
 import ChatWindow from "./chatwindow/ChatWindow";
 import { CHAT_APP_BASE_PATH } from "./chatRoutes";
-import IncomingCallDialog from "./calls/IncomingCallDialog";
 // import AdminPage from "./AdminPage";
 import {
   AddMembersDialog,
   GroupCreationDialog,
   GroupCreationPage,
 } from "./chatwindow/GroupDialogs";
-import { ChatConfirmationDialog, ChatNotice } from "./ChatSystemOverlays";
-import ChatCallOverlay from "./ChatCallOverlay";
+import { ChatConfirmationDialog } from "./ChatSystemOverlays";
 import { updateNote } from "@/services/Team-chat/chat.service";
 
 export default function ChatSystemView(props: Record<string, any>) {
@@ -21,15 +19,10 @@ export default function ChatSystemView(props: Record<string, any>) {
     addableGroupMembers,
     addingMembers,
     activeCall,
-    activeCallIsAccepted,
     // adminPage,
     bodyView,
     blockedUserIds,
     buddies,
-    callError,
-    callMinimized,
-    callNotice,
-    callResponding,
     callSocketRef,
     callStarting,
     callsEnabled,
@@ -37,6 +30,8 @@ export default function ChatSystemView(props: Record<string, any>) {
     closeConfirmation,
     confirmationDialog,
     conversationItems,
+    conversationsHasMore,
+    conversationsLoading,
     creatingGroup,
     currentMessages,
     currentUser,
@@ -60,7 +55,6 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleOTPRequest,
     handleDeleteGroup,
     handleEditMessage,
-    handleEndActiveCall,
     handleFileUpload,
     handleForwardMessage,
     handleLeaveGroup,
@@ -68,7 +62,6 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleReaction,
     handleRemoveGroupMember,
     handleReplyToMessage,
-    handleRespondToCall,
     handleSend,
     onVoiceError,
     uploadProgress,
@@ -85,6 +78,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     libraryLoading,
     libraryMessages,
     loadError,
+    loadMoreConversations,
     loadMoreManagedUsers,
     loadOlderMessages,
     loading,
@@ -114,8 +108,6 @@ export default function ChatSystemView(props: Record<string, any>) {
     setGroupSearch,
     setGroupTitle,
     setInputValue,
-    setCallMinimized,
-    setCallNotice,
     setNotes,
     setNotesError,
     setSearchTerm,
@@ -142,9 +134,12 @@ export default function ChatSystemView(props: Record<string, any>) {
         >
         {showConversationSidebar && (
           <ChatSidebar
+            conversationsHasMore={conversationsHasMore}
+            conversationsLoading={conversationsLoading}
             filteredItems={filteredItems}
             loadError={loadError}
             loading={loading}
+            onLoadMoreConversations={loadMoreConversations}
             onRefresh={fetchChatData}
             onSelectBuddy={selectBuddy}
             onSelectChannel={selectChannel}
@@ -234,7 +229,6 @@ export default function ChatSystemView(props: Record<string, any>) {
             className={`min-h-0 min-w-0 ${selectedChat ? "block" : "hidden md:block"}`}
           >
             <ChatWindow
-              activeCall={callsEnabled ? (activeCallIsAccepted ? null : activeCall) : null}
               callSocketRef={callSocketRef}
               chatBoxRef={chatBoxRef}
               callStarting={callStarting || Boolean(activeCall) || Boolean(incomingCall)}
@@ -271,7 +265,6 @@ export default function ChatSystemView(props: Record<string, any>) {
               uploadProgress={uploadProgress}
               cancelUpload={cancelUpload}
               handleOTPRequest={handleOTPRequest}
-              onEndActiveCall={handleEndActiveCall}
               onLeaveGroup={handleLeaveGroup}
               onDeleteGroup={handleDeleteGroup}
               onTransferOwnership={handleTransferOwnership}
@@ -297,26 +290,6 @@ export default function ChatSystemView(props: Record<string, any>) {
         )}
         </div>
       </div>
-      {callsEnabled && (
-        <>
-          <IncomingCallDialog
-            call={incomingCall}
-            error={callError}
-            responding={callResponding}
-            onAccept={() => handleRespondToCall("accept")}
-            onDecline={() => handleRespondToCall("decline")}
-          />
-          <ChatCallOverlay
-            activeCall={activeCall}
-            accepted={activeCallIsAccepted}
-            minimized={callMinimized}
-            onMinimize={() => setCallMinimized(true)}
-            onRestore={() => setCallMinimized(false)}
-            onEnd={handleEndActiveCall}
-          />
-        </>
-      )}
-      <ChatNotice message={callNotice} onClose={() => setCallNotice("")} />
       <ChatConfirmationDialog
         dialog={confirmationDialog}
         onClose={() => closeConfirmation(false)}

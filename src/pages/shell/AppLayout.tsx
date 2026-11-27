@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Bell, CheckCheck } from "lucide-react";
 import { UserMenu } from "@/components/user-menu";
 import GlobalChatNotifications from "./GlobalChatNotifications";
+import { DirectCallProvider } from "./DirectCallProvider";
 import { API_BASE_URL } from "@/lib/config";
 import { getToken } from "@/lib/api/client";
 import { getNotificationLink } from "./notificationUtils";
@@ -56,12 +57,13 @@ export default function AppLayout() {
       setServerUnreadCount(Number(body?.unreadCount) || 0);
       const items = Array.isArray(body?.items) ? body.items : [];
       const serverNotifications = items.map((item: any) => {
-        const link = getNotificationLink(item.type, item.requestId);
+        const link = getNotificationLink(item.type, item.requestId, item.chatId ?? item.chat_id);
 
         return {
         id: String(item.id),
         userId: String(item.userId ?? user.id),
         requestId: item.requestId,
+        chatId: item.chatId ?? item.chat_id,
         type: item.type,
         title: item.title ?? "Notification",
         body: item.message ?? item.body ?? "",
@@ -155,10 +157,11 @@ export default function AppLayout() {
 
   return (
     <SidebarProvider>
-      <GlobalChatNotifications />
-      <div className={`flex w-full bg-background ${isChatRoute ? "h-screen overflow-hidden" : "min-h-screen"}`}>
-        <AppSidebar />
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <DirectCallProvider>
+        <GlobalChatNotifications />
+        <div className={`flex w-full bg-background ${isChatRoute ? "h-screen overflow-hidden" : "min-h-screen"}`}>
+          <AppSidebar />
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-card/95 px-3.5 shadow-xs backdrop-blur supports-[backdrop-filter]:bg-card/80">
             <SidebarTrigger />
             <div className="ml-2 flex-1" />
@@ -239,8 +242,9 @@ export default function AppLayout() {
           >
             <Outlet />
           </main>
+          </div>
         </div>
-      </div>
+      </DirectCallProvider>
     </SidebarProvider>
   );
 }

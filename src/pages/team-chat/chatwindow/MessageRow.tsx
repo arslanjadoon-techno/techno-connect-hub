@@ -18,6 +18,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { getChatMessageInfoService } from "@/services/Team-chat/chat.service";
+import { getChatMessageEditRestriction } from "../chatEditRules";
 import {
   getBuddyEmail,
   getBuddyName,
@@ -57,7 +58,6 @@ interface MessageRowProps {
   onSelect?: (message: RecordValue) => void;
 }
 
-const EDIT_WINDOW_MS = 10 * 60 * 1000;
 const SWIPE_TRIGGER = 64; // px of rightward swipe that triggers a reply
 const SWIPE_MAX = 88;
 const LONG_PRESS_MS = 450;
@@ -211,12 +211,12 @@ function MessageRow({
       currentUser?.id ||
       "",
   );
-  const messageAvatarUrl = String(
-    message.authorAvatarUrl || message.author_avatar_url || "",
+  const messageProfileImage = String(
+    message.authorProfileImage || message.author_profile_image || "",
   ).trim();
-  const avatarUrl = isMe
+  const profileImageUrl = isMe
     ? getImageUrl(currentUser)
-    : messageAvatarUrl ||
+    : messageProfileImage ||
       getImageUrl(message.sender) ||
       (String(message.authorId || "") === currentUserIdentity ? getImageUrl(currentUser) : "");
   const messageUser = {
@@ -228,7 +228,7 @@ function MessageRow({
       message.authorEmail ||
       message.author_email ||
       "",
-    avatarUrl,
+    profileImage: profileImageUrl,
   };
 
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
@@ -252,9 +252,7 @@ function MessageRow({
   const reactions: RecordValue[] = Array.isArray(message.reactions) ? message.reactions : [];
   const fullDate = formatDate(message.sentAt);
 
-  const messageAge = Date.now() - parseChatDate(message.sentAt || message.timestamp).getTime();
-  const canEdit =
-    isMe && Number.isFinite(messageAge) && messageAge >= 0 && messageAge <= EDIT_WINDOW_MS;
+  const canEdit = isMe && getChatMessageEditRestriction(message) === null;
 
   const loadInfo = async () => {
     setActionsAnchor(null);
@@ -426,7 +424,7 @@ function MessageRow({
               }}
             >
               <Avatar className="h-8 w-8 bg-primary/10 text-xs text-primary ring-1 ring-border/60">
-                <AvatarImage key={avatarUrl} src={avatarUrl} alt={`${name} profile`} />
+                <AvatarImage key={profileImageUrl} src={profileImageUrl} alt={`${name} profile`} />
                 <AvatarFallback>{name.charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
             </button>
@@ -606,7 +604,7 @@ function MessageRow({
               }}
             >
               <Avatar className="h-8 w-8 bg-primary/10 text-xs text-primary ring-1 ring-border/60">
-                <AvatarImage key={avatarUrl} src={avatarUrl} alt={`${name} profile`} />
+                <AvatarImage key={profileImageUrl} src={profileImageUrl} alt={`${name} profile`} />
                 <AvatarFallback>{name.charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
             </button>

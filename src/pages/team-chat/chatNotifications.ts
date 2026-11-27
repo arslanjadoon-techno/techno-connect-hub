@@ -201,17 +201,15 @@ export const showChatNotification = ({
     return null;
   }
   if (isChatDoNotDisturb()) {
-    console.debug("[Chat notifications] Skipped: user presence is Do Not Disturb");
     return null;
   }
   if (!claimDesktopNotification(dedupeKey)) return null;
 
-  // Keep incoming-call alerts on the page's Notification object to avoid
-  // reloading the client and interrupting an active Chime call.
+  // Keep incoming-call alerts on the page's Notification object so a click
+  // does not reload the active WebRTC session.
   // A service-worker notification has no access to the React navigate callback.
   // Use one service-worker click path for routed notifications in browsers
-  // that support it. Incoming calls stay page-owned so a click does not reload
-  // an active Chime session.
+  // that support it. Incoming calls stay page-owned while the call is active.
   if (!preserveCall && url && "serviceWorker" in navigator) {
     return getNotificationServiceWorker()
       .then(async (registration) => {
@@ -238,10 +236,6 @@ export const showChatNotification = ({
             data: { url: url || "/", preserveCall },
             silent: false,
           } as NotificationOptions);
-          console.debug("[Chat notifications] Desktop notification submitted to service worker", {
-            title,
-            tag,
-          });
           return registration;
         } catch (error) {
           console.warn(

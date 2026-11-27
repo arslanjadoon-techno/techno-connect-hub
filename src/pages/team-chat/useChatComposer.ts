@@ -5,7 +5,7 @@ import {
   type ChangeEvent,
   type SetStateAction,
 } from "react";
-import { parseChatDate } from "./chatHealper";
+import { getChatMessageEditRestriction } from "./chatEditRules";
 
 export function useChatComposer() {
   const [inputValue, setInputValue] = useState("");
@@ -67,11 +67,9 @@ export function useChatComposer() {
 
   const handleEditMessage = (message: any) => {
     if (message?.direction !== "outbound") return;
-    const messageAge =
-      Date.now() -
-      parseChatDate(message.sentAt || message.createdAt || message.created_at).getTime();
-    if (!Number.isFinite(messageAge) || messageAge < 0 || messageAge > 10 * 60 * 1000) {
-      setSendError("Messages can only be edited within 10 minutes.");
+    const editRestriction = getChatMessageEditRestriction(message);
+    if (editRestriction) {
+      setSendError(editRestriction);
       return;
     }
     setReplyToMessage(null);

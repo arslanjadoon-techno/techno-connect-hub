@@ -36,8 +36,6 @@ const messageKeys = (message: ChatRecord | null | undefined): string[] =>
     message?.message_id,
     message?.clientMessageId,
     message?.client_message_id,
-    message?.metadata?.clientMessageId,
-    message?.metadata?.client_message_id,
   ]
     .filter((value) => value !== undefined && value !== null && String(value).trim() !== "")
     .map((value) => String(value));

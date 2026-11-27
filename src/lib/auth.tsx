@@ -19,7 +19,10 @@ import {
   type UserPermissionEntry,
 } from "./api/client";
 import { authService } from "@/services/auth";
-import { invalidateChatTokenCache } from "@/services/Team-chat/chat.service";
+import {
+  invalidateChatTokenCache,
+  setChatOfflineService,
+} from "@/services/Team-chat/chat.service";
 import { queryClient } from "@/lib/query-client";
 import { deleteChatDatabase } from ".././pages/team-chat/chatMessageIndexedDb";
 
@@ -123,7 +126,7 @@ export function mapBackendUser(b: any): User {
     marketName: b.market?.name ?? b.marketName ?? undefined,
     storeId: b.store?.id ?? (b.storeId != null ? String(b.storeId) : undefined),
     storeName: b.store?.name ?? b.storeName ?? undefined,
-    avatarUrl: b.profileImage ?? undefined,
+    profileImage: b.profileImage ?? undefined,
     avatarColor: "#4f46e5",
   };
 }
@@ -161,9 +164,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(token);
       setStoredUser(backendUser);
       setStoredPermissions(newPermissions ?? []);
-      // Presence is a session state. Every successful login starts as
-      // Available, even if the previous session ended while Offline/DND.
-      // Chat's existing status bootstrap will synchronize this with the API.
+      // Start the browser-only policy at the default while chat loads the
+      // server-owned presence and preferredStatus values. Do not write the
+      // server status here: a user-selected busy/away/DND preference must be
+      // restored on the next login.
       try {
         window.localStorage.setItem("chat_presence", "available");
       } catch {
@@ -219,6 +223,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // Start the request while the current token is still available. The
+    // backend only persists offline here when no live SignalR connection
+    // remains; active connections receive the auth:logout event below and
+    // complete an immediate connection-aware sign-out.
+    void setChatOfflineService().catch((error) => {
+      console.warn("Failed to initialize chat offline state on logout:", error);
+    });
+    window.dispatchEvent(new Event("auth:logout"));
     setToken(null);
     setStoredUser(null);
     setStoredPermissions(null);
@@ -231,7 +243,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setPermissions([]);
     invalidateChatTokenCache();
     queryClient.clear();
-    window.dispatchEvent(new Event("auth:logout"));
     // Remove the local chat database without blocking logout.
     void deleteChatDatabase().catch((error) => {
       console.warn("Failed to remove chat database on logout:", error);

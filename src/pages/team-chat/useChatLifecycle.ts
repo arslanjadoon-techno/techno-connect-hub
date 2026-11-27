@@ -4,7 +4,6 @@ import { getBuddyEmail, getBuddyName, getChannelId, getChannelName } from "./cha
 type ChatRecord = Record<string, any>;
 
 type ChatLifecycleOptions = {
-  activeCall: ChatRecord | null;
   conversationItems: ChatRecord[];
   fetchChatData: () => Promise<unknown>;
   searchChatUsers: (search: string) => Promise<unknown>;
@@ -15,14 +14,12 @@ type ChatLifecycleOptions = {
   routeChatId?: string;
   searchTerm: string;
   selectedChat: ChatRecord | null;
-  setCallMinimized: (value: boolean) => void;
   setEditingMessage: (value: ChatRecord | null) => void;
   setPendingFiles: (value: File[]) => void;
   setReplyToMessage: (value: ChatRecord | null) => void;
 };
 
 export function useChatLifecycle({
-  activeCall,
   conversationItems,
   fetchChatData,
   searchChatUsers,
@@ -33,7 +30,6 @@ export function useChatLifecycle({
   routeChatId,
   searchTerm,
   selectedChat,
-  setCallMinimized,
   setEditingMessage,
   setPendingFiles,
   setReplyToMessage,
@@ -137,11 +133,5 @@ export function useChatLifecycle({
     });
   }, [conversationItems, searchTerm]);
 
-  const activeCallIsAccepted = activeCall?.status === "accepted";
-
-  useEffect(() => {
-    if (activeCall?.id) setCallMinimized(false);
-  }, [activeCall?.id, setCallMinimized]);
-
-  return { activeCallIsAccepted, filteredItems };
+  return { filteredItems };
 }

@@ -10,6 +10,8 @@ export type ChatPresenceStatus =
   | "do_not_disturb"
   | "away"
   | "offline";
+
+export const CHAT_PRESENCE_UPDATED_EVENT = "chat:presence-updated";
 export interface ChatAttachment extends ChatRecord {
   id: ChatId;
   name: string;
@@ -160,7 +162,6 @@ export const getImageUrl = (item: ChatRecord | null | undefined): string => {
   const imageCandidates = [
     item.profileImage,
     item.profile_image,
-    item.avatarUrl,
     item.imageUrl,
     item.profilePicture,
     item.picture,
@@ -168,7 +169,6 @@ export const getImageUrl = (item: ChatRecord | null | undefined): string => {
     item.image_url,
     item.photo_url,
     item.profile_image_url,
-    item.avatar_url,
     item.thumbnail_url,
     item.icon_url,
     item.image,

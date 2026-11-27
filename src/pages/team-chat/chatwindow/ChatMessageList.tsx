@@ -250,6 +250,13 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
     return map;
   }, [currentMessages]);
 
+  const recentEditableMessageIds = useMemo(() => {
+    const visibleMessages = (currentMessages as ChatMessage[]).filter(
+      (message) => !message.deletedAt && !message.deleted_at,
+    );
+    return new Set(visibleMessages.slice(-5).map(messageIdOf).filter(Boolean));
+  }, [currentMessages]);
+
   const getMessageDate = (message: ChatMessage) =>
     message.sentAt ?? message.timestamp ?? message.createdAt ?? message.created_at ?? null;
 
@@ -401,7 +408,8 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
                   currentUser={currentUser}
                   message={{
                     ...message,
-                    authorAvatarUrl: getImageUrl(senderProfile) || getImageUrl(message.sender),
+                    isInLastFive: recentEditableMessageIds.has(messageId),
+                    authorProfileImage: getImageUrl(senderProfile) || getImageUrl(message.sender),
                     repliedMessage: repliedMessage || message.repliedMessage,
                   }}
                   mentionableUsers={

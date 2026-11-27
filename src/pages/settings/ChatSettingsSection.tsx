@@ -22,6 +22,7 @@ import {
   showChatNotification,
 } from "../team-chat/chatNotifications";
 import {
+  CHAT_PRESENCE_UPDATED_EVENT,
   getBuddyName,
   getBuddySendId,
   getImageUrl,
@@ -206,9 +207,17 @@ export default function ChatSettingsSection() {
         if (!active) return;
 
         const settings = unwrapResponse(settingsResponse) as ChatRecord;
-        const nextBlockedUserIds = Array.isArray(settings?.blockedUserIds)
-          ? settings.blockedUserIds.map(String)
+        const settingsBlockedUsers = Array.isArray(settings?.blockedUsers)
+          ? settings.blockedUsers
           : [];
+        const blockedIdsFromUsers = settingsBlockedUsers
+          .map((user) => String(getBuddySendId(user) || user?.id || "").trim())
+          .filter(Boolean);
+        const nextBlockedUserIds = blockedIdsFromUsers.length > 0
+          ? blockedIdsFromUsers
+          : Array.isArray(settings?.blockedUserIds)
+            ? settings.blockedUserIds.map(String)
+            : [];
         setBlockedUserIds(
           nextBlockedUserIds,
         );
@@ -216,9 +225,6 @@ export default function ChatSettingsSection() {
           Array.isArray(settings?.mutedChatIds) ? settings.mutedChatIds.map(String) : [],
         );
         const directoryUsers = getArrayPayload(usersResponse);
-        const settingsBlockedUsers = Array.isArray(settings?.blockedUsers)
-          ? settings.blockedUsers
-          : [];
         const foundUserIds = new Set(
           directoryUsers.map((user) => String(getBuddySendId(user) || "")).filter(Boolean),
         );
@@ -242,13 +248,12 @@ export default function ChatSettingsSection() {
           const imageUrl = getImageUrl(user) || getImageUrl(previous);
           if (imageUrl) {
             merged.profileImage = imageUrl;
-            merged.avatarUrl = imageUrl;
             merged.imageUrl = imageUrl;
           }
           usersById.set(id, merged);
         });
         setChatUsers(Array.from(usersById.values()));
-        setConversations(getArrayPayload(conversationsResponse));
+        setConversations(conversationsResponse.data);
 
         if (typeof settings?.desktopNotifications === "boolean") {
           setNotificationsEnabled(settings.desktopNotifications);
@@ -363,6 +368,11 @@ export default function ChatSettingsSection() {
     try {
       await updateChatStatusService(normalizedPresence);
       window.localStorage.setItem("chat_presence", normalizedPresence);
+      window.dispatchEvent(
+        new CustomEvent(CHAT_PRESENCE_UPDATED_EVENT, {
+          detail: { presence: normalizedPresence },
+        }),
+      );
       toast.success("Presence updated.");
     } catch (error: any) {
       setPresence(previous);

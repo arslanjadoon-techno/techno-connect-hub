@@ -45,7 +45,6 @@ interface StoredUser {
   email: string;
   phone?: string | null;
   profileImage?: string | null;
-  avatarUrl?: string | null;
   imageUrl?: string | null;
   department?: { id: number; name: string } | null;
   departmentName?: string | null;
@@ -54,7 +53,7 @@ interface StoredUser {
 }
 
 function getStoredProfileImage(user: StoredUser | null | undefined): string {
-  return String(user?.profileImage ?? user?.avatarUrl ?? user?.imageUrl ?? "").trim();
+  return String(user?.profileImage ?? user?.imageUrl ?? "").trim();
 }
 
 function readStoredUser(): StoredUser | null {
@@ -85,7 +84,7 @@ export default function SettingsPage() {
   const [fullName, setFullName] = useState(storedUser?.fullName ?? "");
   const [email, setEmail] = useState(storedUser?.email ?? "");
   const [phone, setPhone] = useState(storedUser?.phone ?? "");
-  const [avatarUrl, setAvatarUrl] = useState<string>(() => getStoredProfileImage(storedUser));
+  const [profileImageUrl, setProfileImageUrl] = useState<string>(() => getStoredProfileImage(storedUser));
   const [avatarFile, setAvatarFile] = useState<File | null>(null);
 
   // Re-read the persisted User Management profile. The local user object may
@@ -101,13 +100,12 @@ export default function SettingsPage() {
         if (!active) return;
         const persisted = (response.data || {}) as StoredUser;
         const persistedImage = getStoredProfileImage(persisted);
-        if (!avatarDirtyRef.current) setAvatarUrl(persistedImage);
+        if (!avatarDirtyRef.current) setProfileImageUrl(persistedImage);
 
         const merged: StoredUser = {
           ...storedUser,
           ...persisted,
           profileImage: persistedImage || null,
-          avatarUrl: persistedImage || null,
           imageUrl: persistedImage || null,
         };
         writeStoredUser(merged);
@@ -382,7 +380,7 @@ export default function SettingsPage() {
     avatarDirtyRef.current = true;
     setAvatarFile(file);
     const reader = new FileReader();
-    reader.onload = () => setAvatarUrl(reader.result as string);
+    reader.onload = () => setProfileImageUrl(reader.result as string);
     reader.readAsDataURL(file);
   };
 
@@ -491,9 +489,8 @@ export default function SettingsPage() {
         getStoredProfileImage(imageRes?.data as StoredUser | null) || getStoredProfileImage(merged);
       if (persistedImage) {
         merged.profileImage = persistedImage;
-        setAvatarUrl(persistedImage);
+        setProfileImageUrl(persistedImage);
       }
-      merged.avatarUrl = merged.profileImage ?? null;
       merged.imageUrl = merged.profileImage ?? null;
       setAvatarFile(null);
       avatarDirtyRef.current = false;
@@ -657,12 +654,12 @@ export default function SettingsPage() {
             <div
               className="flex h-24 w-24 items-center justify-center rounded-full text-2xl font-bold text-white shadow-[var(--shadow-elegant)]"
               style={{
-                backgroundImage: avatarUrl ? `url(${avatarUrl})` : "var(--gradient-primary)",
+                backgroundImage: profileImageUrl ? `url(${profileImageUrl})` : "var(--gradient-primary)",
                 backgroundSize: "cover",
                 backgroundPosition: "center",
               }}
             >
-              {!avatarUrl && initials}
+              {!profileImageUrl && initials}
             </div>
             <button
               type="button"

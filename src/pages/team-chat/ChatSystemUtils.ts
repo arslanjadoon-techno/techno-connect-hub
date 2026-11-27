@@ -2,8 +2,6 @@ import { getMessageTime, parseChatDate } from "./chatHealper";
 
 export type ChatRecord = Record<string, any>;
 
-export const PENDING_CALL_STORAGE_KEY = "pingly_pending_call";
-
 export function getMessageTimestamp(message: ChatRecord | null | undefined): number {
   const value = getMessageTime(message) || message?.sentAt || message?.sent_at;
   const numericValue = Number(value);
@@ -42,12 +40,6 @@ export function getConversationActivityTime(conversation: ChatRecord | null | un
     return numericValue < 1e12 ? numericValue * 1000 : numericValue;
   const parsedValue = parseChatDate(value).getTime();
   return Number.isFinite(parsedValue) ? parsedValue : 0;
-}
-
-export function normalizeCall(call: ChatRecord | null | undefined): ChatRecord | null | undefined {
-  if (!call) return null;
-  const chatId = call.chatId || call.chat_id || call.conversationId || call.conversation_id;
-  return chatId ? { ...call, chatId: String(chatId) } : call;
 }
 
 export const hasConversationHistory = (conversation: ChatRecord | null | undefined): boolean =>

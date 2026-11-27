@@ -4,9 +4,12 @@ import SearchBox from "./sidebar/SearchBox";
 type ChatRecord = Record<string, any>;
 
 interface ChatSidebarProps {
+  conversationsHasMore?: boolean;
+  conversationsLoading?: boolean;
   filteredItems?: ChatRecord[];
   loadError?: string;
   loading?: boolean;
+  onLoadMoreConversations?: () => void;
   onRefresh?: () => void;
   onSelectBuddy: (item: ChatRecord) => void;
   onSelectChannel: (item: ChatRecord) => void;
@@ -20,9 +23,12 @@ interface ChatSidebarProps {
 const EMPTY_LIST: ChatRecord[] = [];
 
 export default function ChatSidebar({
+  conversationsHasMore = false,
+  conversationsLoading = false,
   filteredItems = EMPTY_LIST,
   loadError,
   loading = false,
+  onLoadMoreConversations,
   onRefresh,
   onSelectBuddy,
   onSelectChannel,
@@ -44,9 +50,12 @@ export default function ChatSidebar({
         />
         <ConversationList
           connectUrl={connectUrl}
+          conversationsHasMore={conversationsHasMore}
+          conversationsLoading={conversationsLoading}
           filteredItems={filteredItems}
           loadError={loadError}
           loading={loading}
+          onLoadMoreConversations={onLoadMoreConversations}
           onRefresh={onRefresh}
           onSelectBuddy={onSelectBuddy}
           onSelectChannel={onSelectChannel}

@@ -21,10 +21,15 @@ import {
   getChatSettingsService,
   getChatStatusService,
   getChatUsersService,
+  type ChatConversationsResponse,
 } from "@/services/Team-chat/chat.service";
 import { getStoredUser } from "@/lib/api/client";
 
 type ChatRecord = Record<string, any>;
+const CONVERSATION_PAGE_SIZE = 20;
+
+const hasMoreConversations = (response: ChatConversationsResponse): boolean =>
+  response.pagination.hasMore;
 
 type ChatDataOptions = {
   chatClearVersionsRef: { current: Map<string, number> };
@@ -94,6 +99,11 @@ export function useChatData({
   // fetch settings a second time.
   const [desktopNotifications, setDesktopNotifications] = useState<boolean | undefined>();
   const [userSearchLoading, setUserSearchLoading] = useState(false);
+  const [conversationsHasMore, setConversationsHasMore] = useState(false);
+  const [conversationsLoading, setConversationsLoading] = useState(false);
+  const conversationPageRef = useRef(1);
+  const conversationsHasMoreRef = useRef(false);
+  const conversationsLoadingRef = useRef(false);
   const messagesByChatRef = useRef(messagesByChat);
   const initialChatUsersRef = useRef<ChatRecord[]>([]);
   const latestUserSearchRef = useRef("");
@@ -133,10 +143,7 @@ export function useChatData({
       const imageUrl = getImageUrl(profile);
       const profileFields = {
         ...profile,
-        ...(Object.prototype.hasOwnProperty.call(profile, "profileImage")
-          ? { profileImage: profile.profileImage }
-          : {}),
-        avatarUrl: imageUrl,
+        profileImage: imageUrl || profile.profileImage || null,
         imageUrl,
       };
 
@@ -189,7 +196,7 @@ export function useChatData({
             return senderMatches
               ? {
                   ...message,
-                  authorAvatarUrl: imageUrl,
+                  authorProfileImage: imageUrl,
                   sender: { ...(message.sender || {}), ...profileFields },
                 }
               : message;
@@ -338,7 +345,6 @@ export function useChatData({
           [chatId]: historyPayload?.pagination || { hasMore: false },
         }));
 
-        console.log("[ChatCache] Direct history cached:", chat.id, mergedMessages.length);
       } catch (error) {
         loadedChatHistoryRef.current.delete(chatKey);
         setSendError(normalizeChatError(error));
@@ -436,7 +442,7 @@ export function useChatData({
     try {
       const [buddyResult, channelResult, statusResult, settingsResult] = await Promise.allSettled([
         getChatUsersService({ excludeSelf: true }),
-        getChatConversationsService(),
+        getChatConversationsService({ page: 1, pageSize: CONVERSATION_PAGE_SIZE }),
         getChatStatusService().catch((err) => {
           console.warn("[chat] status load failed", err);
           return null;
@@ -450,7 +456,7 @@ export function useChatData({
       if (channelResult.status === "rejected") throw channelResult.reason;
 
       const buddyResponse = buddyResult.status === "fulfilled" ? buddyResult.value : null;
-      const channelResponse = channelResult.value;
+      const channelResponse = channelResult.value as ChatConversationsResponse;
       const statusResponse = statusResult.status === "fulfilled" ? statusResult.value : null;
       const settingsResponse =
         settingsResult.status === "fulfilled" ? settingsResult.value : null;
@@ -482,21 +488,31 @@ export function useChatData({
         setMutedChatIds(persistedSettings.mutedChatIds.map(String));
       }
 
-      if (Array.isArray(persistedSettings.blockedUserIds)) {
-        setBlockedUserIds(persistedSettings.blockedUserIds.map(String));
+      const blockedUsers = Array.isArray(persistedSettings.blockedUsers)
+        ? persistedSettings.blockedUsers
+        : [];
+      const blockedIdsFromUsers = blockedUsers
+        .map((user: ChatRecord) => String(getBuddySendId(user) || user?.id || "").trim())
+        .filter(Boolean);
+      if (blockedIdsFromUsers.length > 0 || Array.isArray(persistedSettings.blockedUserIds)) {
+        setBlockedUserIds(
+          blockedIdsFromUsers.length > 0
+            ? blockedIdsFromUsers
+            : persistedSettings.blockedUserIds.map(String),
+        );
       }
 
-      // ChatUsersController returns a plain array; conversation endpoints return { data }.
-      const chatConversations: ChatRecord[] = dedupeConversationRecords(
-        getArrayPayload(channelResponse?.data?.data ?? channelResponse?.data) as ChatRecord[],
-      );
+      const chatConversations: ChatRecord[] = dedupeConversationRecords(channelResponse.data);
+      conversationPageRef.current = 1;
+      conversationsHasMoreRef.current = hasMoreConversations(channelResponse);
+      setConversationsHasMore(conversationsHasMoreRef.current);
 
       const otherConversations = chatConversations.filter(
         (conversation) => !isSelfConversation(conversation),
       );
 
       const chatUsers: ChatRecord[] = buddyResponse
-        ? (getArrayPayload(buddyResponse?.data?.data ?? buddyResponse?.data) as ChatRecord[])
+        ? (getArrayPayload(buddyResponse) as ChatRecord[])
         : [];
 
       if (buddyResponse) {
@@ -535,7 +551,6 @@ export function useChatData({
             ...(prev || {}),
             ...backendUser,
             profileImage: resolvedImage || null,
-            avatarUrl: resolvedImage,
             imageUrl: resolvedImage,
           };
           localStorage.setItem("user", JSON.stringify(nextUser));
@@ -705,6 +720,34 @@ export function useChatData({
     setTab,
   ]);
 
+  const loadMoreConversations = useCallback(async () => {
+    if (conversationsLoadingRef.current || !conversationsHasMoreRef.current) return;
+
+    conversationsLoadingRef.current = true;
+    setConversationsLoading(true);
+
+    const nextPage = conversationPageRef.current + 1;
+    try {
+      const response = await getChatConversationsService({
+        page: nextPage,
+        pageSize: CONVERSATION_PAGE_SIZE,
+      });
+
+      const nextConversations = response.data as ChatRecord[];
+      setChannels((previous: ChatRecord[]) =>
+        dedupeConversationRecords([...previous, ...nextConversations]),
+      );
+      conversationPageRef.current = nextPage;
+      conversationsHasMoreRef.current = hasMoreConversations(response);
+      setConversationsHasMore(conversationsHasMoreRef.current);
+    } catch (error) {
+      setLoadError(normalizeChatError(error));
+    } finally {
+      conversationsLoadingRef.current = false;
+      setConversationsLoading(false);
+    }
+  }, [setChannels, setLoadError]);
+
   const searchChatUsers = useCallback(
     async (search: string) => {
       const query = search.trim();
@@ -742,9 +785,12 @@ export function useChatData({
 
   return {
     fetchChatData,
+    loadMoreConversations,
     searchChatUsers,
     loadDirectChatHistory,
     loadChannelHistory,
+    conversationsHasMore,
+    conversationsLoading,
     desktopNotifications,
     setDesktopNotifications,
     userSearchLoading,

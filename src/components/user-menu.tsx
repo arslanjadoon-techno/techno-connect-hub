@@ -22,9 +22,16 @@ import { useAuth } from "@/lib/auth";
 import { useTheme } from "@/lib/theme";
 import { payslipService } from "@/services/payslips";
 import { usersApi } from "@/lib/api/client";
+import { getChatStatusService } from "@/services/Team-chat/chat.service";
 import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { getImageUrl } from "@/pages/team-chat/chatHealper";
+import {
+  CHAT_PRESENCE_UPDATED_EVENT,
+  getAvailability,
+  getImageUrl,
+  normalizePresence,
+  type ChatPresenceStatus,
+} from "@/pages/team-chat/chatHealper";
 import { getSurveillanceRole } from "@/services/portals/surveillance/types";
 
 function readStoredUser(): Record<string, any> | null {
@@ -35,6 +42,14 @@ function readStoredUser(): Record<string, any> | null {
     return raw ? (JSON.parse(raw) as Record<string, any>) : null;
   } catch {
     return null;
+  }
+}
+
+function readStoredPresence(): ChatPresenceStatus {
+  try {
+    return normalizePresence(window.localStorage.getItem("chat_presence"));
+  } catch {
+    return "available";
   }
 }
 
@@ -182,6 +197,43 @@ export function UserMenu() {
   const pathname = useLocation().pathname;
   const [loadingPayroll, setLoadingPayroll] = useState(false);
   const [storedUser, setStoredUser] = useState<Record<string, any> | null>(() => readStoredUser());
+  const [presence, setPresence] = useState<ChatPresenceStatus>(readStoredPresence);
+
+  useEffect(() => {
+    let active = true;
+
+    const syncPresence = (event?: Event) => {
+      const detail = event instanceof CustomEvent ? event.detail : null;
+      const nextPresence = detail?.presence
+        ? normalizePresence(detail.presence)
+        : readStoredPresence();
+      if (active) setPresence(nextPresence);
+    };
+
+    const loadPresence = async () => {
+      try {
+        const response: any = await getChatStatusService();
+        const statusUser = response?.user || response?.data?.user || response?.data || response;
+        const livePresence = normalizePresence(statusUser?.presence || statusUser?.status);
+        const preferredPresence = normalizePresence(
+          statusUser?.preferredStatus || statusUser?.preferred_status || livePresence,
+        );
+        if (active) setPresence(livePresence === "offline" ? preferredPresence : livePresence);
+      } catch {
+        syncPresence();
+      }
+    };
+
+    window.addEventListener(CHAT_PRESENCE_UPDATED_EVENT, syncPresence);
+    window.addEventListener("storage", syncPresence);
+    void loadPresence();
+
+    return () => {
+      active = false;
+      window.removeEventListener(CHAT_PRESENCE_UPDATED_EVENT, syncPresence);
+      window.removeEventListener("storage", syncPresence);
+    };
+  }, [authUser?.id]);
 
   useEffect(() => {
     const syncUser = (event?: Event) => {
@@ -256,6 +308,7 @@ export function UserMenu() {
 
   const rawRole = getCurrentPortalRole(user, pathname);
   const formattedRole = formatRoleName(rawRole);
+  const presenceColor = getAvailability({ presence }).color;
 
   const nameParts = (user.fullName || "User").trim().split(/\s+/);
   const initials = (
@@ -316,13 +369,20 @@ export function UserMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button className="flex items-center gap-2 rounded-full pl-1 pr-2 py-1 transition-colors hover:bg-accent">
-          <Avatar
-            className="h-8 w-8 shrink-0 text-xs font-semibold text-white uppercase"
-            style={{ backgroundColor: user.avatarColor ?? "#0d7a5f" }}
-          >
-            <AvatarImage src={getImageUrl(user)} alt={user.fullName || "User profile"} />
-            <AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback>
-          </Avatar>
+          <span className="relative shrink-0">
+            <Avatar
+              className="h-8 w-8 text-xs font-semibold text-white uppercase"
+              style={{ backgroundColor: user.avatarColor ?? "#0d7a5f" }}
+            >
+              <AvatarImage src={getImageUrl(user)} alt={user.fullName || "User profile"} />
+              <AvatarFallback className="bg-transparent text-inherit">{initials}</AvatarFallback>
+            </Avatar>
+            <span
+              className="absolute bottom-0 right-0 h-[14.4px] w-[14.4px] rounded-full border-2 border-card"
+              style={{ backgroundColor: presenceColor }}
+              title="Current presence"
+            />
+          </span>
           <div className="hidden sm:block min-w-0 text-left">
             <div className="truncate text-sm font-medium leading-tight">
               {user.fullName || "User"}

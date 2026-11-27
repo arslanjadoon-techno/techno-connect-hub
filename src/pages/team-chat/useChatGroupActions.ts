@@ -63,30 +63,14 @@ export function useChatGroupActions({
   const handleTransferOwnership = async (chatId: any, userId: any) => {
     if (chatId == null || userId == null) return;
 
-    const apiStartedAt = performance.now();
-
     try {
       await transferGroupOwnershipService(chatId, userId);
-
-      console.info(
-        `[Transfer Ownership] API completed in ${(performance.now() - apiStartedAt).toFixed(0)} ms`,
-      );
 
       // The ownership update succeeded.
       setSendError("");
 
       // Refresh in the background instead of blocking the dialog.
-      const refreshStartedAt = performance.now();
-
-      void Promise.resolve()
-        .then(() => fetchChatData())
-        .then(() => {
-          console.info(
-            `[Transfer Ownership] Background refresh completed in ${(
-              performance.now() - refreshStartedAt
-            ).toFixed(0)} ms`,
-          );
-        })
+      void fetchChatData()
         .catch((error) => {
           console.error("[Transfer Ownership] Background refresh failed", error);
         });

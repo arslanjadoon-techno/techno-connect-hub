@@ -4,6 +4,7 @@ import {
   Paperclip,
   Shield,
   MessageCircle,
+  Phone,
   UsersRound,
   StickyNote,
 } from "lucide-react";
@@ -67,12 +68,8 @@ export default function SidebarRail({
     window.addEventListener("chat:unread-count", update);
 
     getChatConversationsService()
-      .then((response: any) => {
-        const payload = response?.data?.data ?? response?.data ?? [];
-
-        const rows = Array.isArray(payload) ? payload : payload?.conversations || [];
-
-        const unreadCount = rows.reduce((sum: number, row: any) => sum + getUnreadCount(row), 0);
+      .then((response) => {
+        const unreadCount = response.data.reduce((sum, row) => sum + getUnreadCount(row), 0);
 
         setLiveUnreadCount(unreadCount);
       })
@@ -155,7 +152,17 @@ export default function SidebarRail({
         {embedded && <span className={labelClass}>Groups</span>}
       </Button>
 
-      {/* Call navigation temporarily disabled. */}
+      <Button
+        title="Calls"
+        variant="ghost"
+        size="icon"
+        className={buttonClass}
+        onClick={onOpenCalls}
+      >
+        <Phone className={iconClass} />
+
+        {embedded && <span className={labelClass}>Calls</span>}
+      </Button>
 
       <Button
         title="Media"
