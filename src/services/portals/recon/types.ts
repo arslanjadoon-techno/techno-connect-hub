@@ -181,42 +181,65 @@ export interface CardPointerRow {
   status: CardPointerStatus;
 }
 
-export interface ReconStoreDirectoryInfo {
-  responsible: string;
-  address: string;
+export interface ReconFileType {
+  id: number;
+  name: string;
+  description: string;
 }
 
-export interface ReconSummaryStoreRow {
-  responsible: string;
-  salesDate: string;
-  market: string;
-  storeName: string;
-  address: string;
-  company: string;
-  salesCash: number;
-  salesCard: number;
-  totalRevenue: number;
-  tangibleRev: number;
-  serialRev: number;
-  serviceRev: number;
-  paymentRev: number;
-  loomisDrops: number;
-  loomisPickup: number;
-  loomisVerifiedCount: number;
-  loomisRecordCount: number;
-  cardPointerSettledAmount: number;
-  cardPointerAllAmount: number;
-  cardPointerTxnCount: number;
-  cardPointerIssueCount: number;
-  cashVariance: number;
-  cardVariance: number;
-  netVariance: number;
-  latestDate: string;
+export interface ReconUploadResult {
+  fileType: number;
+  fileName: string;
+  totalRows: number;
+  insertedRows: number;
+  updatedRows: number;
+  duplicateRows: number;
 }
 
-export interface ReconSummaryDataset {
-  loomisRows: LoomisReportRow[];
-  salesRows: SalesReportRow[];
-  cardPointerRows: CardPointerRow[];
-  storeDirectory: Record<string, ReconStoreDirectoryInfo>;
+export interface ReconManualEntryRequest {
+  entryType: number;
+  entryDate: string;
+  market?: string | null;
+  storeCode: string;
+  storeName?: string | null;
+  company?: string | null;
+  category?: string | null;
+  description?: string | null;
+  quantity?: number | null;
+  amount?: number | null;
+  actualAmount?: number | null;
+  status?: string | null;
+  empCode?: string | null;
+  empName?: string | null;
+  receipt?: string | null;
+  emailLink?: string | null;
+  dmMm?: string | null;
+  approval?: string | null;
+  managementApproval?: string | null;
+  remarks?: string | null;
 }
+
+export interface ReconManualEntry extends ReconManualEntryRequest {
+  id: number;
+}
+
+export interface ReconMappingType {
+  id: number;
+  name: string;
+}
+
+export interface ReconMappingRequest {
+  mappingTypeId: number;
+  mappingKey: string;
+  market?: string | null;
+  storeCode?: string | null;
+  storeName?: string | null;
+  account?: string | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+}
+
+export interface ReconMapping extends ReconMappingRequest {
+  id: number;
+}
+
