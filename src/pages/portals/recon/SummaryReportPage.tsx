@@ -33,7 +33,6 @@ const RECON_VIEWS = {
     title: "Recon",
     path: RECON_API_PATHS.getRecon,
     columns: [
-      { key: "responsible", header: "Responsible" },
       { key: "salesDate", header: "Sales Date", kind: "date" },
       { key: "market", header: "Market ID" },
       { key: "storeCode", header: "Store ID" },
@@ -86,7 +85,6 @@ const RECON_VIEWS = {
     title: "Store Wise",
     path: RECON_API_PATHS.getStoreWise,
     columns: [
-      { key: "responsible", header: "Responsible" },
       { key: "market", header: "Market ID" },
       { key: "storeCode", header: "Store ID" },
       { key: "address", header: "Address" },

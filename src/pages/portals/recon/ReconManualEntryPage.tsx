@@ -117,6 +117,7 @@ export default function ReconManualEntryPage() {
 
   const selectedType = entryTypes.find((x) => String(x.id) === entryTypeId);
   const fields = (selectedType && TYPE_FIELDS[selectedType.name]) || [];
+  const inputFields = fields.filter((f) => f !== "market" && f !== "storeName");
 
   const loadEntries = useCallback(async () => {
     if (!entryTypeId || !dateRange?.from) return;
@@ -143,12 +144,12 @@ export default function ReconManualEntryPage() {
 
   const openAdd = () => {
     setEditingId(null);
-    setForm(Object.fromEntries(fields.map((f) => [f, ""])));
+    setForm(Object.fromEntries(inputFields.map((f) => [f, ""])));
   };
 
   const openEdit = (entry: ReconManualEntry) => {
     setEditingId(entry.id);
-    setForm(Object.fromEntries(fields.map((f) => [f, f === "entryDate" ? String(entry.entryDate ?? "").slice(0, 10) : String(entry[f] ?? "")])));
+    setForm(Object.fromEntries(inputFields.map((f) => [f, f === "entryDate" ? String(entry.entryDate ?? "").slice(0, 10) : String(entry[f] ?? "")])));
   };
 
   const handleSave = async () => {
@@ -157,7 +158,7 @@ export default function ReconManualEntryPage() {
       return;
     }
     const request = Object.fromEntries(
-      fields.map((f) => {
+      inputFields.map((f) => {
         const kind = FIELDS[f].kind;
         const value = form[f]?.trim() ?? "";
         return [f, value === "" ? null : kind === "number" || kind === "money" ? Number(value) : value];
@@ -197,8 +198,8 @@ export default function ReconManualEntryPage() {
 
   const handleDownloadTemplate = () => {
     if (!selectedType) return;
-    const headers = fields.map((f) => FIELDS[f].label);
-    const sampleRow = Object.fromEntries(fields.map((f) => [FIELDS[f].label, FIELDS[f].sample]));
+    const headers = inputFields.map((f) => FIELDS[f].label);
+    const sampleRow = Object.fromEntries(inputFields.map((f) => [FIELDS[f].label, FIELDS[f].sample]));
     exportToExcel([sampleRow], headers, Object.fromEntries(headers.map((h) => [h, h])), { sheetName: selectedType.name, fileName: `${selectedType.name} Template` });
   };
 
@@ -286,7 +287,7 @@ export default function ReconManualEntryPage() {
           <div className="w-full space-y-2 rounded-lg border bg-muted/40 p-3">
             <p className="text-sm font-medium">Upload file columns ({selectedType?.name})</p>
             <div className="flex flex-wrap gap-1.5">
-              {fields.map((field) => (
+              {inputFields.map((field) => (
                 <span key={field} className="rounded border bg-background px-2 py-0.5 text-xs">
                   {FIELDS[field].label}
                 </span>
@@ -323,7 +324,7 @@ export default function ReconManualEntryPage() {
           </DialogHeader>
           {form && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {fields.map((f) => (
+              {inputFields.map((f) => (
                 <div key={f} className="space-y-1.5">
                   <Label>{FIELDS[f].label}{(f === "entryDate" || f === "storeCode") && " *"}</Label>
                   <Input
