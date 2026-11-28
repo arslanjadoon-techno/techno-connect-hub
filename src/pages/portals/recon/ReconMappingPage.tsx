@@ -180,7 +180,7 @@ export default function ReconMappingPage() {
     }
   };
 
-  const allColumns: Column<ReconMapping>[] = [
+  const columns = useMemo(() => ([
     { key: "mappingKey", header: keyLabel, className: "whitespace-nowrap", accessor: (r) => <span className="font-mono text-xs">{r.mappingKey}</span> },
     { key: "market", header: "Market", className: "whitespace-nowrap", accessor: (r) => r.market || "—" },
     { key: "storeCode", header: "Store Code", className: "whitespace-nowrap", accessor: (r) => r.storeCode || "—" },
@@ -203,8 +203,21 @@ export default function ReconMappingPage() {
         </div>
       ),
     },
-  ];
-  const columns = allColumns.filter((column) => !hiddenFields.includes(column.key));
+  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key)), [keyLabel, storeNameLabel, selectedType?.name]);
+
+  const techIdOptions = useMemo(() => [...stores.entries()].map(([techId, store]) => <option key={techId} value={techId}>{store.name} - {store.marketName}</option>), [stores]);
+
+  const mappingTable = useMemo(() => (
+    <DataTable<ReconMapping>
+      rows={filteredMappings}
+      columns={columns}
+      hideSearch
+      stickyHeader
+      pageSize={15}
+      rowKey={(row) => String(row.id)}
+      emptyMessage="No mappings found."
+    />
+  ), [filteredMappings, columns]);
 
   const formFields = ([
     ["mappingKey", keyLabel],
@@ -261,15 +274,7 @@ export default function ReconMappingPage() {
             <p className="text-sm">Loading mappings...</p>
           </div>
         ) : (
-          <DataTable<ReconMapping>
-            rows={filteredMappings}
-            columns={columns}
-            hideSearch
-            stickyHeader
-            pageSize={15}
-            rowKey={(row) => String(row.id)}
-            emptyMessage="No mappings found."
-          />
+          mappingTable
         )}
       </Card>
 
@@ -307,11 +312,7 @@ export default function ReconMappingPage() {
                   </div>
                 </div>
               )}
-              <datalist id="recon-tech-ids">
-                {[...stores.entries()].map(([techId, store]) => (
-                  <option key={techId} value={techId}>{store.name} - {store.marketName}</option>
-                ))}
-              </datalist>
+              <datalist id="recon-tech-ids">{techIdOptions}</datalist>
             </div>
           )}
           <DialogFooter>
