@@ -130,6 +130,14 @@ const RECON_VIEWS = {
   },
 } satisfies Record<string, { title: string; path: string; columns: { key: string; header: string; kind?: ColumnKind }[] }>;
 
+const BANK_FIELDS = [
+  ["loomisBank", "Loomis Bank"],
+  ["brinksBank", "Brinks Bank"],
+  ["twgBank", "TWG Bank"],
+  ["cloverBank", "Clover Bank"],
+  ["cardPointBank", "Card Point Bank"],
+] as const;
+
 type ReconViewKey = keyof typeof RECON_VIEWS;
 type ReconRow = Record<string, unknown>;
 
@@ -161,7 +169,7 @@ export default function SummaryReportPage() {
   const [marketFilter, setMarketFilter] = useState("all");
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
   const [editRow, setEditRow] = useState<ReconRow | null>(null);
-  const [form, setForm] = useState({ checks: "", adjustments: "", remarks: "", comment: "" });
+  const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
   const loadRows = useCallback(async () => {
@@ -194,7 +202,7 @@ export default function SummaryReportPage() {
 
   const openEdit = (row: ReconRow) => {
     setEditRow(row);
-    setForm({ checks: row.checks ? String(row.checks) : "", adjustments: row.adjustments ? String(row.adjustments) : "", remarks: String(row.remarks ?? ""), comment: String(row.comment ?? "") });
+    setForm({ checks: row.checks ? String(row.checks) : "", adjustments: row.adjustments ? String(row.adjustments) : "", remarks: String(row.remarks ?? ""), comment: String(row.comment ?? ""), ...Object.fromEntries(BANK_FIELDS.map(([key]) => [key, String(row[key] ?? 0)])) });
   };
 
   const handleSave = async () => {
@@ -208,6 +216,7 @@ export default function SummaryReportPage() {
         adjustments: form.adjustments === "" ? null : Number(form.adjustments),
         remarks: form.remarks.trim() || null,
         comment: form.comment.trim() || null,
+        ...Object.fromEntries(BANK_FIELDS.map(([key]) => [key, form[key] !== "" && form[key] !== String(editRow[key] ?? 0) ? Number(form[key]) : null])),
       });
       toast.success("Saved successfully.");
       setEditRow(null);
@@ -347,6 +356,14 @@ export default function SummaryReportPage() {
             <div className="space-y-1.5">
               <Label>Comment</Label>
               <Input value={form.comment} onChange={(e) => setForm({ ...form, comment: e.target.value })} className="h-9" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              {BANK_FIELDS.map(([key, label]) => (
+                <div key={key} className="space-y-1.5">
+                  <Label>{label}</Label>
+                  <Input type="number" step="0.01" value={form[key] ?? ""} onChange={(e) => setForm({ ...form, [key]: e.target.value })} className="h-9" />
+                </div>
+              ))}
             </div>
           </div>
           <DialogFooter>
