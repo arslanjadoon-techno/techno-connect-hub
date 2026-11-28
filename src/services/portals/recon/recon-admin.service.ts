@@ -27,11 +27,10 @@ export class ReconAdminService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async uploadFile(file: File, fileType: number, businessDate?: string): Promise<ApiEnvelope<ReconUploadResult>> {
+  async uploadFile(file: File, fileType: number): Promise<ApiEnvelope<ReconUploadResult>> {
     const formData = new FormData();
     formData.append("File", file);
     formData.append("FileType", String(fileType));
-    if (businessDate) formData.append("BusinessDate", businessDate);
     return this.postForm(RECON_API_PATHS.uploadFile, formData);
   }
 

@@ -15,7 +15,6 @@ import { exportToExcel } from "@/lib/excel-export";
 import { CheckCircle2, Download, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
-const SUPERIOR_FILE_TYPE = "Superior";
 
 const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
   Loomis: {
@@ -28,7 +27,7 @@ const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
     "MARKET ID": "ARIZONA", "CUST NO": "TECH1255", COMPANY: "Techno Communications", "INV DATE": "11/01/2026", "TANGIBLE QTY": 1, "TANGIBLE REV": 100, "TANGIBLE COST": 60, "TANGIBLE PROFIT": 40, "SERIAL QTY": 0, "SERIAL REV": 0, "SERIAL COST": 0, "SERIAL PROFIT": 0, "SERVICE QTY": 0, "SERVICE REV": 0, "SERVICE COST": 0, "SERVICE PROFIT": 0, "PAYMENT QTY": 1, "PAYMENT REV": 50, "PAYMENT COST": 0, "PAYMENT PROFIT": 50, "PETTY CASH": 0, "TOTAL TAX": 8, "TOTALPP TAX": 0, "CASH PAID": 100, "CREDIT PAID": 50, "DEBIT PAID": 0, "FINANCE PAID": 0, "OTHER PAID": 0, "TOTAL REVENUE": 150,
   },
   Superior: {
-    Site: "Techno 3458", Branch: "Phoenix", Device: "SmartSafeS4 UG47555", Sales: 1200, Dispenses: 0, Refill: 0, "Deposit content / QTY": 25, "% fill": 10, Amount: 1200, Collection: 0, "Container Id": "C12345", "Pick Up forecast": "11/25/2026",
+    Date: "11/01/2026", Site: "Techno 3458", Branch: "Phoenix", Device: "SmartSafeS4 UG47555", Sales: 1200, Dispenses: 0, Refill: 0, "Deposit content / QTY": 25, "% fill": 10, Amount: 1200, Collection: 0, "Container Id": "C12345", "Pick Up forecast": "11/25/2026",
   },
   Brinks: {
     "Site ID": "12104", Department: "", Account: "XXXXXX1919", "Safe ID": "SP2022047007", "Transaction Date": "11/16/2026", "Device Validated Sales": 492, "Change Order": 0, "Manual Cash": 0, "Manual Check": 0, "Device Validated Subtotal": 492, "Sales Total": 492, "Account Total": 492,
@@ -52,7 +51,6 @@ export default function ReconUploaderPage() {
   const [fileTypes, setFileTypes] = useState<ReconFileType[]>([]);
   const [fileTypeId, setFileTypeId] = useState<string>("");
   const [file, setFile] = useState<File | null>(null);
-  const [businessDate, setBusinessDate] = useState("");
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<{ message: string; data: ReconUploadResult } | null>(null);
 
@@ -64,8 +62,7 @@ export default function ReconUploaderPage() {
   }, []);
 
   const selectedFileType = fileTypes.find((x) => String(x.id) === fileTypeId);
-  const isSuperior = selectedFileType?.name === SUPERIOR_FILE_TYPE;
-  const canUpload = !!selectedFileType && !!file && (!isSuperior || !!businessDate) && !uploading;
+  const canUpload = !!selectedFileType && !!file && !uploading;
 
   const template = selectedFileType ? UPLOAD_TEMPLATES[selectedFileType.name] : undefined;
 
@@ -80,7 +77,7 @@ export default function ReconUploaderPage() {
     try {
       setUploading(true);
       setResult(null);
-      const response = await reconAdminService.uploadFile(file, selectedFileType.id, isSuperior ? businessDate : undefined);
+      const response = await reconAdminService.uploadFile(file, selectedFileType.id);
       setResult({ message: response.message, data: response.data });
       toast.success(response.message);
       setFile(null);
@@ -136,13 +133,6 @@ export default function ReconUploaderPage() {
                 </span>
               ))}
             </div>
-          </div>
-        )}
-
-        {isSuperior && (
-          <div className="space-y-1.5">
-            <Label>Business Date</Label>
-            <Input type="date" value={businessDate} onChange={(e) => setBusinessDate(e.target.value)} className="h-9" />
           </div>
         )}
 

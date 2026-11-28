@@ -282,6 +282,19 @@ export default function ReconManualEntryPage() {
         </Select>
         <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[220px] flex-1" />
+        {fields.length > 0 && (
+          <div className="w-full space-y-2 rounded-lg border bg-muted/40 p-3">
+            <p className="text-sm font-medium">Upload file columns ({selectedType?.name})</p>
+            <div className="flex flex-wrap gap-1.5">
+              {fields.map((field) => (
+                <span key={field} className="rounded border bg-background px-2 py-0.5 text-xs">
+                  {FIELDS[field].label}
+                </span>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">Upload replaces only the same Store Code + Date entries in the file. Other stores and markets are not touched.</p>
+          </div>
+        )}
       </Card>
 
       <Card className="p-4">
