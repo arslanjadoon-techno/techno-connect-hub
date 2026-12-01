@@ -1,11 +1,11 @@
 import {
-  getArrayPayload,
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
   normalizeChatError,
 } from "./chatHealper";
 import { normalizeRealtimeMessage } from "./chatMessageNormalization";
+import { getChatMessageEditRestriction } from "./chatEditRules";
 import {
   dedupeConversationRecords,
   getConversationPreviewTimestamp,
@@ -19,6 +19,8 @@ import {
 import {
   createClientMessageId,
   createOptimisticMessage,
+  getMessageClientId,
+  getMessageServerId,
   getOptimisticMessageKeys,
   mergeChatMessages,
   updateMessageByClientId,
@@ -38,7 +40,6 @@ import {
   pendingChatSendStatusToMessageState,
   pendingChatSendToOptimisticMessage,
 } from "./pendingChatSendUtils";
-import { logChatTiming } from "./chatTiming";
 import {
   editConversationMessageService,
   deleteConversationFileService,
@@ -57,15 +58,14 @@ import { useRef, useState } from "react";
 
 type ChatRecord = Record<string, any>;
 
-const getReplyTargetId = (message: ChatRecord | null): string =>
-  String(
-    message?.id ??
-      message?.messageId ??
-      message?.message_id ??
-      message?.publicId ??
-      message?.public_id ??
-      "",
-  ).trim();
+const getReplyTargetId = (message: ChatRecord | null): string => {
+  const serverId = getMessageServerId(message);
+  if (serverId && !serverId.toLowerCase().startsWith("client-")) return serverId;
+
+  // The backend can resolve a persisted clientMessageId within the same
+  // conversation while an optimistic message is being reconciled.
+  return getMessageClientId(message) || serverId;
+};
 
 export type ActiveChatUploadState = ChatUploadFileState & {
   clientMessageId: string;
@@ -76,6 +76,35 @@ type PendingSendRetryRef = {
 };
 
 const activePendingSends = new Map<string, Promise<void>>();
+
+const getConfirmedMessageFromResponse = (
+  response: any,
+  clientMessageId: string,
+): ChatRecord | null => {
+  const payload = response?.data?.data ?? response?.data ?? response;
+  if (!payload || typeof payload !== "object") return null;
+
+  const nestedMessages = [
+    ...(Array.isArray(payload.messages) ? payload.messages : []),
+    ...(Array.isArray(payload.Messages) ? payload.Messages : []),
+    ...(Array.isArray(payload.messages?.messages) ? payload.messages.messages : []),
+    ...(Array.isArray(payload.Messages?.Messages) ? payload.Messages.Messages : []),
+  ];
+  const candidates = [
+    payload.sentMessage,
+    payload.SentMessage,
+    payload.message,
+    payload.Message,
+    ...nestedMessages,
+    payload,
+  ].filter((candidate): candidate is ChatRecord => candidate && typeof candidate === "object");
+
+  return (
+    candidates.find((candidate) => getMessageClientId(candidate) === clientMessageId) ||
+    candidates.find((candidate) => Boolean(getMessageServerId(candidate))) ||
+    null
+  );
+};
 
 const deliveryStatusRank = (status: unknown): number => {
   switch (String(status || "").toLowerCase()) {
@@ -152,7 +181,6 @@ type ChatSendOptions = {
   currentUser: ChatRecord | null;
   currentUserId: string;
   editingMessage: ChatRecord | null;
-  getArrayPayload?: typeof getArrayPayload;
   inputValueRef: { current: string };
   pendingFilesRef: { current: File[] };
   refreshSelectedChatMessages: (chatId: string | number) => Promise<unknown>;
@@ -406,7 +434,7 @@ export function useChatSend({
         );
       }
 
-      const confirmedPayload = response?.data?.data || response?.data;
+      const confirmedPayload = getConfirmedMessageFromResponse(response, pending.clientMessageId);
       const confirmed = confirmedPayload
         ? normalizeRealtimeMessage(confirmedPayload, {
             ...selectedChatSnapshot,
@@ -669,12 +697,6 @@ export function useChatSend({
     };
 
     const clientMessageId = createClientMessageId();
-    const sendStartedAt = performance.now();
-    logChatTiming("send_started", {
-      clientMessageId,
-      chatType: selectedChat.type || "unknown",
-      hasAttachments: filesToSend.length > 0,
-    });
     const optimisticKeys = getOptimisticMessageKeys(selectedChat);
     const optimisticMessage = {
       ...createOptimisticMessage({
@@ -765,16 +787,28 @@ export function useChatSend({
         );
       }
     }
-    logChatTiming("optimistic_queued", {
-      clientMessageId,
-      elapsedMs: Math.round(performance.now() - sendStartedAt),
-    });
     try {
       const chatId = selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId;
       const hadConversationId = Boolean(chatId);
 
       if (editingMessage) {
-        if (!chatId || !text || filesToSend.length > 0) return;
+        const editRestriction = getChatMessageEditRestriction(editingMessage);
+        if (editRestriction) {
+          setSendError(editRestriction);
+          return;
+        }
+        if (!chatId) {
+          setSendError("This message is not attached to a chat.");
+          return;
+        }
+        if (!text) {
+          setSendError("Message cannot be empty.");
+          return;
+        }
+        if (filesToSend.length > 0) {
+          setSendError("Media messages cannot be added while editing.");
+          return;
+        }
         const response: any = await editConversationMessageService(
           chatId,
           editingMessage.id,
@@ -819,7 +853,6 @@ export function useChatSend({
         return;
       }
 
-      const requestStartedAt = performance.now();
       const attempt = sendPendingRecord(
         pendingSend,
         optimisticMessage,
@@ -837,22 +870,6 @@ export function useChatSend({
       }
       const sentChatId = result.chatId;
       if (!result.success) return;
-      logChatTiming("send_request_completed", {
-        clientMessageId,
-        requestMs: Math.round(performance.now() - requestStartedAt),
-        endToEndMs: Math.round(performance.now() - sendStartedAt),
-      });
-      console.log(
-        `[CHAT PERFORMANCE] Full API duration: ${Math.round(
-          performance.now() - requestStartedAt,
-        )} ms`,
-      );
-
-      logChatTiming("optimistic_reconciled", {
-        clientMessageId,
-        elapsedMs: Math.round(performance.now() - sendStartedAt),
-      });
-
       if (sentChatId) {
         // The persisted response and SignalR event reconcile the active list. Avoid
         // a second full history request on every send; refresh remains available
@@ -864,12 +881,13 @@ export function useChatSend({
         // message, without blocking the composer update above.
         if (selectedChat.type !== "channel" && !hadConversationId) {
           refreshTasks.push(
-            getChatConversationsService().then((conversationResponse: any) => {
-              const refreshedConversations = getArrayPayload(
-                conversationResponse.data?.data ?? conversationResponse.data,
-              );
-              setChannels(() => {
-                const conversations = dedupeConversationRecords(refreshedConversations);
+            getChatConversationsService().then((conversationResponse) => {
+              const refreshedConversations = conversationResponse.data;
+              setChannels((previous: ChatRecord[]) => {
+                const conversations = dedupeConversationRecords([
+                  ...refreshedConversations,
+                  ...previous,
+                ]);
                 if (selectedChat.type !== "person") return conversations;
 
                 const conversationKey = String(sentChatId);

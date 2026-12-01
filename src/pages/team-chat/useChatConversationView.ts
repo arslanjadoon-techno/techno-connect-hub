@@ -132,7 +132,7 @@ export function useChatConversationView({
         name: getBuddyName(preferred) || getBuddyName(fallback),
         display_name:
           preferred.display_name || preferred.name || fallback.display_name || fallback.name,
-        avatarUrl: preferredImage || fallbackImage,
+        profileImage: preferredImage || fallbackImage,
         imageUrl: preferredImage || fallbackImage,
         unreadCount: Math.max(getUnreadCount(first), getUnreadCount(second)),
         unread_count: Math.max(getUnreadCount(first), getUnreadCount(second)),

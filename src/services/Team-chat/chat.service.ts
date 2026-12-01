@@ -10,6 +10,20 @@ type ChatParams = Record<string, unknown>;
 type ChatPayload = Record<string, unknown>;
 type UserIdList = Array<string | number>;
 
+export interface ChatPagination {
+  page: number;
+  pageSize: number;
+  totalRecords: number;
+  totalPages: number;
+  hasMore: boolean;
+}
+
+export interface ChatConversationsResponse {
+  success: boolean;
+  data: ChatPayload[];
+  pagination: ChatPagination;
+}
+
 type RequestConfig = {
   headers?: Record<string, string>;
   params?: ChatParams;
@@ -235,6 +249,14 @@ export const updateChatStatusService = (presence: string) => {
   return api.patch("/api/v1/chat/users/me/presence", { presence: canonicalPresence }, CHAT_HEADERS);
 };
 
+/**
+ * Requests an explicit offline transition during logout. The backend keeps
+ * this operation connection-aware so another active tab/device is not taken
+ * offline accidentally.
+ */
+export const setChatOfflineService = () =>
+  api.post("/api/v1/chat/users/me/offline", {}, CHAT_HEADERS);
+
 // ==================================================================
 //  Settings
 // ==================================================================
@@ -274,7 +296,7 @@ export const deleteNote = (id: ChatId) =>
 // ==================================================================
 
 export const getChatConversationsService = (params: ChatParams = {}) =>
-  api.get("/api/v1/chat", chatConfig(params));
+  api.get<ChatConversationsResponse>("/api/v1/chat", chatConfig(params));
 
 export const openDirectChatService = (userId: ChatId) =>
   api.post("/api/v1/chat/direct", { userId: String(userId || "") }, CHAT_HEADERS);
@@ -535,32 +557,3 @@ export const removeMessageReactionService = (chatId: ChatId, messageId: ChatId, 
     CHAT_HEADERS,
   );
 
-// ==================================================================
-//  Calls
-// ==================================================================
-
-export const startConversationCallService = (chatId: ChatId, type: string) =>
-  api.post(`/api/v1/chat/${encodeURIComponent(chatId)}/calls`, { type }, CHAT_HEADERS);
-
-export const startCallService = (payload: {
-  conversationId?: ChatId;
-  userId?: ChatId;
-  type: string;
-}) => api.post("/api/v1/chat/calls/start", payload, CHAT_HEADERS);
-
-export const getActiveConversationCallsService = () =>
-  api.get("/api/v1/chat/calls/active", CHAT_HEADERS);
-
-export const endConversationCallService = (callId: ChatId) =>
-  api.post(
-    `/api/v1/chat/calls/${encodeURIComponent(callId)}/end`,
-    {},
-    CHAT_HEADERS,
-  );
-
-export const respondConversationCallService = (callId: ChatId, action: string) =>
-  api.post(
-    `/api/v1/chat/calls/${encodeURIComponent(callId)}/respond`,
-    { action },
-    CHAT_HEADERS,
-  );

@@ -46,9 +46,7 @@ const getMessageUpdatedAt = (message: ChatRecord): number => {
 export const getMessageClientId = (message: ChatRecord | null | undefined): string =>
   nonEmptyString(
     message?.clientMessageId ??
-      message?.client_message_id ??
-      message?.metadata?.clientMessageId ??
-      message?.metadata?.client_message_id,
+      message?.client_message_id,
   );
 
 export const getMessageServerId = (message: ChatRecord | null | undefined): string =>

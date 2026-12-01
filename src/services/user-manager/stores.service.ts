@@ -43,6 +43,8 @@ export class StoresService {
         email?: string;
         phone?: string;
         address?: string;
+        techId?: string;
+        marketName?: string;
       }>
     >(STORE_API_PATHS.getStoreDropdownList);
   }

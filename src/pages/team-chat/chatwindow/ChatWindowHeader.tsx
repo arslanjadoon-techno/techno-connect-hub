@@ -302,7 +302,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           </Button>
         )}
 
-        {onStartConversationCall && (
+        {!isGroup && onStartConversationCall && (
           <>
             <Button
               size="icon"

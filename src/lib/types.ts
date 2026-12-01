@@ -77,7 +77,7 @@ export interface User {
   storeName?: string;
 
   avatarColor?: string;
-  avatarUrl?: string;
+  profileImage?: string;
   active?: boolean;
 }
 
@@ -85,6 +85,7 @@ export interface AppNotification {
   id: string;
   userId?: string;
   requestId?: string | number;
+  chatId?: string | number;
   type?: string;
   title: string;
   body: string;

@@ -1,16 +1,3 @@
-export type CallType = "audio" | "video";
-export type CallStatus = "ringing" | "accepted" | "ended" | string;
-
-export interface ChatCall {
-  id: string | number;
-  chatId: string | number;
-  type: CallType;
-  status: CallStatus;
-  provider?: string;
-  providerMeetingId?: string | null;
-  startedBy?: { name?: string; avatarUrl?: string };
-}
-
 export interface ChatParticipant {
   id?: string | number;
   userId?: string | number;
@@ -27,10 +14,3 @@ export interface SelectedChat {
 }
 
 export type CurrentUser = ChatParticipant;
-
-export interface CallPanelProps {
-  activeCall: ChatCall | null;
-  modal?: boolean;
-  onMinimize?: () => void;
-  onEnd: () => void;
-}

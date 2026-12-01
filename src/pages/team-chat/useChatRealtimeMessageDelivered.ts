@@ -30,9 +30,7 @@ export function useChatRealtimeMessageDelivered({ setMessagesByChat }: any) {
             const storedMessageId = message.id ?? message.message_id ?? message.messageId;
             const storedClientMessageId =
               message.clientMessageId ??
-              message.client_message_id ??
-              message.metadata?.clientMessageId ??
-              message.metadata?.client_message_id;
+              message.client_message_id;
             const matchesCanonicalId = String(storedMessageId) === String(messageId);
             const matchesClientId =
               clientMessageId && String(storedClientMessageId) === String(clientMessageId);

@@ -30,6 +30,7 @@ type RealtimeOptions = {
   onMessage?: RealtimeHandler;
   onMessageAccepted?: RealtimeHandler;
   onMessageFailed?: RealtimeHandler;
+  onConnected?: RealtimeHandler;
   onReconnected?: RealtimeHandler;
   onMessageUpdated?: RealtimeHandler;
   onMessageDelivered?: RealtimeHandler;
@@ -43,13 +44,6 @@ type RealtimeOptions = {
   onAvatar?: RealtimeHandler;
   onNotification?: RealtimeHandler;
 
-  onCallStarted?: RealtimeHandler;
-  onCallRinging?: RealtimeHandler;
-  onCallAccepted?: RealtimeHandler;
-  onCallDeclined?: RealtimeHandler;
-  onCallCancelled?: RealtimeHandler;
-  onCallEnded?: RealtimeHandler;
-  onCallMissed?: RealtimeHandler;
 };
 
 type ChatRealtimeClient = {
@@ -81,6 +75,7 @@ export function useChatRealtime({
   onMessage,
   onMessageAccepted,
   onMessageFailed,
+  onConnected,
   onReconnected,
   onMessageUpdated,
   onMessageDelivered,
@@ -93,13 +88,6 @@ export function useChatRealtime({
   onPresence,
   onAvatar,
   onNotification,
-  onCallStarted,
-  onCallRinging,
-  onCallAccepted,
-  onCallDeclined,
-  onCallCancelled,
-  onCallEnded,
-  onCallMissed,
 }: RealtimeOptions) {
   const ref = useRef<ChatRealtimeClient | null>(null);
   const active = useRef(activeConversationId);
@@ -112,6 +100,7 @@ export function useChatRealtime({
     onMessage,
     onMessageAccepted,
     onMessageFailed,
+    onConnected,
     onReconnected,
     onMessageUpdated,
     onMessageDelivered,
@@ -124,13 +113,6 @@ export function useChatRealtime({
     onPresence,
     onAvatar,
     onNotification,
-    onCallStarted,
-    onCallRinging,
-    onCallAccepted,
-    onCallDeclined,
-    onCallCancelled,
-    onCallEnded,
-    onCallMissed,
   };
 
   useEffect(() => {
@@ -147,7 +129,11 @@ export function useChatRealtime({
         // deployment and reverse-proxy configuration.
         withCredentials: false,
       })
-      .withAutomaticReconnect()
+      // Automatic reconnect handles transport drops after the first successful
+      // connection. The close handler below also restarts after SignalR has
+      // exhausted this schedule, so a temporary outage never permanently
+      // disables chat realtime.
+      .withAutomaticReconnect([0, 2000, 10000, 30000])
       .configureLogging(LogLevel.Warning)
       .build();
 
@@ -166,24 +152,7 @@ export function useChatRealtime({
       "presence:update": "onPresence",
       "avatar:update": "onAvatar",
       "notification:new": "onNotification",
-      "call:started": "onCallStarted",
-      "call:ringing": "onCallRinging",
-      "call:accepted": "onCallAccepted",
-      "call:declined": "onCallDeclined",
-      "call:cancelled": "onCallCancelled",
-      "call:ended": "onCallEnded",
-      "call:missed": "onCallMissed",
     };
-
-    const lifecycleEvents = new Set([
-      "call:started",
-      "call:ringing",
-      "call:accepted",
-      "call:declined",
-      "call:cancelled",
-      "call:ended",
-      "call:missed",
-    ]);
 
     Object.entries(events).forEach(([event, handlerName]) => {
       connection.on(event, (payload: any) => {
@@ -216,7 +185,7 @@ export function useChatRealtime({
           }
 
           if (!callback) return;
-          callback(lifecycleEvents.has(event) ? { call: payload } : payload);
+          callback(payload);
         } catch (error) {
           console.error(`[Chat realtime] Handler failed for ${event}`, error);
         }
@@ -244,10 +213,79 @@ export function useChatRealtime({
       }
     };
 
+    let startTask: Promise<void> | null = null;
+    let hasConnected = false;
+
+    const startConnection = (): Promise<void> => {
+      if (disposed || connection.state !== HubConnectionState.Disconnected) {
+        return Promise.resolve();
+      }
+
+      if (startTask) return startTask;
+
+      startTask = (async () => {
+        let attempt = 0;
+
+        while (!disposed && connection.state === HubConnectionState.Disconnected) {
+          try {
+            await connection.start();
+            if (disposed) {
+              await connection.stop();
+              return;
+            }
+
+            await joinActiveConversation();
+            if (hasConnected) {
+              handlers.current.onReconnected?.();
+            } else {
+              hasConnected = true;
+              handlers.current.onConnected?.();
+            }
+            return;
+          } catch (error) {
+            if (disposed) return;
+
+            const retryDelay = Math.min(1000 * 2 ** Math.min(attempt, 5), 30000);
+            attempt += 1;
+            if (attempt === 1 || attempt % 5 === 0) {
+              console.warn("[Chat realtime] Connection attempt failed; retrying", {
+                attempt,
+                retryDelay,
+                error,
+              });
+            }
+            await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
+          }
+        }
+      })().finally(() => {
+        startTask = null;
+      });
+
+      return startTask;
+    };
+
     connection.onreconnected(async () => {
       await joinActiveConversation();
       handlers.current.onReconnected?.();
     });
+
+    connection.onclose(() => {
+      // withAutomaticReconnect stops after its configured delays. Keep the
+      // application-level lifecycle alive until the user logs out or the
+      // component unmounts.
+      if (!disposed) void startConnection();
+    });
+
+    const handleAuthLogout = () => {
+      if (connection.state !== HubConnectionState.Connected) return;
+
+      void connection.invoke("SignOut").catch((error) => {
+        // The REST logout fallback and normal disconnect cleanup still cover
+        // older backend deployments or a connection that is shutting down.
+        console.warn("[Chat realtime] Explicit sign-out failed", error);
+      });
+    };
+    window.addEventListener("auth:logout", handleAuthLogout);
 
     const methods: Record<string, string> = {
       "join:conversation": "JoinConversation",
@@ -368,33 +406,11 @@ export function useChatRealtime({
 
     ref.current = compat;
 
-    const startPromise = (async () => {
-      const maxInitialAttempts = 3;
-
-      for (let attempt = 0; attempt < maxInitialAttempts && !disposed; attempt += 1) {
-        try {
-          await connection.start();
-          if (disposed) {
-            await connection.stop();
-            return;
-          }
-
-          await joinActiveConversation();
-          return;
-        } catch (error) {
-          if (disposed || attempt === maxInitialAttempts - 1) {
-            if (!disposed) console.error("[Chat realtime] Unable to connect", error);
-            return;
-          }
-
-          const retryDelay = Math.min(1000 * 2 ** attempt, 5000);
-          await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
-        }
-      }
-    })();
+    const startPromise = startConnection();
 
     return () => {
       disposed = true;
+      window.removeEventListener("auth:logout", handleAuthLogout);
       if (ref.current === compat) ref.current = null;
 
       // Wait for start/negotiation to settle before stopping the connection.

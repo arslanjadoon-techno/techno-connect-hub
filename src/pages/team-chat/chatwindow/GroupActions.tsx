@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   Archive,
   ArrowRightLeft,
+  Check,
   FileText,
   Info,
   Loader2,
@@ -159,6 +160,8 @@ export default function GroupActions({
   selectedChat,
 }: GroupActionsProps) {
   const [transferOpen, setTransferOpen] = useState(false);
+  const [transferMember, setTransferMember] = useState<Person | null>(null);
+  const [transferring, setTransferring] = useState(false);
   const [removeMember, setRemoveMember] = useState<Person | null>(null);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
@@ -180,7 +183,6 @@ export default function GroupActions({
       document.removeEventListener("pointerdown", closeOnOutsideClick);
     };
   }, [anchorEl, onCloseMenu, open]);
-  
 
   if (
     !["group", "channel"].includes(
@@ -223,6 +225,7 @@ export default function GroupActions({
               label="Transfer ownership"
               onClick={() => {
                 closeMenu();
+                setTransferMember(null);
                 setTransferOpen(true);
               }}
             />
@@ -401,7 +404,14 @@ export default function GroupActions({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Dialog open={isGroupAdmin && transferOpen} onOpenChange={setTransferOpen}>
+      <Dialog
+        open={isGroupAdmin && transferOpen}
+        onOpenChange={(value) => {
+          if (transferring) return;
+          setTransferOpen(value);
+          if (!value) setTransferMember(null);
+        }}
+      >
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Transfer ownership</DialogTitle>
@@ -415,11 +425,13 @@ export default function GroupActions({
               <button
                 type="button"
                 key={memberId(member)}
-                className="flex w-full items-center gap-3 rounded-md p-2 text-left hover:bg-accent"
-                onClick={async () => {
-                  await onTransferOwnership?.(selectedChat.id, memberId(member));
-                  setTransferOpen(false);
-                }}
+                className={`flex w-full items-center gap-3 rounded-md border p-2 text-left transition-colors hover:bg-accent ${
+                  transferMember && memberId(transferMember) === memberId(member)
+                    ? "border-primary bg-primary/10"
+                    : "border-transparent"
+                }`}
+                onClick={() => setTransferMember(member)}
+                disabled={transferring}
               >
                 <Avatar className="h-8 w-8">
                   <AvatarImage src={getImageUrl(member)} />
@@ -429,11 +441,44 @@ export default function GroupActions({
                   <span className="block text-sm font-semibold">{getBuddyName(member)}</span>
                   <span className="text-xs text-muted-foreground">{getBuddyEmail(member)}</span>
                 </span>
+                {transferMember && memberId(transferMember) === memberId(member) && (
+                  <Check className="ml-auto h-4 w-4 text-primary" aria-label="Selected" />
+                )}
               </button>
             ))}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setTransferOpen(false)}>
+            <Button
+              variant="ghost"
+              disabled={transferring}
+              onClick={() => {
+                setTransferOpen(false);
+                setTransferMember(null);
+              }}
+            >
               Cancel
+            </Button>
+            <Button
+              disabled={!transferMember || transferring}
+              onClick={async () => {
+                if (!transferMember || !onTransferOwnership || transferring) return;
+                setTransferring(true);
+                try {
+                  await onTransferOwnership(selectedChat.id, memberId(transferMember));
+                  setTransferOpen(false);
+                  setTransferMember(null);
+                } finally {
+                  setTransferring(false);
+                }
+              }}
+            >
+              {transferring ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Transferring…
+                </>
+              ) : (
+                "Transfer ownership"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

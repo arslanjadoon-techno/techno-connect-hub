@@ -48,6 +48,8 @@ import {
   ClipboardCheck,
   Smartphone,
   Zap,
+  Landmark,
+  Link2,
 } from "lucide-react";
 import { canAccessAddDevices } from "@/lib/device-access";
 
@@ -111,6 +113,7 @@ const PORTAL_ORDER = [
   "leave",
   "scheduling",
   "reporting",
+  "recon",
 ];
 
 const MASTER_PORTAL_GROUPS: Record<string, Group> = {
@@ -303,6 +306,17 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
       { title: "Store Wise PD", url: "/reporting/store-wise-pd-compensation", icon: FileText },
       { title: "Retention & Activation", url: "/reporting/retention-activation", icon: FileText },
       { title: "Profitability", url: "/reporting/profitability", icon: FileText },
+    ],
+  },
+  recon: {
+    title: "Recon",
+    icon: Landmark,
+    items: [
+      { title: "Summary Report", url: "/recon/summary-report", icon: FileText },
+      { title: "Vendor Reports", url: "/recon/vendor-reports", icon: FileSpreadsheet },
+      { title: "Manual Entries", url: "/recon/manual-entries", icon: ClipboardList },
+      { title: "Uploader", url: "/recon/uploader", icon: Upload },
+      { title: "Mapping", url: "/recon/mapping", icon: Link2 },
     ],
   },
 };
@@ -517,6 +531,7 @@ function getCurrentPortalRole(user: any, pathname: string): string {
         (currentPortal === "housingleasing" && pn.includes("housingleas")) ||
         (currentPortal === "ranker" && pn.includes("rank")) ||
         (currentPortal === "reporting" && pn.includes("report")) ||
+        (currentPortal === "recon" && pn.includes("recon")) ||
         (currentPortal === "chat" && (pn.includes("chat") || pn.includes("team"))) ||
         (currentPortal === "admin" &&
           (pn.includes("admin") || pn.includes("user") || pn.includes("management")))
@@ -626,7 +641,8 @@ export function AppSidebar() {
         (target === "housingleasing" && pNorm.includes("housingleas")) ||
         (target === "commission" && pNorm.includes("commiss")) ||
         (target === "ranker" && pNorm.includes("rank")) ||
-        (target === "reporting" && pNorm.includes("report"))
+        (target === "reporting" && pNorm.includes("report")) ||
+        (target === "recon" && pNorm.includes("recon"))
       );
     });
     if (inAssigned) return true;
@@ -644,7 +660,8 @@ export function AppSidebar() {
         (target === "housingleasing" && pNorm.includes("housingleas")) ||
         (target === "commission" && pNorm.includes("commiss")) ||
         (target === "ranker" && pNorm.includes("rank")) ||
-        (target === "reporting" && pNorm.includes("report"))
+        (target === "reporting" && pNorm.includes("report")) ||
+        (target === "recon" && pNorm.includes("recon"))
       );
     });
     return inAccess;
@@ -664,7 +681,8 @@ export function AppSidebar() {
         (target === "housingleasing" && pNorm.includes("housingleas")) ||
         (target === "commission" && pNorm.includes("commiss")) ||
         (target === "ranker" && pNorm.includes("rank")) ||
-        (target === "reporting" && pNorm.includes("report"))
+        (target === "reporting" && pNorm.includes("report")) ||
+        (target === "recon" && pNorm.includes("recon"))
       );
     });
     return access?.roleName?.toLowerCase() ?? "";
@@ -760,7 +778,7 @@ export function AppSidebar() {
 
     // Surveillance Portal Role-Wise Categorization:
     // - admin: Dashboard + Request Reports + Validate and Assign + Submit Report (all 4 pages)
-    // - surveillance_manager: Request Reports + Validate and Assign (2 pages)
+    // - surveillance_manager: Dashboard + Request Reports + Validate and Assign (3 pages)
     // - state_manager, market_manager, district_manager: Request Reports only (1 page)
     // - surveillance_agent: Submit Report only (1 page)
     // - All other roles: No Access (/surveillance/no-access)
@@ -1011,11 +1029,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.2.3" className="text-[10px]">
-              v3.2.3
+            <span title="Version 3.2.5" className="text-[10px]">
+              v3.2.5
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.2.3</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.2.5</span>
           )}
         </div>
       </SidebarFooter>

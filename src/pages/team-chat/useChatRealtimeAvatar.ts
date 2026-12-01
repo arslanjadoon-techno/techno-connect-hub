@@ -10,7 +10,7 @@ export function useChatRealtimeAvatar({
   setSelectedChat,
 }: any) {
   return useCallback(
-    ({ userId, user, profileImage, profile_image, avatarUrl, imageUrl }: any) => {
+    ({ userId, user, profileImage, profile_image, imageUrl }: any) => {
       if (!userId) return;
 
       // User Management broadcasts only the resolved profile fields. Older
@@ -18,20 +18,19 @@ export function useChatRealtimeAvatar({
       // shapes while keeping User Management as the source of truth.
       const profile = user || {
         id: userId,
-        profileImage: profileImage ?? profile_image ?? avatarUrl ?? imageUrl ?? null,
+        profileImage: profileImage ?? profile_image ?? imageUrl ?? null,
       };
-      const nextAvatarUrl = getImageUrl(profile);
-      const avatarFields = {
-        profileImage: nextAvatarUrl || null,
-        avatarUrl: nextAvatarUrl,
-        imageUrl: nextAvatarUrl,
+      const nextProfileImage = getImageUrl(profile);
+      const profileFields = {
+        profileImage: nextProfileImage || null,
+        imageUrl: nextProfileImage,
       };
       const matchesUser = (record: any) =>
         String(getBuddySendId(record) || "") === String(userId);
       const mergeAvatar = (record: any) => ({
         ...(record || {}),
         ...(profile || {}),
-        ...avatarFields,
+        ...profileFields,
       });
 
       setBuddies((previous: any[]) =>
@@ -72,7 +71,7 @@ export function useChatRealtimeAvatar({
         if (!selectedMatches && !participantsChanged) return previous;
         return {
           ...previous,
-          ...(selectedMatches ? avatarFields : {}),
+          ...(selectedMatches ? profileFields : {}),
           ...(raw ? { raw } : {}),
           ...(participantsChanged ? { participants } : {}),
         };
@@ -89,7 +88,7 @@ export function useChatRealtimeAvatar({
             return senderMatches
               ? {
                   ...message,
-                  authorAvatarUrl: nextAvatarUrl,
+                  authorProfileImage: nextProfileImage,
                   ...(sender ? { sender: mergeAvatar(sender) } : {}),
                 }
               : message;
@@ -103,8 +102,8 @@ export function useChatRealtimeAvatar({
           const nextUser = {
             ...(previous || {}),
             ...(user || {}),
-            avatarUrl: nextAvatarUrl,
-            imageUrl: nextAvatarUrl,
+            profileImage: nextProfileImage,
+            imageUrl: nextProfileImage,
           };
           localStorage.setItem("user", JSON.stringify(nextUser));
           return nextUser;

@@ -58,8 +58,6 @@ export function useChatRealtimeMessageRead({
           message.serverMessageId,
           message.clientMessageId,
           message.client_message_id,
-          message.metadata?.clientMessageId,
-          message.metadata?.client_message_id,
         ]
           .filter(Boolean)
           .map(String);

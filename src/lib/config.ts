@@ -340,3 +340,34 @@ export const RANKER_API_PATHS = {
   getMonthlyAchieved: "/GetMonthlyAchieved",
   getGoalVsAchievement: "/GetGoalVsAchievement",
 } as const;
+
+export const RECON_API_BASE_URL =
+  cleanBaseUrl(import.meta.env.VITE_RECON_API_URL) || USER_MANAGEMENT_API_BASE_URL;
+
+export const RECON_API_PATHS = {
+  getLoomis: "/api/recon/GetLoomis",
+  getCardPoint: "/api/recon/GetCardPoint",
+  getSalesReport: "/api/recon/GetSalesReport",
+  getSuperior: "/api/recon/GetSuperior",
+  getBrinks: "/api/recon/GetBrinks",
+  getTwg: "/api/recon/GetTwg",
+  getBank: "/api/recon/GetBank",
+  getClover: "/api/recon/GetClover",
+  getPioneer: "/api/recon/GetPioneer",
+  getFileTypes: "/api/recon/GetFileTypes",
+  uploadFile: "/api/recon/UploadFile",
+  getRecon: "/api/recon/GetRecon",
+  getStoreWise: "/api/recon/GetStoreWise",
+  saveReconAdjustment: "/api/recon/SaveReconAdjustment",
+  getManualEntryTypes: "/api/recon/GetManualEntryTypes",
+  getManualEntries: "/api/recon/GetManualEntries",
+  addManualEntry: "/api/recon/AddManualEntry",
+  updateManualEntry: "/api/recon/UpdateManualEntry",
+  deleteManualEntry: "/api/recon/DeleteManualEntry",
+  uploadManualEntries: "/api/recon/UploadManualEntries",
+  getMappingTypes: "/api/recon/GetMappingTypes",
+  getMappings: "/api/recon/GetMappings",
+  addMapping: "/api/recon/AddMapping",
+  updateMapping: "/api/recon/UpdateMapping",
+  deleteMapping: "/api/recon/DeleteMapping",
+} as const;

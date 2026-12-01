@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { useData } from "@/lib/data-store";
 import type { AppNotification } from "@/lib/types";
 import { useChatRealtime } from "../team-chat/useChatRealtime";
+import { getChatConversationsService } from "@/services/Team-chat/chat.service";
 import {
   getImageUrl,
   getBuddyName,
@@ -23,6 +24,16 @@ import {
 const EMPTY_CHAT_RECORDS: Record<string, any>[] = [];
 const EMPTY_MUTED_CHAT_IDS: string[] = [];
 
+const getActiveChatId = (pathname: string): string => {
+  if (!pathname.startsWith(`${CHAT_APP_BASE_PATH}/`)) return "";
+
+  try {
+    return decodeURIComponent(pathname.slice(`${CHAT_APP_BASE_PATH}/`.length).split("/")[0]);
+  } catch {
+    return "";
+  }
+};
+
 /** Keeps chat notifications alive while the user is working elsewhere in MIS. */
 export default function GlobalChatNotifications() {
   const { user } = useAuth();
@@ -30,6 +41,8 @@ export default function GlobalChatNotifications() {
   const location = useLocation();
   const navigate = useNavigate();
   const notificationsRef = useRef(data.notifications);
+  const knownConversationMessagesRef = useRef(new Map<string, string>());
+  const conversationSnapshotInitializedRef = useRef(false);
   notificationsRef.current = data.notifications;
   const onReaction = useChatRealtimeReaction({
     channels: EMPTY_CHAT_RECORDS,
@@ -52,10 +65,12 @@ export default function GlobalChatNotifications() {
         id,
         userId: item.userId == null ? String(user?.id || "") : String(item.userId),
         requestId: item.requestId,
+        chatId: item.chatId ?? item.chat_id,
         type: item.type,
         title: item.title || "Notification",
         body: item.message ?? item.body ?? "",
-        link: item.link || getNotificationLink(item.type, item.requestId),
+        link:
+          item.link || getNotificationLink(item.type, item.requestId, item.chatId ?? item.chat_id),
         createdAt: item.createdAt || new Date().toISOString(),
         read: Boolean(item.isRead ?? item.read),
       };
@@ -93,10 +108,15 @@ export default function GlobalChatNotifications() {
       const isInsideChatModule =
         location.pathname === CHAT_APP_BASE_PATH ||
         location.pathname.startsWith(`${CHAT_APP_BASE_PATH}/`);
-      const activeChatId = location.pathname.startsWith(`${CHAT_APP_BASE_PATH}/`)
-        ? decodeURIComponent(location.pathname.slice(`${CHAT_APP_BASE_PATH}/`.length).split("/")[0])
-        : "";
-      if (isInsideChatModule || (linkedChatId && activeChatId === linkedChatId)) return;
+      const activeChatId = getActiveChatId(location.pathname);
+      const isActiveChatNotification =
+        Boolean(notification.chatId) && String(notification.chatId) === activeChatId;
+      if (
+        (isInsideChatModule && (!notification.chatId || isActiveChatNotification)) ||
+        (linkedChatId && activeChatId === linkedChatId)
+      ) {
+        return;
+      }
 
       // A chat message can arrive through both notification:new and message:new.
       // If message:new already created the temporary item and desktop alert,
@@ -130,25 +150,25 @@ export default function GlobalChatNotifications() {
 
       // ChatSystem has the active-conversation state and applies mute, DND,
       // visibility, and read-status rules. The root connection remains alive,
-      // but it must not produce a second browser alert while Chat is mounted.
-      if (location.pathname.startsWith(CHAT_APP_BASE_PATH)) return;
+      // but it must not produce a second browser alert for the conversation
+      // currently visible in Chat.
+      const activeChatId = getActiveChatId(location.pathname);
+      if (activeChatId && String(chatId) === activeChatId) return;
 
       const notificationId = `chat-message-${String(messageId)}`;
       if (notificationsRef.current.some((item) => item.id === notificationId)) return;
 
       const sender = message?.sender || {};
-      const senderName = [getBuddyName(sender), sender?.email || sender?.email_id].find(
-        (name) => name && !/^(chat\s*user|chatuser)$/i.test(String(name).trim()),
-      ) || "New message";
+      const senderName =
+        [getBuddyName(sender), sender?.email || sender?.email_id].find(
+          (name) => name && !/^(chat\s*user|chatuser)$/i.test(String(name).trim()),
+        ) || "New message";
       const body = getMessageText(message) || "You received a new chat message.";
       const link = getChatRoute(chatId);
       const persistentType = `chat_message:${String(chatId)}`;
       if (
         notificationsRef.current.some(
-          (item) =>
-            item.type === persistentType &&
-            item.title === senderName &&
-            item.body === body,
+          (item) => item.type === persistentType && item.title === senderName && item.body === body,
         )
       ) {
         return;
@@ -182,6 +202,63 @@ export default function GlobalChatNotifications() {
     },
     [location.pathname, set, user?.id],
   );
+
+  // SignalR is the primary notification path. This is a bounded recovery read
+  // used only when the socket first connects or reconnects; it is deliberately
+  // not a polling loop.
+  const recoverMissedConversationNotifications = useCallback(async () => {
+    if (!user) return;
+
+    try {
+      const response = await getChatConversationsService();
+      const rows = response.data;
+      const nextKnownMessages = new Map<string, string>();
+      const isInitialSnapshot = !conversationSnapshotInitializedRef.current;
+
+      rows.forEach((conversation: Record<string, any>) => {
+        const chatId = String(
+          conversation?.id ||
+            conversation?.chatId ||
+            conversation?.chat_id ||
+            conversation?.conversationId ||
+            conversation?.conversation_id ||
+            "",
+        ).trim();
+        if (!chatId) return;
+
+        const lastMessage = conversation?.lastMessage || conversation?.last_message;
+        const messageId = getRealtimeMessageId({}, lastMessage);
+        if (messageId) nextKnownMessages.set(chatId, String(messageId));
+
+        if (isInitialSnapshot || !lastMessage || !messageId) return;
+
+        const previousMessageId = knownConversationMessagesRef.current.get(chatId);
+        const unreadCount = Number(conversation?.unreadCount ?? conversation?.unread_count ?? 0);
+        const senderId = getMessageSenderId(lastMessage);
+        const isOwnMessage = senderId && String(senderId) === String(user.id);
+
+        if (
+          previousMessageId &&
+          previousMessageId !== String(messageId) &&
+          unreadCount > 0 &&
+          !isOwnMessage
+        ) {
+          onMessage({
+            chatId,
+            conversationId: chatId,
+            conversationType: conversation?.type || conversation?.conversationType || "direct",
+            message: lastMessage,
+          });
+        }
+      });
+
+      knownConversationMessagesRef.current = nextKnownMessages;
+      conversationSnapshotInitializedRef.current = true;
+    } catch {
+      // Realtime remains the primary path; a temporary recovery request failure
+      // must not interrupt the SignalR connection or the rest of the shell.
+    }
+  }, [onMessage, user]);
 
   useEffect(() => {
     const handleWindowNotification = (event: Event) => {
@@ -229,6 +306,8 @@ export default function GlobalChatNotifications() {
     onMessage,
     onReactionAdded: onReaction,
     onNotification: addPersistentNotification,
+    onConnected: recoverMissedConversationNotifications,
+    onReconnected: recoverMissedConversationNotifications,
   });
 
   return null;

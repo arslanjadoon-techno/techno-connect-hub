@@ -21,7 +21,6 @@ import {
 } from "../chatHealper";
 import { EmptyChatState } from "./ChatWindowStates";
 import { PinnedMessageBanner } from "./ChatWindowPanels";
-import InternalCallPanel from "../calls/InternalCallPanel";
 import ChatWindowHeader from "./ChatWindowHeader";
 import ChatMessageList, { type ChatMessageListHandle } from "./ChatMessageList";
 import ChatComposerPanel from "./ChatComposerPanel";
@@ -31,7 +30,6 @@ type ChatRecord = Record<string, any>;
 type MessageRecord = Record<string, any>;
 
 interface ChatWindowProps {
-  activeCall?: ChatRecord | null;
   availableChats?: ChatRecord[];
   callStarting?: boolean;
   chatBoxRef?: RefObject<HTMLDivElement | null>;
@@ -71,7 +69,6 @@ interface ChatWindowProps {
     storeName: string;
     notes: string;
   }) => void | Promise<void>;
-  onEndActiveCall?: () => void;
   onLeaveGroup?: (chatId: string | number) => void;
   onDeleteGroup?: (chatId: string | number) => Promise<void>;
   onTransferOwnership?: (chatId: string | number, memberId: string | number) => Promise<void>;
@@ -157,7 +154,6 @@ function voiceFileName(mimeType: string) {
 }
 
 export default function ChatWindow({
-  activeCall,
   availableChats = EMPTY_LIST,
   callStarting = false,
   chatBoxRef,
@@ -183,7 +179,6 @@ export default function ChatWindow({
   uploadProgress = EMPTY_LIST,
   cancelUpload,
   handleOTPRequest,
-  onEndActiveCall,
   onStartConversationCall,
   onLeaveGroup,
   onDeleteGroup,
@@ -307,16 +302,7 @@ export default function ChatWindow({
   }, [isGroup, groupMembers, currentUser, chatRole]);
 
   const isGroupOwner = useMemo(() => {
-    const conversationKind = String(
-      selectedChat?.raw?.metadata?.conversationKind ??
-        selectedChat?.raw?.metadata?.conversation_kind ??
-        selectedChat?.raw?.conversationKind ??
-        selectedChat?.raw?.conversation_kind ??
-        "group",
-    )
-      .trim()
-      .toLowerCase();
-    if (!isGroup || conversationKind === "channel") return false;
+    if (!isGroup) return false;
     const participant = groupMembers.find((member) => isSamePerson(member, currentUser));
     const role = String(
       chatRole ??
@@ -330,7 +316,7 @@ export default function ChatWindow({
       .trim()
       .toLowerCase();
     return role === "owner";
-  }, [isGroup, groupMembers, currentUser, chatRole, selectedChat?.raw]);
+  }, [isGroup, groupMembers, currentUser, chatRole]);
 
   // Direct chats use the other user's id as `selectedChat.id`, but mute
   // preferences are stored by conversation id. A new direct chat may not
@@ -727,12 +713,6 @@ export default function ChatWindow({
           typingUser,
         }}
       />
-      {activeCall && (
-        <InternalCallPanel
-          activeCall={activeCall as any}
-          onEnd={onEndActiveCall || (() => undefined)}
-        />
-      )}
       <PinnedMessageBanner
         latestPinnedMessage={latestPinnedMessage}
         pinnedCount={pinnedCount}

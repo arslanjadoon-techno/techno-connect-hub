@@ -57,8 +57,8 @@ export default function ChatLauncher() {
         getChatUsersService({ excludeSelf: true }),
         getChatConversationsService(),
       ]);
-      const buddyData = getArrayPayload((buddyResponse as any)?.data?.data);
-      const channelData = getArrayPayload((channelResponse as any)?.data?.data);
+      const buddyData = getArrayPayload(buddyResponse);
+      const channelData = channelResponse.data;
       setBuddies(buddyData.filter((buddy) => !isCurrentUserRecord(buddy, currentUser)).slice(0, 8));
       setChannels(dedupeConversationRecords(channelData).slice(0, 5));
     } catch {

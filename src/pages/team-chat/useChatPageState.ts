@@ -76,27 +76,14 @@ export function useChatPageState() {
   const [currentStatus, setCurrentStatus] = useState(() =>
     normalizePresence(localStorage.getItem("chat_presence")),
   );
-  const [activeCall, setActiveCall] = useState<ChatState>(null);
-  const [callMinimized, setCallMinimized] = useState(false);
-  const [incomingCall, setIncomingCall] = useState<ChatState>(null);
-  const [callStarting, setCallStarting] = useState(false);
-  const [callResponding, setCallResponding] = useState(false);
-  const [callError, setCallError] = useState("");
-  const [callNotice, setCallNotice] = useState("");
   const [mutedChatIds, setMutedChatIds] = useState<string[]>([]);
 
   return {
-    activeCall,
     addMemberUserIds,
     addMembersDialogOpen,
     addMembersError,
     addingMembers,
     buddies,
-    callError,
-    callMinimized,
-    callNotice,
-    callResponding,
-    callStarting,
     channels,
     chatBoxRef,
     chatClearVersionsRef,
@@ -113,7 +100,6 @@ export function useChatPageState() {
     groupUserIds,
     handledRealtimeMessageKeysRef,
     initialFetchStartedRef,
-    incomingCall,
     libraryError,
     libraryLoading,
     libraryMessages,
@@ -137,17 +123,11 @@ export function useChatPageState() {
     searchTerm,
     selectedChat,
     typingUsersByChat,
-    setActiveCall,
     setAddMemberUserIds,
     setAddMembersDialogOpen,
     setAddMembersError,
     setAddingMembers,
     setBuddies,
-    setCallError,
-    setCallMinimized,
-    setCallNotice,
-    setCallResponding,
-    setCallStarting,
     setChannels,
     setCreatingGroup,
     setCurrentStatus,
@@ -156,7 +136,6 @@ export function useChatPageState() {
     setGroupSearch,
     setGroupTitle,
     setGroupUserIds,
-    setIncomingCall,
     setLibraryError,
     setLibraryLoading,
     setLibraryMessages,

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import type { ChatBodyView } from "./ChatBodyPanels";
 // import {
@@ -17,7 +17,6 @@ import { useChatNotes } from "./useChatNotes";
 import { useChatLibrary } from "./useChatLibrary";
 import { useChatSend } from "./useChatSend";
 import { useChatData } from "./useChatData";
-import { useChatCallActions } from "./useChatCallActions";
 import { useChatSelection } from "./useChatSelection";
 import { useChatGroupComposer } from "./useChatGroupComposer";
 import { useChatDeleteMessages } from "./useChatDeleteMessages";
@@ -27,10 +26,12 @@ import { useChatConfirmation } from "./useChatConfirmation";
 import { useChatModeration } from "./useChatModeration";
 import { useChatPageState } from "./useChatPageState";
 import ChatSystemView from "./ChatSystemView";
-import { useCallTone } from "./calls/useCallTone";
 import { canRequestOtp } from "@/lib/otp-access";
 import { useAuth } from "@/lib/auth";
-const CALLS_ENABLED = false;
+import { useDirectCalls } from "../shell/DirectCallProvider";
+import { DIRECT_CALL_TIMELINE_EVENT } from "./useDirectCallRealtime";
+import { getConversationRecordId } from "./chatConversationKeys";
+const CALLS_ENABLED = true;
 type ChatState = Record<string, any> | null;
 export default function ChatSystem({ standalone = false, adminPage = false }) {
   const { permissions } = useAuth();
@@ -57,17 +58,11 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
   const pageState = useChatPageState();
   const pendingSendRetryRef = useRef<((clientMessageId: string) => Promise<void>) | null>(null);
   const {
-    activeCall,
     addMemberUserIds,
     addMembersDialogOpen,
     addMembersError,
     addingMembers,
     buddies,
-    callError,
-    callMinimized,
-    callNotice,
-    callResponding,
-    callStarting,
     channels,
     chatBoxRef,
     chatClearVersionsRef,
@@ -83,7 +78,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     groupUserIds,
     handledRealtimeMessageKeysRef,
     initialFetchStartedRef,
-    incomingCall,
     libraryError,
     libraryLoading,
     libraryMessages,
@@ -107,23 +101,18 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     selectedChat,
     typingUsersByChat,
   } = pageState;
+  const { activeCall, incomingCall, callStarting, startCall } = useDirectCalls();
 
   const handleRealtimeNotification = useCallback((payload: any) => {
     if (typeof window === "undefined") return;
     window.dispatchEvent(new CustomEvent("app:notification", { detail: payload }));
   }, []);
   const {
-    setActiveCall,
     setAddMemberUserIds,
     setAddMembersDialogOpen,
     setAddMembersError,
     setAddingMembers,
     setBuddies,
-    setCallError,
-    setCallMinimized,
-    setCallNotice,
-    setCallResponding,
-    setCallStarting,
     setChannels,
     setCreatingGroup,
     setCurrentStatus,
@@ -132,7 +121,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setGroupSearch,
     setGroupTitle,
     setGroupUserIds,
-    setIncomingCall,
     setLibraryError,
     setLibraryLoading,
     setLibraryMessages,
@@ -160,6 +148,23 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     selectedChat,
     setMessagesByChat,
   });
+
+  useEffect(() => {
+    const handleCallTimelineUpdate = (event: Event) => {
+      const call = (event as CustomEvent<Record<string, any>>).detail;
+      const selectedConversationId = getConversationRecordId(selectedChat);
+      const callConversationId = String(call?.conversationId || call?.chatId || "");
+      if (!selectedConversationId || !callConversationId || String(selectedConversationId) !== callConversationId) {
+        return;
+      }
+
+      void refreshSelectedChatMessages(selectedConversationId);
+    };
+
+    window.addEventListener(DIRECT_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
+    return () => window.removeEventListener(DIRECT_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
+  }, [refreshSelectedChatMessages, selectedChat]);
+
   const { currentMessages } = useChatMessageList({ selectedChat, messagesByChat });
   const {
     inputValue,
@@ -194,7 +199,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     });
   const [confirmationDialog, setConfirmationDialog] = useState<ChatState>(null);
   const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
-  useCallTone(incomingCall ? "incoming" : activeCall?.status === "ringing" ? "outgoing" : null);
 
   const { closeConfirmation, requestConfirmation } = useChatConfirmation({
     confirmationResolverRef,
@@ -218,6 +222,9 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
   });
   useChatLibrary({
     bodyView,
+    conversations: channels,
+    conversationsError: loadError,
+    conversationsLoading: loading,
     currentUserId,
     setLibraryLoading,
     setLibraryError,
@@ -239,13 +246,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     handleRealtimeReactionAdded,
     handleRealtimePresence,
     handleRealtimeAvatar,
-    handleRealtimeCallRinging,
-    handleRealtimeCallAccepted,
-    handleRealtimeCallClosed,
-    handleRealtimeCallDeclined,
-    handleRealtimeCallCancelled,
-    handleRealtimeCallEnded,
-    handleRealtimeCallMissed,
     handleRealtimeMemberRemoved,
     callSocketRef,
     clearUnreadForChat,
@@ -267,9 +267,12 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
 
   const {
     fetchChatData,
+    loadMoreConversations,
     searchChatUsers,
     loadDirectChatHistory,
     loadChannelHistory,
+    conversationsHasMore,
+    conversationsLoading,
     userSearchLoading,
   } = useChatData({
     ...pageState,
@@ -292,8 +295,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
       fetchChatData,
     });
 
-  const { activeCallIsAccepted, filteredItems } = useChatLifecycle({
-    activeCall,
+  const { filteredItems } = useChatLifecycle({
     conversationItems,
     fetchChatData,
     searchChatUsers,
@@ -304,7 +306,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     searchTerm,
     selectedChat,
     routeChatId: id,
-    setCallMinimized,
     setEditingMessage,
     setPendingFiles,
     setReplyToMessage,
@@ -344,13 +345,26 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     navigate,
   });
 
-  const { handleEndActiveCall, handleRespondToCall, handleStartConversationCall } =
-    useChatCallActions({
-      ...pageState,
-      blockedUserIds,
-      callsEnabled: CALLS_ENABLED,
-      setSendError,
-    });
+  const handleStartConversationCall = useCallback(
+    async (type: "audio" | "video", options: ChatState = {}) => {
+      const requestedConversationId = options.chatId || options.conversationId;
+      const selectedUserId =
+        !requestedConversationId && selectedChat?.type === "person" ? selectedChat.id : undefined;
+      const conversationId = requestedConversationId || selectedChat?.chatId || selectedChat?.id;
+
+      if (!selectedUserId && !conversationId) {
+        setSendError("Select a conversation or user before starting a call.");
+        return;
+      }
+      if (selectedUserId && blockedUserIds.includes(String(selectedUserId))) {
+        setSendError("Unblock this user before starting a call.");
+        return;
+      }
+
+      await startCall(type, selectedUserId ? { userId: selectedUserId } : { conversationId });
+    },
+    [blockedUserIds, selectedChat, setSendError, startCall],
+  );
 
   const { handleSend, uploadProgress, cancelUpload } = useChatSend({
     blockedUserIds,
@@ -457,15 +471,10 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         addableGroupMembers,
         addingMembers,
         activeCall,
-        activeCallIsAccepted,
         adminPage,
         bodyView,
         blockedUserIds,
         buddies,
-        callError,
-        callMinimized,
-        callNotice,
-        callResponding,
         callSocketRef,
         callStarting,
         callsEnabled: CALLS_ENABLED,
@@ -479,6 +488,9 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         deleteNote,
         editingMessage,
         fetchChatData,
+        loadMoreConversations,
+        conversationsHasMore,
+        conversationsLoading,
         filteredItems,
         groupDialogOpen,
         groupError,
@@ -495,7 +507,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         handleDeleteMessages,
         handleOTPRequest,
         handleEditMessage,
-        handleEndActiveCall,
         handleFileUpload,
         handleForwardMessage,
         handleLeaveGroup,
@@ -504,7 +515,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         handleReaction,
         handleRemoveGroupMember,
         handleReplyToMessage,
-        handleRespondToCall,
         handleSend,
         onVoiceError: setSendError,
         uploadProgress,
@@ -550,8 +560,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         setGroupSearch,
         setGroupTitle,
         setInputValue,
-        setCallMinimized,
-        setCallNotice,
         setNotes,
         setNotesError,
         setSearchTerm,

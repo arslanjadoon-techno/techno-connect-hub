@@ -110,7 +110,14 @@ function CallRow({
   const isVideo = String(history.type || "").toLowerCase() === "video";
   const starterName = history.startedBy?.name || message.authorName || "";
   const chatId =
-    message.chatId || message.chat_id || message.conversationId || message.conversation_id;
+    message.chatId ||
+    message.chat_id ||
+    message.conversationId ||
+    message.conversation_id ||
+    message.ChatId ||
+    message.ConversationId ||
+    history.chatId ||
+    history.conversationId;
   const when = formatWhen(message.sentAt);
 
   const iconClass = isError
@@ -135,7 +142,7 @@ function CallRow({
         </p>
         <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
           <Avatar className="h-5 w-5">
-            <AvatarImage src={history.startedBy?.avatarUrl} />
+            <AvatarImage src={history.startedBy?.profileImage} />
             <AvatarFallback>{(starterName || "C").charAt(0).toUpperCase()}</AvatarFallback>
           </Avatar>
           <span className="truncate">
