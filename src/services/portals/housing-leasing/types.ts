@@ -77,6 +77,13 @@ export interface HousingLeaseRecord {
   noticeToVacate?: string | null;
   penaltyForBreakingLease?: string | null;
   lastMonthRentDeposit?: number | null;
+  gracePeriodForRent?: string | null;
+  renewalOption?: string | null;
+  terminationNoticePeriod?: string | null;
+  earlyTerminationByTenant?: string | null;
+  houseOwnerAssociation?: string | null;
+  emergencyMaintenanceContact?: string | null;
+  movingInAssets?: string | null;
   assignmentDate?: string | null;
   leaseSignedBy?: string | null;
   takeOverDate?: string | null;
@@ -162,6 +169,8 @@ export interface HousingRentalPaymentDetail {
   unitId?: number | null;
   market?: string | null;
   unitName?: string | null;
+  code?: string | null;
+  address?: string | null;
   base_rent?: number | null;
   year?: string | number | null;
   month?: number | null;
@@ -174,6 +183,7 @@ export interface HousingRentalPaymentDetail {
   total_accounting_figure?: number | null;
   remarks?: string | null;
   accounting_remarks?: string | null;
+  paymentConfirmation?: string | null;
   paid?: boolean | null;
   pay_date?: string | null;
   accountNumber?: string | null;
@@ -199,6 +209,7 @@ export interface HousingFinancialMonthlyFiguresUpdate {
   credit_available: number;
   total_accounting_figure?: number;
   accounting_remarks?: string;
+  paymentConfirmation?: string;
   paid: boolean;
   pay_date?: string | null;
   remarks?: string;
@@ -306,4 +317,50 @@ export interface SaveHousingAppliancesRequest {
     responsibleParty: string;
     isCustom: boolean;
   }[];
+}
+
+/** The six utility types shown on the Manage Utilities page, matching the
+ * user's existing "Mastersheet" tabs. Keys match the backend's HousingUtilityType
+ * enum member names (sent/received via their [Description] label, e.g. "Water & Sewer"). */
+export const HOUSING_UTILITY_TYPES = [
+  "Electricity",
+  "Water & Sewer",
+  "Gas",
+  "Internet",
+  "Dumpster",
+  "Renters Insurance",
+] as const;
+export type HousingUtilityTypeLabel = (typeof HOUSING_UTILITY_TYPES)[number];
+
+/** Mirrors TechnoComm.Controllers.HousingUtilityRow exactly (camelCased). One
+ * row per house for the currently-selected utility type - houses with no saved
+ * row yet still come back, with the utility fields null, so the page can offer
+ * them for first-time entry via saveHousingUtility. */
+export interface HousingUtilityRow {
+  unitId: number;
+  code?: string | null;
+  unitName?: string | null;
+  address?: string | null;
+  marketName?: string | null;
+  utilityType: string;
+  vendor?: string | null;
+  accountNumber?: string | null;
+  username?: string | null;
+  password?: string | null;
+  autoPay?: string | null;
+  accName?: string | null;
+  isActive: boolean;
+}
+
+export interface SaveHousingUtilityRequest {
+  unitId: number;
+  utilityType: string;
+  vendor?: string | null;
+  accountNumber?: string | null;
+  username?: string | null;
+  password?: string | null;
+  autoPay?: string | null;
+  accName?: string | null;
+  /** Omit to leave the current status unchanged. */
+  isActive?: boolean;
 }

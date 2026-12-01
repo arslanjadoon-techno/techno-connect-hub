@@ -732,13 +732,6 @@ export default function HousingLeasingDetailedPage() {
                 onChange={(v) => set("expiry_Due", v)}
               />
               <EditableField
-                label="Assignment Date"
-                value={f.assignmentDate ?? ""}
-                editing={isEditing && canWriteGeneralInfo}
-                type="date"
-                onChange={(v) => set("assignmentDate", v)}
-              />
-              <EditableField
                 label="Take Over Date"
                 value={f.takeOverDate ?? ""}
                 editing={isEditing && canWriteGeneralInfo}
@@ -1314,123 +1307,163 @@ export default function HousingLeasingDetailedPage() {
       </Card>
       )}
 
-      {/* Appliance Details - one row per appliance (8 fixed + any custom rows),
-          each with its own Landlord/Tenant assignment. Saved immediately via
-          its own button, not gated behind the page's Edit/Save toggle - same
-          pattern as Remarks. */}
-      {canShowClauses && (
+      {/* Lease Agreement - lease-clause fields (renamed from "Other Details")
+          plus the Appliance Details checklist, combined into one card per the
+          redesign. Security Deposit is read from the pre-existing
+          HousingFinancialStaticFigures row shared with Basic Rent/CAM/Other
+          Charges. Appliances save immediately via their own button, not
+          gated behind the page's Edit/Save toggle - same pattern as Remarks;
+          the clause fields below save with the rest of the page. */}
+      {(canShowOtherDetails || canShowClauses) && (
       <Card className="p-4">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-bold">Appliance Details</h2>
-          {canWriteClauses && (
-            <Button size="sm" onClick={saveAppliances} disabled={savingAppliances}>
-              {savingAppliances ? (
-                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-              ) : (
-                <Check className="mr-1.5 h-4 w-4" />
-              )}
-              Save
-            </Button>
-          )}
-        </div>
+        <h2 className="mb-3 text-base font-bold">Lease Agreement</h2>
 
-        {loadingAppliances ? (
-          <p className="text-sm text-muted-foreground">Loading appliances...</p>
-        ) : (
-          <div className="space-y-2">
-            <div className="grid grid-cols-[1fr_auto_auto] items-center gap-3 px-1 text-xs font-semibold text-muted-foreground sm:grid-cols-[1fr_220px_32px]">
-              <span>Appliance</span>
-              <span>Responsible Party</span>
-              <span />
-            </div>
-            {appliances.map((a) => (
-              <div
-                key={a.applianceName}
-                className="grid grid-cols-[1fr_auto_auto] items-center gap-3 rounded-md border px-3 py-2 sm:grid-cols-[1fr_220px_32px]"
-              >
-                <span className="text-sm">{a.applianceName}</span>
-                {canWriteClauses ? (
-                  <Select
-                    value={a.responsibleParty}
-                    onValueChange={(v) => setApplianceResponsible(a.applianceName, v)}
-                  >
-                    <SelectTrigger className="h-8">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="Landlord">Landlord</SelectItem>
-                      <SelectItem value="Tenant">Tenant</SelectItem>
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Badge variant="outline">{a.responsibleParty}</Badge>
-                )}
-                {canWriteClauses && a.isCustom ? (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-7 w-7 text-destructive"
-                    onClick={() => removeCustomAppliance(a.applianceName)}
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </Button>
-                ) : (
-                  <span />
-                )}
-              </div>
-            ))}
-            {canWriteClauses && (
-              <div className="flex gap-2 pt-1">
-                <Input
-                  value={newApplianceName}
-                  onChange={(e) => setNewApplianceName(e.target.value)}
-                  placeholder="Add another appliance..."
-                  className="h-9"
-                />
-                <Button size="sm" variant="outline" onClick={addCustomAppliance}>
-                  <Plus className="mr-1 h-3.5 w-3.5" /> Add item
+        {canShowOtherDetails && (
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <EditableField
+              label="Security Deposit"
+              value={String(f.security_deposit ?? "")}
+              editing={isEditing && canWriteOtherDetails}
+              type="number"
+              onChange={(v) => set("security_deposit", v)}
+            />
+            <EditableField
+              label="Last Month Deposit/Rent"
+              value={String(f.lastMonthRentDeposit ?? "")}
+              editing={isEditing && canWriteOtherDetails}
+              type="number"
+              onChange={(v) => set("lastMonthRentDeposit", v)}
+            />
+            <EditableField
+              label="Notice to Vacate"
+              value={f.noticeToVacate ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("noticeToVacate", v)}
+            />
+            <EditableField
+              label="Grace Period for Rent"
+              value={f.gracePeriodForRent ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("gracePeriodForRent", v)}
+            />
+            <EditableField
+              label="Renewal Option"
+              value={f.renewalOption ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("renewalOption", v)}
+            />
+            <EditableField
+              label="Termination Notice Period"
+              value={f.terminationNoticePeriod ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("terminationNoticePeriod", v)}
+            />
+            <EditableField
+              label="Early Termination by Tenant"
+              value={f.earlyTerminationByTenant ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("earlyTerminationByTenant", v)}
+            />
+            <EditableField
+              label="Penalty for Breaking Lease"
+              value={f.penaltyForBreakingLease ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("penaltyForBreakingLease", v)}
+            />
+            <EditableField
+              label="House Owner Association"
+              value={f.houseOwnerAssociation ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("houseOwnerAssociation", v)}
+            />
+            <EditableField
+              label="Emergency Repair/Maintenance Contact"
+              value={f.emergencyMaintenanceContact ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("emergencyMaintenanceContact", v)}
+            />
+            <EditableField
+              label="Moving-in Assets (Keys, Remotes)"
+              value={f.movingInAssets ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("movingInAssets", v)}
+            />
+          </div>
+        )}
+
+        {canShowClauses && (
+          <div className={canShowOtherDetails ? "mt-5 border-t pt-4" : ""}>
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-muted-foreground">Appliance Details</h3>
+              {canWriteClauses && (
+                <Button size="sm" onClick={saveAppliances} disabled={savingAppliances}>
+                  {savingAppliances ? (
+                    <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                  ) : (
+                    <Check className="mr-1.5 h-4 w-4" />
+                  )}
+                  Save
                 </Button>
+              )}
+            </div>
+
+            {loadingAppliances ? (
+              <p className="text-sm text-muted-foreground">Loading appliances...</p>
+            ) : (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {appliances.map((a) => (
+                    <div
+                      key={a.applianceName}
+                      className="flex items-center gap-2 rounded-md border px-3 py-2"
+                    >
+                      <span className="flex-1 truncate text-sm">{a.applianceName}</span>
+                      {canWriteClauses ? (
+                        <Select
+                          value={a.responsibleParty}
+                          onValueChange={(v) => setApplianceResponsible(a.applianceName, v)}
+                        >
+                          <SelectTrigger className="h-8 w-[110px]">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Landlord">Landlord</SelectItem>
+                            <SelectItem value="Tenant">Tenant</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Badge variant="outline">{a.responsibleParty}</Badge>
+                      )}
+                      {canWriteClauses && a.isCustom && (
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 shrink-0 text-destructive"
+                          onClick={() => removeCustomAppliance(a.applianceName)}
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                {canWriteClauses && (
+                  <div className="flex gap-2 pt-1">
+                    <Input
+                      value={newApplianceName}
+                      onChange={(e) => setNewApplianceName(e.target.value)}
+                      placeholder="Add another appliance..."
+                      className="h-9"
+                    />
+                    <Button size="sm" variant="outline" onClick={addCustomAppliance}>
+                      <Plus className="mr-1 h-3.5 w-3.5" /> Add item
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
         )}
-      </Card>
-      )}
-
-      {/* Other Details - lease-level fields with no home elsewhere (Security
-          Deposit is read from the pre-existing HousingFinancialStaticFigures
-          row shared with Basic Rent/CAM/Other Charges). */}
-      {canShowOtherDetails && (
-      <Card className="p-4">
-        <h2 className="mb-3 text-base font-bold">Other Details</h2>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <EditableField
-            label="Security Deposit"
-            value={String(f.security_deposit ?? "")}
-            editing={isEditing && canWriteOtherDetails}
-            type="number"
-            onChange={(v) => set("security_deposit", v)}
-          />
-          <EditableField
-            label="Notice to Vacate"
-            value={f.noticeToVacate ?? ""}
-            editing={isEditing && canWriteOtherDetails}
-            onChange={(v) => set("noticeToVacate", v)}
-          />
-          <EditableField
-            label="Penalty for Breaking Lease"
-            value={f.penaltyForBreakingLease ?? ""}
-            editing={isEditing && canWriteOtherDetails}
-            onChange={(v) => set("penaltyForBreakingLease", v)}
-          />
-          <EditableField
-            label="Last Month Rent Deposit"
-            value={String(f.lastMonthRentDeposit ?? "")}
-            editing={isEditing && canWriteOtherDetails}
-            type="number"
-            onChange={(v) => set("lastMonthRentDeposit", v)}
-          />
-        </div>
       </Card>
       )}
 
