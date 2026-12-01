@@ -47,6 +47,7 @@ import {
   Video,
   ClipboardCheck,
   Smartphone,
+  Zap,
 } from "lucide-react";
 import { canAccessAddDevices } from "@/lib/device-access";
 
@@ -220,6 +221,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
       },
       { title: "Reports", url: "/housing-leasing/reports", icon: FileSpreadsheet },
       { title: "Occupants", url: "/housing-leasing/occupants", icon: UsersIcon },
+      { title: "Manage Utilities", url: "/housing-leasing/utilities", icon: Zap },
       {
         title: "Bulk Upload",
         url: "/housing-leasing/bulk-upload/rent",
@@ -235,6 +237,11 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
             title: "Lease Details",
             url: "/housing-leasing/bulk-upload/lease-details",
             icon: FileText,
+          },
+          {
+            title: "Utilities",
+            url: "/housing-leasing/bulk-upload/utilities",
+            icon: Zap,
           },
         ],
       },

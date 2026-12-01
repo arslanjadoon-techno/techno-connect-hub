@@ -328,6 +328,9 @@ export const HOUSING_LEASING_API_PATHS = {
   setHousingOccupantPointOfContact: "/api/HousingLeasing/SetHousingOccupantPointOfContact",
   getHousingAppliances: "/api/HousingLeasing/GetHousingAppliances",
   saveHousingAppliances: "/api/HousingLeasing/SaveHousingAppliances",
+  getHousingUtilities: "/api/HousingLeasing/GetHousingUtilities",
+  saveHousingUtility: "/api/HousingLeasing/SaveHousingUtility",
+  bulkUploadHousingUtilities: "/api/HousingLeasing/BulkUploadHousingUtilities",
 } as const;
 
 export const RANKER_API_BASE_URL = (import.meta.env.VITE_RANKER_API_URL as string) || "";

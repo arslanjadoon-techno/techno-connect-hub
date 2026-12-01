@@ -83,6 +83,8 @@ import HousingLeasingReportsPage from "@/pages/portals/housing-leasing/ReportsPa
 import HousingBulkUploadRentPage from "@/pages/portals/housing-leasing/BulkUploadRentPage";
 import HousingBulkUploadAccountingPage from "@/pages/portals/housing-leasing/BulkUploadAccountingPage";
 import HousingBulkUploadLeaseDetailsPage from "@/pages/portals/housing-leasing/BulkUploadLeaseDetailsPage";
+import ManageUtilitiesPage from "@/pages/portals/housing-leasing/ManageUtilitiesPage";
+import BulkUploadUtilitiesPage from "@/pages/portals/housing-leasing/BulkUploadUtilitiesPage";
 
 // ---------- Leave Portal ---------- //
 import RequestLeavePage from "@/pages/portals/leave-management/RequestLeave";
@@ -830,6 +832,26 @@ export function AppRoutes() {
             <PortalRouteGuard portalKey="housingLeasing">
               <PermissionRouteGuard permKey="housingleasing.show_occupants">
                 <HousingOccupantsPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/utilities"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_utilities">
+                <ManageUtilitiesPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/bulk-upload/utilities"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_utilities">
+                <BulkUploadUtilitiesPage />
               </PermissionRouteGuard>
             </PortalRouteGuard>
           }

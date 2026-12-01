@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useState } from "react";
+﻿import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Users, Loader2, Plus, X } from "lucide-react";
+import { MultiSelect } from "@/components/multi-select";
+import { Users, Loader2, Plus, X, Download } from "lucide-react";
 import { toast } from "sonner";
 import {
   housingLeasingService,
@@ -21,18 +22,30 @@ import {
 import { usersService } from "@/services/user-manager/users.service";
 import type { BackendUser } from "@/lib/api/client";
 import { useCanShow, useCanWrite } from "@/lib/housing-leasing-permissions";
+import { exportToExcel } from "@/lib/excel-export";
+
+const STATUS_FILTER_OPTIONS = ["All", "Active", "Moved Out"];
 
 /**
  * Standalone Occupants page (sidebar item, not reached by drilling into a
- * lease) - pick a house from the dropdown, then manage/view its full
- * occupant history (current + past, with move-in/move-out date ranges).
- * Add/Shift/Remove all act immediately. A lease detail page can deep-link
- * here with ?unitId= to pre-select a house.
+ * lease) - pick one or more houses, then view their combined occupant
+ * history (current + past, with move-in/move-out date ranges) in one table,
+ * distinguished by a House column. Add/Shift/Remove still act on a single
+ * occupant/house at a time - Add gets its own house picker when more than
+ * one house is selected. A lease detail page can deep-link here with
+ * ?unitId= to pre-select a single house.
  */
 export default function HousingOccupantsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const unitIdParam = searchParams.get("unitId");
-  const unitId = unitIdParam ? Number(unitIdParam) : NaN;
+  const selectedUnitIds = useMemo(
+    () =>
+      (unitIdParam ?? "")
+        .split(",")
+        .map((v) => Number(v))
+        .filter((v) => Number.isFinite(v)),
+    [unitIdParam],
+  );
 
   const canShowOccupants = useCanShow("housingleasing.edit_occupants");
   const canWriteOccupants = useCanWrite("housingleasing.edit_occupants");
@@ -42,6 +55,7 @@ export default function HousingOccupantsPage() {
   const [occupants, setOccupants] = useState<HousingOccupant[]>([]);
   const [loadingOccupants, setLoadingOccupants] = useState(false);
   const [addingOccupant, setAddingOccupant] = useState(false);
+  const [addTargetUnitId, setAddTargetUnitId] = useState("");
   const [employeeQuery, setEmployeeQuery] = useState("");
   const [employeeResults, setEmployeeResults] = useState<BackendUser[]>([]);
   const [searchingEmployees, setSearchingEmployees] = useState(false);
@@ -57,8 +71,63 @@ export default function HousingOccupantsPage() {
   const [shiftTargetUnitId, setShiftTargetUnitId] = useState("");
   const [shiftMoveDate, setShiftMoveDate] = useState(new Date().toISOString().slice(0, 10));
   const [shiftRemarks, setShiftRemarks] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
 
-  const currentUnit = allLeases.find((l) => l.unitId === unitId);
+  const unitOptions = useMemo(
+    () =>
+      allLeases
+        .filter((l) => l.unitId != null)
+        .map((l) => ({ value: String(l.unitId), label: l.unitName ?? `Unit ${l.unitId}` })),
+    [allLeases],
+  );
+  const unitNameById = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const l of allLeases) if (l.unitId != null) map.set(l.unitId, l.unitName ?? `Unit ${l.unitId}`);
+    return map;
+  }, [allLeases]);
+
+  const filteredOccupants = occupants.filter((o) => {
+    if (statusFilter === "All") return true;
+    const isActive = o.moveOutDate == null;
+    return statusFilter === "Active" ? isActive : !isActive;
+  });
+
+  const handleExport = () => {
+    exportToExcel(
+      filteredOccupants.map((o) => ({
+        house: unitNameById.get(o.unitId) ?? `Unit ${o.unitId}`,
+        name: o.employeeName ?? `User #${o.userId}`,
+        email: o.employeeEmail ?? "",
+        empId: o.userId,
+        phone: o.employeePhone ?? "",
+        poc: o.isPointOfContact ? "Yes" : "No",
+        moveIn: o.moveInDate?.slice(0, 10) ?? "",
+        moveOut: o.moveOutDate?.slice(0, 10) ?? "",
+        status: o.status ?? (o.moveOutDate == null ? "Active" : "Moved Out"),
+        remarks: o.remarks ?? "",
+      })),
+      ["house", "name", "email", "empId", "phone", "poc", "moveIn", "moveOut", "status", "remarks"],
+      {
+        house: "House",
+        name: "Name",
+        email: "Email",
+        empId: "Emp ID",
+        phone: "Phone Number",
+        poc: "POC",
+        moveIn: "Move In",
+        moveOut: "Move Out",
+        status: "Status",
+        remarks: "Remarks",
+      },
+      {
+        sheetName: "Occupants",
+        fileName:
+          selectedUnitIds.length === 1
+            ? `Occupants_${unitNameById.get(selectedUnitIds[0]) ?? selectedUnitIds[0]}`
+            : "Occupants_Combined",
+      },
+    );
+  };
 
   useEffect(() => {
     setLoadingLeases(true);
@@ -70,20 +139,22 @@ export default function HousingOccupantsPage() {
   }, []);
 
   const loadOccupants = useCallback(async () => {
-    if (!Number.isFinite(unitId)) {
+    if (selectedUnitIds.length === 0) {
       setOccupants([]);
       return;
     }
     setLoadingOccupants(true);
     try {
-      const data = await housingLeasingService.getHousingOccupants(unitId);
-      setOccupants(data);
+      const results = await Promise.all(
+        selectedUnitIds.map((id) => housingLeasingService.getHousingOccupants(id)),
+      );
+      setOccupants(results.flat());
     } catch (error) {
       console.error("Error loading occupants:", error);
     } finally {
       setLoadingOccupants(false);
     }
-  }, [unitId]);
+  }, [selectedUnitIds]);
 
   useEffect(() => {
     loadOccupants();
@@ -115,6 +186,7 @@ export default function HousingOccupantsPage() {
 
   const resetAddOccupantForm = () => {
     setAddingOccupant(false);
+    setAddTargetUnitId("");
     setEmployeeQuery("");
     setEmployeeResults([]);
     setSelectedEmployee(null);
@@ -123,15 +195,21 @@ export default function HousingOccupantsPage() {
     setNewOccupantIsPoc(false);
   };
 
+  const startAddOccupant = () => {
+    setAddingOccupant(true);
+    setAddTargetUnitId(selectedUnitIds.length === 1 ? String(selectedUnitIds[0]) : "");
+  };
+
   const handleAddOccupant = async () => {
-    if (!selectedEmployee || !Number.isFinite(unitId)) {
-      toast.error("Pick an employee first.");
+    const targetUnitId = Number(addTargetUnitId);
+    if (!selectedEmployee || !Number.isFinite(targetUnitId)) {
+      toast.error("Pick a house and an employee first.");
       return;
     }
     setSavingOccupant(true);
     try {
       await housingLeasingService.addHousingOccupant({
-        unitId,
+        unitId: targetUnitId,
         userId: selectedEmployee.id,
         moveInDate: newOccupantMoveIn,
         remarks: newOccupantRemarks || null,
@@ -221,10 +299,10 @@ export default function HousingOccupantsPage() {
     );
   }
 
-  const otherUnits = allLeases.filter((l) => l.unitId != null && l.unitId !== unitId);
+  const colCount = canWriteOccupants ? 9 : 8;
 
   return (
-    <div className="w-full max-w-5xl space-y-4 animate-fade-in pb-8">
+    <div className="w-full max-w-7xl space-y-4 animate-fade-in pb-8">
       <div className="flex items-center gap-2.5">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
           <Users className="h-5 w-5" />
@@ -232,54 +310,84 @@ export default function HousingOccupantsPage() {
         <div>
           <h1 className="font-display text-xl font-semibold">Occupants</h1>
           <p className="text-sm text-muted-foreground">
-            Select a house to view and manage who lives there, current and past
+            Select one or more houses to view and manage who lives there, current and past
           </p>
         </div>
       </div>
 
       <Card className="p-4">
-        <div className="max-w-sm">
-          <div className="mb-1 text-xs font-semibold text-muted-foreground">House</div>
-          <Select
-            value={Number.isFinite(unitId) ? String(unitId) : ""}
-            onValueChange={(v) => setSearchParams(v ? { unitId: v } : {})}
+        <div className="max-w-md">
+          <div className="mb-1 text-xs font-semibold text-muted-foreground">Houses</div>
+          <MultiSelect
+            options={unitOptions}
+            value={selectedUnitIds.map(String)}
+            onChange={(v) => setSearchParams(v.length ? { unitId: v.join(",") } : {})}
+            placeholder={loadingLeases ? "Loading houses..." : "Select houses"}
             disabled={loadingLeases}
-          >
-            <SelectTrigger className="h-9">
-              <SelectValue placeholder={loadingLeases ? "Loading houses..." : "Select a house"} />
-            </SelectTrigger>
-            <SelectContent>
-              {allLeases
-                .filter((l) => l.unitId != null)
-                .map((l) => (
-                  <SelectItem key={l.unitId} value={String(l.unitId)}>
-                    {l.unitName ?? `Unit ${l.unitId}`}
-                  </SelectItem>
-                ))}
-            </SelectContent>
-          </Select>
+          />
         </div>
       </Card>
 
-      {!Number.isFinite(unitId) ? (
+      {selectedUnitIds.length === 0 ? (
         <Card className="p-8 text-center text-sm text-muted-foreground">
-          Select a house above to view its occupants.
+          Select one or more houses above to view their occupants.
         </Card>
       ) : (
         <Card className="p-4">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold">
-              {currentUnit?.unitName ?? `Unit ${unitId}`} &mdash; Occupant History
+              {selectedUnitIds.length === 1
+                ? `${unitNameById.get(selectedUnitIds[0]) ?? `Unit ${selectedUnitIds[0]}`} — Occupant History`
+                : `${selectedUnitIds.length} Houses — Combined Occupant History`}
             </h2>
-            {canWriteOccupants && !addingOccupant && (
-              <Button size="sm" variant="outline" onClick={() => setAddingOccupant(true)}>
-                <Plus className="mr-1 h-3.5 w-3.5" /> Add Occupant
+            <div className="flex items-center gap-2">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="h-9 w-36">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_FILTER_OPTIONS.map((s) => (
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleExport}
+                disabled={filteredOccupants.length === 0}
+              >
+                <Download className="mr-1 h-3.5 w-3.5" /> Export
               </Button>
-            )}
+              {canWriteOccupants && !addingOccupant && (
+                <Button size="sm" variant="outline" onClick={startAddOccupant}>
+                  <Plus className="mr-1 h-3.5 w-3.5" /> Add Occupant
+                </Button>
+              )}
+            </div>
           </div>
 
           {addingOccupant && (
             <div className="mb-4 space-y-3 rounded-md border p-3">
+              {selectedUnitIds.length > 1 && (
+                <div>
+                  <div className="mb-1 text-xs font-semibold text-muted-foreground">House</div>
+                  <Select value={addTargetUnitId} onValueChange={setAddTargetUnitId}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Select a house" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {selectedUnitIds.map((id) => (
+                        <SelectItem key={id} value={String(id)}>
+                          {unitNameById.get(id) ?? `Unit ${id}`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
               <div className="relative">
                 <div className="mb-1 text-xs font-semibold text-muted-foreground">Employee</div>
                 {selectedEmployee ? (
@@ -383,36 +491,47 @@ export default function HousingOccupantsPage() {
 
           {loadingOccupants ? (
             <p className="text-sm text-muted-foreground">Loading occupants...</p>
-          ) : occupants.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No occupants recorded for this unit.</p>
+          ) : filteredOccupants.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              {occupants.length === 0
+                ? "No occupants recorded for the selected house(s)."
+                : "No occupants match this filter."}
+            </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[1020px] text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs font-semibold text-muted-foreground">
+                    <th className="whitespace-nowrap px-3 py-2">House</th>
                     <th className="px-3 py-2">Name</th>
                     <th className="px-3 py-2">Emp ID</th>
-                    <th className="px-3 py-2">Phone Number</th>
+                    <th className="whitespace-nowrap px-3 py-2">Phone Number</th>
                     <th className="px-3 py-2">POC</th>
-                    <th className="px-3 py-2">Move In</th>
-                    <th className="px-3 py-2">Move Out</th>
+                    <th className="whitespace-nowrap px-3 py-2">Move In</th>
+                    <th className="whitespace-nowrap px-3 py-2">Move Out</th>
                     <th className="px-3 py-2">Status</th>
                     <th className="px-3 py-2">Remarks</th>
                     {canWriteOccupants && <th className="px-3 py-2 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody>
-                  {occupants.map((o) => {
+                  {filteredOccupants.map((o) => {
                     const isActive = o.moveOutDate == null;
+                    const otherUnits = allLeases.filter(
+                      (l) => l.unitId != null && l.unitId !== o.unitId,
+                    );
                     return (
                       <Fragment key={o.id}>
                         <tr className="border-b last:border-0">
+                          <td className="whitespace-nowrap px-3 py-2 font-medium">
+                            {unitNameById.get(o.unitId) ?? `Unit ${o.unitId}`}
+                          </td>
                           <td className="px-3 py-2">
                             <div>{o.employeeName ?? `User #${o.userId}`}</div>
                             <div className="text-xs text-muted-foreground">{o.employeeEmail}</div>
                           </td>
                           <td className="px-3 py-2">{o.userId}</td>
-                          <td className="px-3 py-2">{o.employeePhone ?? "—"}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{o.employeePhone ?? "—"}</td>
                           <td className="px-3 py-2">
                             {canWriteOccupants ? (
                               <Select
@@ -432,8 +551,10 @@ export default function HousingOccupantsPage() {
                               <span className="text-sm">{o.isPointOfContact ? "Yes" : "No"}</span>
                             )}
                           </td>
-                          <td className="px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>
-                          <td className="px-3 py-2">{o.moveOutDate?.slice(0, 10) ?? "—"}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>
+                          <td className="whitespace-nowrap px-3 py-2">
+                            {o.moveOutDate?.slice(0, 10) ?? "—"}
+                          </td>
                           <td className="px-3 py-2">
                             <Badge
                               variant="outline"
@@ -478,7 +599,7 @@ export default function HousingOccupantsPage() {
                         </tr>
                         {shiftingOccupantId === o.id && (
                           <tr>
-                            <td colSpan={canWriteOccupants ? 9 : 8} className="pb-3">
+                            <td colSpan={colCount} className="pb-3">
                               <div className="flex flex-wrap items-end gap-3 rounded-md border p-3">
                                 <div className="min-w-[200px]">
                                   <div className="mb-1 text-xs font-semibold text-muted-foreground">
