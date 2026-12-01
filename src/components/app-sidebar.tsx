@@ -771,7 +771,7 @@ export function AppSidebar() {
 
     // Surveillance Portal Role-Wise Categorization:
     // - admin: Dashboard + Request Reports + Validate and Assign + Submit Report (all 4 pages)
-    // - surveillance_manager: Request Reports + Validate and Assign (2 pages)
+    // - surveillance_manager: Dashboard + Request Reports + Validate and Assign (3 pages)
     // - state_manager, market_manager, district_manager: Request Reports only (1 page)
     // - surveillance_agent: Submit Report only (1 page)
     // - All other roles: No Access (/surveillance/no-access)
@@ -1022,11 +1022,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.2.4" className="text-[10px]">
-              v3.2.4
+            <span title="Version 3.2.5" className="text-[10px]">
+              v3.2.5
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.2.4</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.2.5</span>
           )}
         </div>
       </SidebarFooter>

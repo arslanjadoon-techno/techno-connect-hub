@@ -674,10 +674,10 @@ export function canApproveSurveillance(role: SurveillanceRole | "other"): boolea
 
 /**
  * Dashboard (/surveillance/dashboard)
- * Accessible strictly to: admin
+ * Accessible to: admin, surveillance_manager
  */
 export function canAccessSurveillanceDashboard(role: SurveillanceRole | "other"): boolean {
-  return role === "admin";
+  return role === "admin" || role === "surveillance_manager";
 }
 
 /** Check whether user has the Admin role in the Surveillance portal */
