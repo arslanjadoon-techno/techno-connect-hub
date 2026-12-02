@@ -49,13 +49,10 @@ const MAPPING_KEY_LABELS: Record<string, string> = {
 };
 
 const HIDDEN_FIELDS: Record<string, string[]> = {
-  Loomis: ["batch"],
-  Superior: ["account", "batch"],
-  TWG: ["batch"],
-  Brinks: ["account", "batch"],
+  Superior: ["account"],
+  Brinks: ["account"],
   "Card Point": ["account"],
-  Responsible: ["effectiveFrom", "effectiveTo", "batch"],
-  Bank: ["batch"],
+  Responsible: ["effectiveFrom", "effectiveTo"],
 };
 
 const EMPTY_FORM: ReconMappingRequest = {
@@ -65,7 +62,6 @@ const EMPTY_FORM: ReconMappingRequest = {
   storeCode: "",
   storeName: "",
   account: "",
-  batch: "",
   effectiveFrom: "",
   effectiveTo: "",
 };
@@ -125,7 +121,7 @@ export default function ReconMappingPage() {
     const q = search.trim().toLowerCase();
     if (!q) return mappings;
     return mappings.filter((m) =>
-      [m.mappingKey, m.market, m.storeCode, m.storeName, m.account, m.batch].some((v) => (v ?? "").toLowerCase().includes(q)),
+      [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q)),
     );
   }, [mappings, search]);
 
@@ -142,9 +138,7 @@ export default function ReconMappingPage() {
       market: mapping.market ?? "",
       storeCode: mapping.storeCode ?? "",
       storeName: mapping.storeName ?? "",
-      account: mapping.account ?? "",
-      batch: mapping.batch ?? "",
-      effectiveFrom: mapping.effectiveFrom?.slice(0, 10) ?? "",
+      account: mapping.account ?? "",      effectiveFrom: mapping.effectiveFrom?.slice(0, 10) ?? "",
       effectiveTo: mapping.effectiveTo?.slice(0, 10) ?? "",
     });
   };
@@ -190,9 +184,7 @@ export default function ReconMappingPage() {
     { key: "market", header: "Market", className: "whitespace-nowrap", accessor: (r) => r.market || "—" },
     { key: "storeCode", header: "Store Code", className: "whitespace-nowrap", accessor: (r) => r.storeCode || "—" },
     { key: "storeName", header: storeNameLabel, className: "whitespace-nowrap", accessor: (r) => r.storeName || "—" },
-    { key: "account", header: "Account", className: "whitespace-nowrap", accessor: (r) => r.account || "—" },
-    { key: "batch", header: "Batch", className: "whitespace-nowrap", accessor: (r) => r.batch || "—" },
-    { key: "effectiveFrom", header: "Effective From", className: "whitespace-nowrap", accessor: (r) => r.effectiveFrom?.slice(0, 10) || "—" },
+    { key: "account", header: "Account", className: "whitespace-nowrap", accessor: (r) => r.account || "—" },    { key: "effectiveFrom", header: "Effective From", className: "whitespace-nowrap", accessor: (r) => r.effectiveFrom?.slice(0, 10) || "—" },
     { key: "effectiveTo", header: "Effective To", className: "whitespace-nowrap", accessor: (r) => r.effectiveTo?.slice(0, 10) || "—" },
     {
       key: "actions",
@@ -230,9 +222,7 @@ export default function ReconMappingPage() {
     ["market", "Market"],
     ["storeCode", "Store Code"],
     ["storeName", storeNameLabel],
-    ["account", "Account"],
-    ["batch", "Batch"],
-    ["effectiveFrom", "Effective From"],
+    ["account", "Account"],    ["effectiveFrom", "Effective From"],
     ["effectiveTo", "Effective To"],
   ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field) && ((field !== "storeName" && field !== "market") || selectedType?.name === "Responsible"));
 
