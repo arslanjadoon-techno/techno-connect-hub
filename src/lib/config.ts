@@ -354,6 +354,7 @@ export const RECON_API_PATHS = {
   getStoreWise: "/api/recon/GetStoreWise",
   saveReconAdjustment: "/api/recon/SaveReconAdjustment",
   getReconManualAdjustments: "/api/recon/GetReconManualAdjustments",
+  getCardPointBankRtpos: "/api/recon/GetCardPointBankRtpos",
   saveReconManualAdjustment: "/api/recon/SaveReconManualAdjustment",
   getManualEntryTypes: "/api/recon/GetManualEntryTypes",
   getManualEntries: "/api/recon/GetManualEntries",

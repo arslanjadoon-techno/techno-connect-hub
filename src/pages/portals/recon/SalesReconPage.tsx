@@ -11,8 +11,8 @@ import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
 import type { ReconManualAdjustment } from "@/services/portals/recon/types";
-import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Loader2, RefreshCw, Scale } from "lucide-react";
+import { ReconDateFilter } from "./components/ReconDateFilter";
+import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 
 const TOLERANCE = 3;
@@ -24,24 +24,32 @@ const MODES = {
     salesKey: "cashSales",
     salesLabel: "Cash Sales",
     sources: [["loomis", "Loomis", true], ["twg", "TWG", true], ["brinks", "BRINKS", true], ["superior", "TIDEL", false], ["envelope", "envelope", false]],
+    totalToggle: true,
     expense: true,
-    banks: [["loomis", "loomisBank"], ["twg", "twgBank"], ["brinks", "brinksBank"]],
+    banks: [["loomis", "loomisBank"], ["twg", "twgBank"], ["brinks", "brinksBank"], ["superior", "superior"]],
+    handSource: "envelope",
     cashInHand: true,
   },
   Card: {
     salesKey: "cardSales",
     salesLabel: "Card Sales",
-    sources: [["cardPoint", "CardPointe", true], ["pioneer", "Pioneer", false], ["clover", "Clover", true]],
-    expense: false,
+    sources: [["cardPoint", "CardPoint", true], ["pioneer", "Pioneer", false], ["clover", "Clover", true]],
+    totalToggle: true,
+    expense: true,
     banks: [["cardPoint", "cardPointBank"], ["clover", "cloverBank"]],
-    cashInHand: false,
+    handSource: "",
+    cashInHand: true,
   },
 } as const;
 
 type Mode = keyof typeof MODES;
 type ManualField = (typeof MANUAL_FIELDS)[number];
 type ManualValues = Record<ManualField, string>;
-type StatusFilter = "all" | "reconciled" | "pending" | "exception";
+type CashStatus = "Pending" | "Reconciled";
+type BankStatus = "Pending" | "Verified" | "-";
+
+const CASH_STATUSES: CashStatus[] = ["Pending", "Reconciled"];
+const BANK_STATUSES: BankStatus[] = ["Pending", "Verified"];
 
 interface ReconRow {
   key: string;
@@ -56,12 +64,14 @@ interface ReconRow {
   smallBalance: number;
   total: number;
   difference: number;
-  reconciled: boolean;
+  cashStatus: CashStatus;
+  sourceBank: number;
+  handSource: number;
   source: number;
   bank: number;
   bankTotal: number;
   bankDifference: number;
-  verified: boolean;
+  bankStatus: BankStatus;
 }
 
 type BaseRow = Pick<ReconRow, "key" | "storeCode" | "salesDate" | "market" | "address" | "values" | "manual" | "saved">;
@@ -89,15 +99,19 @@ function calculate(row: BaseRow, mode: Mode): ReconRow {
   const rawDifference = round2(sales - collected);
   const reconciled = Math.abs(rawDifference) <= TOLERANCE;
   const smallBalance = reconciled ? rawDifference : 0;
-  const source = round2(config.banks.reduce((s, [key]) => s + v[key], 0));
+  const sourceBank = round2(config.banks.reduce((s, [key]) => s + v[key], 0));
+  const handSource = config.handSource ? v[config.handSource] : 0;
+  const source = round2(sourceBank + handSource);
   const bank = round2(config.banks.reduce((s, [, bankKey]) => s + v[bankKey], 0));
   const bankTotal = round2(bank + (config.cashInHand ? Math.abs(num(m.cashInHand)) : 0));
   const bankDifference = round2(source - bankTotal);
-  return { ...row, sales, smallBalance, total: round2(collected + smallBalance), difference: round2(rawDifference - smallBalance), reconciled, source, bank, bankTotal, bankDifference, verified: Math.abs(bankDifference) <= TOLERANCE };
+  const cashStatus: CashStatus = sales && collected && reconciled ? "Reconciled" : "Pending";
+  const bankStatus: BankStatus = !source && !bankTotal ? "-" : bankTotal && Math.abs(bankDifference) <= TOLERANCE ? "Verified" : "Pending";
+  return { ...row, sales, smallBalance, total: round2(collected + smallBalance), difference: round2(rawDifference - smallBalance), cashStatus, sourceBank, handSource, source, bank, bankTotal, bankDifference, bankStatus };
 }
 
-function Status({ ok, okLabel }: { ok: boolean; okLabel: string }) {
-  return <span className={cn("font-medium", ok ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")}>{ok ? okLabel : "Pending"}</span>;
+function Status({ value }: { value: CashStatus | BankStatus }) {
+  return <span className={cn("font-medium", value === "Reconciled" || value === "Verified" ? "text-emerald-600 dark:text-emerald-400" : value === "Pending" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>{value}</span>;
 }
 
 const th = "whitespace-nowrap border px-2 py-2 text-right text-xs font-semibold";
@@ -115,19 +129,26 @@ export default function SalesReconPage() {
   const [marketFilter, setMarketFilter] = useState("all");
   const [storeFilter, setStoreFilter] = useState("all");
   const [storePickerOpen, setStorePickerOpen] = useState(false);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [cashFilter, setCashFilter] = useState("all");
+  const [bankFilter, setBankFilter] = useState("all");
   const [page, setPage] = useState(0);
+  const [showSources, setShowSources] = useState(false);
+  const [showBankSource, setShowBankSource] = useState(false);
+  const [showBanks, setShowBanks] = useState(false);
+  const [view, setView] = useState<"Reconciled" | "Verified">("Reconciled");
   const [pageSize, setPageSize] = useState(100);
   const tableRef = useRef<HTMLTableElement>(null);
+  const requestRef = useRef(0);
 
   const loadRows = useCallback(async () => {
-    if (!dateRange?.from) return;
+    if (!dateRange?.from || !dateRange.to) return;
     const from = formatApiDate(dateRange.from);
-    const to = formatApiDate(dateRange.to ?? dateRange.from);
+    const to = formatApiDate(dateRange.to);
+    const requestId = ++requestRef.current;
     try {
       setLoading(true);
       const [recon, adjustments] = await Promise.all([reconAdminService.getRecords(RECON_API_PATHS.getRecon, from, to), reconAdminService.getReconManualAdjustments(mode, from, to)]);
+      if (requestId !== requestRef.current) return;
       const byKey = new Map(adjustments.map((a) => [`${a.storeCode}|${String(a.salesDate).slice(0, 10)}`, a]));
       const valueKeys = [MODES[mode].salesKey, ...MODES[mode].sources.map(([key]) => key), ...MODES[mode].banks.map(([, bankKey]) => bankKey)];
       setRows(
@@ -135,16 +156,18 @@ export default function SalesReconPage() {
           .map((r) => {
             const salesDate = String(r.salesDate).slice(0, 10);
             const key = `${r.storeCode}|${salesDate}`;
-            const manual = toManual(byKey.get(key), MODES[mode].expense ? num(r.expenses) : 0);
+            const manual = toManual(byKey.get(key), mode === "Cash" ? num(r.expenses) : 0);
             return calculate({ key, storeCode: String(r.storeCode), salesDate, market: String(r.market ?? ""), address: String(r.address ?? ""), values: Object.fromEntries(valueKeys.map((k) => [k, num(r[k])])), manual, saved: manual }, mode);
           })
-          .filter((r) => r.sales || r.total || r.bank),
+          // .filter((r) => r.sales || r.total || r.bank),
+          .filter((r) => r.sales),
       );
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       setRows([]);
       toast.error(error instanceof Error ? error.message : "Failed to load sales recon.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [dateRange, mode]);
 
@@ -154,21 +177,13 @@ export default function SalesReconPage() {
 
   useEffect(() => {
     setPage(0);
-    setExpanded(null);
-  }, [marketFilter, storeFilter, statusFilter, dateRange, mode]);
+  }, [marketFilter, storeFilter, cashFilter, bankFilter, dateRange, mode]);
 
   const marketOptions = useMemo(() => Array.from(new Set(rows.map((r) => r.market).filter(Boolean))).sort(), [rows]);
   const storeOptions = useMemo(() => Array.from(new Map(rows.filter((r) => marketFilter === "all" || r.market === marketFilter).map((r) => [r.storeCode, r.address ? `${r.storeCode} - ${r.address}` : r.storeCode])).entries()).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })), [rows, marketFilter]);
   const scopedRows = useMemo(() => rows.filter((r) => (marketFilter === "all" || r.market === marketFilter) && (storeFilter === "all" || r.storeCode === storeFilter)), [rows, marketFilter, storeFilter]);
 
-  const counts = useMemo(() => ({
-    all: scopedRows.length,
-    reconciled: scopedRows.filter((r) => r.reconciled).length,
-    pending: scopedRows.filter((r) => !r.reconciled).length,
-    exception: scopedRows.filter((r) => !r.reconciled || !r.verified).length,
-  }), [scopedRows]);
-
-  const visibleRows = useMemo(() => scopedRows.filter((r) => statusFilter === "all" || (statusFilter === "reconciled" && r.reconciled) || (statusFilter === "pending" && !r.reconciled) || (statusFilter === "exception" && (!r.reconciled || !r.verified))).sort((a, b) => a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })), [scopedRows, statusFilter]);
+  const visibleRows = useMemo(() => scopedRows.filter((r) => (cashFilter === "all" || r.cashStatus === cashFilter) && (bankFilter === "all" || r.bankStatus === bankFilter)).sort((a, b) => a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })), [scopedRows, cashFilter, bankFilter]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const pageRows = visibleRows.slice(page * pageSize, page * pageSize + pageSize);
@@ -187,14 +202,19 @@ export default function SalesReconPage() {
     }
   };
 
-  const columnCount = 12 + config.sources.length + (config.expense ? 1 : 0);
+  const sourcesOpen = !config.totalToggle || showSources;
   const salmon = "bg-orange-100 dark:bg-orange-500/15";
   const blue = "bg-sky-100 dark:bg-sky-500/15";
-  const bankStatus = (r: ReconRow) => (!r.source && !r.bankTotal ? <span className="text-muted-foreground">No Deposit</span> : <Status ok={r.verified} okLabel="Verified" />);
+  const sourceLabel = (key: string) => config.sources.find(([k]) => k === key)?.[1] ?? key;
+  const toggle = (open: boolean, onClick: () => void, label: string) => (
+    <button type="button" onClick={onClick} className="inline-flex cursor-pointer items-center gap-1 hover:text-primary">
+      {open ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {label}
+    </button>
+  );
   const manualLabels = [["CHARGEBACK", "chargeback"], ...(config.expense ? [["EXPENSE", "expense"]] : []), ["SHORT", "short"], ["OVER", "over"]] as [string, ManualField][];
 
   const handleExport = () => {
-    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), total: r.total, difference: r.difference, status: r.reconciled ? "Reconciled" : "Pending", source: r.source, bank: r.bank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.verified ? "Verified" : "Pending" }));
+    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
     const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", sales: config.salesLabel, ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
     const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && (k !== "cashInHand" || config.cashInHand));
     exportToExcel(exportRows, columns, names, { sheetName: `${mode} Recon`, fileName: `Sales_Recon_${mode}` });
@@ -203,10 +223,46 @@ export default function SalesReconPage() {
   const manualCell = (r: ReconRow, field: ManualField) => {
     return (
     <td className="border bg-amber-50 p-0 dark:bg-amber-500/10">
-      <input type="number" step="0.01" min="0" value={r.manual[field]} onChange={(e) => setManual(r.key, field, e.target.value)} onBlur={() => void saveRow(r)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} onClick={(e) => e.stopPropagation()} className="w-24 bg-transparent px-2 py-1.5 text-right tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-amber-400" />
+      <input type="number" step="0.01" min="0" value={r.manual[field]} onChange={(e) => setManual(r.key, field, e.target.value)} onBlur={() => void saveRow(r)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} onClick={(e) => e.stopPropagation()} className="w-full min-w-24 bg-transparent px-2 py-1.5 text-center tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-amber-400" />
     </td>
     );
   };
+
+  const verifiedHead = (
+    <>
+      <th className={cn(th, salmon, "text-center")}>{toggle(showBankSource, () => setShowBankSource(!showBankSource), "Source Bank")}</th>
+      {showBankSource && config.banks.map(([key]) => (
+        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}</th>
+      ))}
+      {config.handSource && <th className={cn(th, salmon, "text-center")}>Source Cash in Hand</th>}
+      <th className={cn(th, salmon, "text-center")}>{toggle(showBanks, () => setShowBanks(!showBanks), "bank")}</th>
+      {showBanks && config.banks.map(([key]) => (
+        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)} Bank</th>
+      ))}
+      {config.cashInHand && <th className={cn(th, salmon, "text-center")}>Cash in Hand</th>}
+      <th className={cn(th, "border-2 border-foreground/70 text-center")}>TOTAL</th>
+      <th className={cn(th, "text-center")}>Difference</th>
+      <th className={cn(th, "text-center")}>Status</th>
+    </>
+  );
+
+  const verifiedCells = (r: ReconRow) => (
+    <>
+      <td className={td}>{money(r.sourceBank)}</td>
+      {showBankSource && config.banks.map(([key]) => (
+        <td key={key} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[key])}</td>
+      ))}
+      {config.handSource && <td className={td}>{money(r.handSource)}</td>}
+      <td className={td}>{money(r.bank)}</td>
+      {showBanks && config.banks.map(([key, bankKey]) => (
+        <td key={bankKey} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[bankKey])}</td>
+      ))}
+      {config.cashInHand && manualCell(r, "cashInHand")}
+      <td className={cn(td, "border-x-2 border-x-foreground/70 font-semibold")}>{money(r.bankTotal)}</td>
+      <td className={cn(td, "font-semibold", Math.abs(r.bankDifference) > TOLERANCE && "text-rose-600 dark:text-rose-400")}>{money(r.bankDifference)}</td>
+      <td className={cn(td, "text-center")}><Status value={r.bankStatus} /></td>
+    </>
+  );
 
   return (
     <div className="w-full space-y-4 animate-fade-in pb-8">
@@ -217,7 +273,7 @@ export default function SalesReconPage() {
           </div>
           <div>
             <h1 className="font-display text-xl font-semibold">Sales Recon</h1>
-            <p className="text-sm text-muted-foreground">±${TOLERANCE} goes to Small Balance automatically · click a row to see bank</p>
+            <p className="text-sm text-muted-foreground">±${TOLERANCE} goes to Small Balance automatically</p>
           </div>
         </div>
         <div className="flex gap-2">
@@ -230,7 +286,7 @@ export default function SalesReconPage() {
         </div>
       </div>
 
-      <Card className="flex flex-wrap items-center gap-3 p-4">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
         <Select value={mode} onValueChange={(value) => setMode(value as Mode)}>
           <SelectTrigger className="h-9 w-28">
             <SelectValue />
@@ -240,7 +296,11 @@ export default function SalesReconPage() {
             <SelectItem value="Card">Card</SelectItem>
           </SelectContent>
         </Select>
-        <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
+        <div className="flex">
+          <Button size="sm" className="h-9 rounded-r-none" variant={view === "Reconciled" ? "default" : "outline"} onClick={() => setView("Reconciled")}>Reconciled</Button>
+          <Button size="sm" className="h-9 rounded-l-none" variant={view === "Verified" ? "default" : "outline"} onClick={() => setView("Verified")}>Verified Report</Button>
+        </div>
+        <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
         <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
           <SelectTrigger className="h-9 w-44">
             <SelectValue placeholder="Market" />
@@ -280,13 +340,28 @@ export default function SalesReconPage() {
             </Command>
           </PopoverContent>
         </Popover>
-        <div className="flex gap-1 rounded-md border p-0.5">
-          {([["all", "All"], ["reconciled", "Reconciled"], ["pending", "Pending"], ["exception", "Exception"]] as const).map(([key, label]) => (
-            <button key={key} type="button" onClick={() => setStatusFilter(key)} className={cn("rounded px-2.5 py-1 text-sm", statusFilter === key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-              {label} ({counts[key]})
-            </button>
-          ))}
-        </div>
+        <Select value={cashFilter} onValueChange={setCashFilter}>
+          <SelectTrigger className="h-9 w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{mode} Status: All ({scopedRows.length})</SelectItem>
+            {CASH_STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>{mode} Status: {s} ({scopedRows.filter((r) => r.cashStatus === s).length})</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={bankFilter} onValueChange={setBankFilter}>
+          <SelectTrigger className="h-9 w-52">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Bank Status: All ({scopedRows.length})</SelectItem>
+            {BANK_STATUSES.map((s) => (
+              <SelectItem key={s} value={s}>Bank Status: {s} ({scopedRows.filter((r) => r.bankStatus === s).length})</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </Card>
 
       <Card className="p-4">
@@ -301,36 +376,47 @@ export default function SalesReconPage() {
           <div className="overflow-x-auto">
             <table ref={tableRef} className="w-full border-collapse text-sm">
               <thead className="bg-background">
+                {view === "Verified" ? (
                 <tr>
-                  <th className={cn(th, "w-8")} />
+                  <th className={cn(th, "text-left")}>Date</th>
+                  <th className={cn(th, "text-left")}>Store</th>
+                  {verifiedHead}
+                </tr>
+                ) : (
+                <tr>
                   <th className={cn(th, "text-left")}>Date</th>
                   <th className={cn(th, "text-left")}>Store</th>
                   <th className={cn(th, salmon)}>{config.salesLabel} (RTPOS)</th>
-                  {config.sources.map(([key, label, bank]) => (
+                  {config.totalToggle && <th className={cn(th, blue)}>{toggle(showSources, () => setShowSources(!showSources), `${mode} Bank`)}</th>}
+                  {sourcesOpen && config.sources.map(([key, label, bank]) => (
                     <th key={key} className={cn(th, blue, bank && "text-rose-600 dark:text-rose-400")}>{label}</th>
                   ))}
                   <th className={cn(th, salmon)}>SMALL BALANCE</th>
                   {manualLabels.map(([label]) => (
-                    <th key={label} className={cn(th, salmon)}>{label}</th>
+                    <th key={label} className={cn(th, salmon, "text-center")}>{label}</th>
                   ))}
                   <th className={cn(th, "border-2 border-foreground/70")}>TOTAL</th>
                   <th className={th}>Difference</th>
                   <th className={cn(th, "text-center")}>{mode} Status</th>
                   <th className={cn(th, "text-center")}>Bank Status</th>
                 </tr>
+                )}
               </thead>
               <tbody>
-                {pageRows.map((r) => (
-                  <Fragment key={r.key}>
-                    <tr onClick={() => setExpanded(expanded === r.key ? null : r.key)} className={cn("cursor-pointer hover:bg-muted/40", expanded === r.key && "bg-muted/40")}>
-                      <td className={cn(td, "px-1 text-center")}>
-                        <ChevronRight className={cn("inline h-4 w-4 text-muted-foreground transition-transform", expanded === r.key && "rotate-90")} />
-                      </td>
+                {view === "Verified" ? pageRows.map((r) => (
+                  <tr key={r.key} className="hover:bg-muted/40">
+                    <td className={cn(td, "text-left")}>{r.salesDate}</td>
+                    <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
+                    {verifiedCells(r)}
+                  </tr>
+                )) : pageRows.map((r) => (
+                    <tr key={r.key} className="hover:bg-muted/40">
                       <td className={cn(td, "text-left")}>{r.salesDate}</td>
                       <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
                       <td className={cn(td, "font-medium")}>{money(r.sales)}</td>
-                      {config.sources.map(([key]) => (
-                        <td key={key} className={td}>{money(r.values[key])}</td>
+                      {config.totalToggle && <td className={cn(td, "font-medium")}>{money(config.sources.reduce((s, [key]) => s + r.values[key], 0))}</td>}
+                      {sourcesOpen && config.sources.map(([key]) => (
+                        <td key={key} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[key])}</td>
                       ))}
                       <td className={td}>{money(r.smallBalance)}</td>
                       {manualLabels.map(([, field]) => (
@@ -338,39 +424,9 @@ export default function SalesReconPage() {
                       ))}
                       <td className={cn(td, "border-x-2 border-x-foreground/70 font-semibold")}>{money(r.total)}</td>
                       <td className={cn(td, "font-semibold", r.difference && "text-rose-600 dark:text-rose-400")}>{money(r.difference)}</td>
-                      <td className={cn(td, "text-center")}><Status ok={r.reconciled} okLabel="Reconciled" /></td>
-                      <td className={cn(td, "text-center")}>{bankStatus(r)}</td>
+                      <td className={cn(td, "text-center")}><Status value={r.cashStatus} /></td>
+                      <td className={cn(td, "text-center")}><Status value={r.bankStatus} /></td>
                     </tr>
-                    {expanded === r.key && (
-                      <tr>
-                        <td colSpan={columnCount} className="border bg-muted/20 py-3 pl-12 pr-4">
-                          <div className="mb-1.5 text-xs font-semibold">2 &nbsp;<span className="underline">VERIFIED REPORT</span> (Bank)</div>
-                          <table className="min-w-[720px] border-collapse text-sm [&_td]:w-[120px] [&_th]:w-[120px]">
-                            <thead>
-                              <tr>
-                                <th className={cn(th, salmon)}>Source</th>
-                                <th className={cn(th, salmon)}>bank</th>
-                                {config.cashInHand && <th className={cn(th, salmon)}>Cash in Hand</th>}
-                                <th className={cn(th, "border-2 border-foreground/70")}>TOTAL</th>
-                                <th className={th}>Difference</th>
-                                <th className={cn(th, "text-center")}>Status</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              <tr className="bg-background">
-                                <td className={td}>{money(r.source)}</td>
-                                <td className={td}>{money(r.bank)}</td>
-                                {config.cashInHand && manualCell(r, "cashInHand")}
-                                <td className={cn(td, "border-x-2 border-x-foreground/70 font-semibold")}>{money(r.bankTotal)}</td>
-                                <td className={cn(td, "font-semibold", Math.abs(r.bankDifference) > TOLERANCE && "text-rose-600 dark:text-rose-400")}>{money(r.bankDifference)}</td>
-                                <td className={cn(td, "text-center")}>{bankStatus(r)}</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
                 ))}
               </tbody>
             </table>
