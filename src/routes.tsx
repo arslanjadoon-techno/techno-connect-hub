@@ -110,6 +110,7 @@ import {
 
 // ---------- Recon Portal ---------- //
 import SummaryReportPage from "@/pages/portals/recon/SummaryReportPage";
+import SalesReconPage from "@/pages/portals/recon/SalesReconPage";
 import LoomisReportPage from "@/pages/portals/recon/LoomisReportPage";
 import SalesReportPage from "@/pages/portals/recon/SalesReportPage";
 import CardPointerPage from "@/pages/portals/recon/CardPointerPage";
@@ -1106,6 +1107,14 @@ export function AppRoutes() {
           element={
             <PortalRouteGuard portalKey="recon">
               <SummaryReportPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/sales-recon"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <SalesReconPage />
             </PortalRouteGuard>
           }
         />

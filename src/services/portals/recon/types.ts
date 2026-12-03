@@ -243,3 +243,20 @@ export interface ReconMapping extends ReconMappingRequest {
   id: number;
 }
 
+
+export interface ReconManualAdjustmentRequest {
+  storeCode: string;
+  salesDate: string;
+  type: "Cash" | "Card";
+  chargeback: number | null;
+  expense: number | null;
+  short: number | null;
+  over: number | null;
+  cashInHand: number | null;
+}
+
+export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {
+  id: number;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+}

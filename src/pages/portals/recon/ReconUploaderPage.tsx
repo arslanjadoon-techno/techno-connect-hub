@@ -21,7 +21,7 @@ const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
     Bank: "Wells Fargo", Customer: "Techno Communications LLC", Location: "TECH4224", "Location (Friendly Name)": "4224 W INDIAN SCHOOL RD", Safe: "4224", "Safe (Friendly Name)": "TECH4224", Serial: "CU01616", "Business Date": "11/01/2026", TransmittedOn: "11/02/2026 02:00", "Validated+ChangePurchase+Manual Drops Total": 1500, "Validated+Manual Drops Total": 1500, "Validated Drops Total": 1500, "Validated Drops Before Pickup": 1500, "Validated Drops After Pickup": 0, "Change Purchase Total": 0, "Loomis Pickup": 1500,
   },
   CardPoint: {
-    "Transaction #": "R305814036194", Location: "TECH2929A-PY-N MARKET ST", Date: "11/01/2026 09:03", Method: "SALE", Name: "DOE/JOHN", Brand: "PIN_DEBIT", "Last 4": "5619", Amount: 40, "Auth Code": "2176", Status: "PROCESSED",
+    "Transaction #": "R305814036194", Location: "TECH2929A-PY-N MARKET ST", Date: "11/01/2026 09:03", Method: "SALE", Name: "DOE/JOHN", Brand: "PIN_DEBIT", "Last 4": "5619", Amount: 40, "Auth Code": "2176", Status: "PROCESSED", MID: "496126407881", Batch: "1001",
   },
   SalesReport: {
     "MARKET ID": "ARIZONA", "CUST NO": "TECH1255", COMPANY: "Techno Communications", "INV DATE": "11/01/2026", "TANGIBLE QTY": 1, "TANGIBLE REV": 100, "TANGIBLE COST": 60, "TANGIBLE PROFIT": 40, "SERIAL QTY": 0, "SERIAL REV": 0, "SERIAL COST": 0, "SERIAL PROFIT": 0, "SERVICE QTY": 0, "SERVICE REV": 0, "SERVICE COST": 0, "SERVICE PROFIT": 0, "PAYMENT QTY": 1, "PAYMENT REV": 50, "PAYMENT COST": 0, "PAYMENT PROFIT": 50, "PETTY CASH": 0, "TOTAL TAX": 8, "TOTALPP TAX": 0, "CASH PAID": 100, "CREDIT PAID": 50, "DEBIT PAID": 0, "FINANCE PAID": 0, "OTHER PAID": 0, "TOTAL REVENUE": 150,

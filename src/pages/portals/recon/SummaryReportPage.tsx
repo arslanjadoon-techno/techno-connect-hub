@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,7 +25,7 @@ import { DataTable, type Column } from "@/components/data-table";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
-import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
+import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ArrowRightLeft, Check, ChevronsUpDown, Download, Loader2, Pencil, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 
@@ -129,6 +129,18 @@ const RECON_VIEWS = {
       { key: "openEnvelopes", header: "Open Envelopes" },
     ],
   },
+  cardPointBankRtpos: {
+    title: "CardPoint Vendor",
+    path: RECON_API_PATHS.getCardPointBankRtpos,
+    columns: [
+      { key: "salesDate", header: "Sales Date", kind: "date" },
+      { key: "bankDate", header: "Bank Date", kind: "date" },
+      { key: "storeCode", header: "Store ID" },
+      { key: "cardPoint", header: "CardPoint", kind: "money" },
+      { key: "bank", header: "Bank", kind: "money" },
+      { key: "rtposCard", header: "RTPOS", kind: "money" },
+    ],
+  },
 } satisfies Record<string, { title: string; path: string; columns: { key: string; header: string; kind?: ColumnKind }[] }>;
 
 const BANK_FIELDS = [
@@ -175,16 +187,21 @@ export default function SummaryReportPage() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
+  const requestRef = useRef(0);
+
   const loadRows = useCallback(async () => {
-    if (!dateRange?.from) return;
+    if (!dateRange?.from || !dateRange.to) return;
+    const requestId = ++requestRef.current;
     try {
       setLoading(true);
-      setRows(await reconAdminService.getRecords(view.path, formatApiDate(dateRange.from), formatApiDate(dateRange.to ?? dateRange.from)));
+      const data = await reconAdminService.getRecords(view.path, formatApiDate(dateRange.from), formatApiDate(dateRange.to));
+      if (requestId === requestRef.current) setRows(data);
     } catch (error) {
+      if (requestId !== requestRef.current) return;
       setRows([]);
       toast.error(error instanceof Error ? error.message : "Failed to load recon.");
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }, [view, dateRange]);
 
@@ -288,9 +305,9 @@ export default function SummaryReportPage() {
         </div>
       </div>
 
-      <Card className="p-4 flex flex-wrap items-center gap-3">
+      <Card className="p-4 flex flex-wrap items-end gap-3">
         <Select value={viewKey} onValueChange={(value) => setViewKey(value as ReconViewKey)}>
-          <SelectTrigger className="h-9 w-40">
+          <SelectTrigger className="h-9 w-64">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -301,7 +318,7 @@ export default function SummaryReportPage() {
             ))}
           </SelectContent>
         </Select>
-        <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
+        <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
         <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
           <SelectTrigger className="h-9 w-44">
             <SelectValue placeholder="Market" />
