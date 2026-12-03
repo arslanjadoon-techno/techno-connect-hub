@@ -48,6 +48,7 @@ import {
   ClipboardCheck,
   Smartphone,
   Landmark,
+  Scale,
   Link2,
 } from "lucide-react";
 import { canAccessAddDevices } from "@/lib/device-access";
@@ -305,6 +306,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
     icon: Landmark,
     items: [
       { title: "Summary Report", url: "/recon/summary-report", icon: FileText },
+      { title: "Sales Recon", url: "/recon/sales-recon", icon: Scale },
       { title: "Vendor Reports", url: "/recon/vendor-reports", icon: FileSpreadsheet },
       { title: "Manual Entries", url: "/recon/manual-entries", icon: ClipboardList },
       { title: "Uploader", url: "/recon/uploader", icon: Upload },

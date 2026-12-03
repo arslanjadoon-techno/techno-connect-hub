@@ -2,6 +2,8 @@ import { HttpClient, type ApiEnvelope } from "@/services/http";
 import { RECON_API_BASE_URL, RECON_API_PATHS } from "@/lib/config";
 import type {
   ReconFileType,
+  ReconManualAdjustment,
+  ReconManualAdjustmentRequest,
   ReconManualEntry,
   ReconManualEntryRequest,
   ReconMapping,
@@ -20,6 +22,16 @@ export class ReconAdminService {
 
   async saveReconAdjustment(request: { storeCode: string; salesDate: string; checks: number | null; adjustments: number | null; remarks: string | null; comment: string | null; [bankField: string]: string | number | null }): Promise<void> {
     await this.http.post(RECON_API_PATHS.saveReconAdjustment, request);
+  }
+
+  async getReconManualAdjustments(type: "Cash" | "Card", fromDate: string, toDate: string): Promise<ReconManualAdjustment[]> {
+    const response = await this.http.get<ReconManualAdjustment[]>(RECON_API_PATHS.getReconManualAdjustments, { type, fromDate, toDate });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconManualAdjustment(request: ReconManualAdjustmentRequest): Promise<ReconManualAdjustment> {
+    const response = await this.http.post<ReconManualAdjustment>(RECON_API_PATHS.saveReconManualAdjustment, request);
+    return response.data;
   }
 
   async getFileTypes(): Promise<ReconFileType[]> {

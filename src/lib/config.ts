@@ -353,6 +353,8 @@ export const RECON_API_PATHS = {
   getRecon: "/api/recon/GetRecon",
   getStoreWise: "/api/recon/GetStoreWise",
   saveReconAdjustment: "/api/recon/SaveReconAdjustment",
+  getReconManualAdjustments: "/api/recon/GetReconManualAdjustments",
+  saveReconManualAdjustment: "/api/recon/SaveReconManualAdjustment",
   getManualEntryTypes: "/api/recon/GetManualEntryTypes",
   getManualEntries: "/api/recon/GetManualEntries",
   addManualEntry: "/api/recon/AddManualEntry",
