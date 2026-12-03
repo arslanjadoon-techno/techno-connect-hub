@@ -42,62 +42,30 @@ import { useStickyThead } from "@/hooks/use-sticky-thead";
 
 const RENT_PAYMENT_COLUMNS = [
   "market",
-  "unitId",
-  "unitName",
-  "total_accounting_figure",
-  "paymentMode",
-  "paidBy",
-  "subjectOfPayment",
-  "paymentConfirmation",
-  "status",
+  "code",
+  "address",
   "base_rent",
-  "adjustment",
-  "cam_charges",
-  "cam_Reconciliation_Charges",
-  "security_deposit_assignmentfee",
-  "credit_available",
-  "year",
-  "month",
-  "other_charges",
-  "paid",
-  "pay_date",
-  "remarks",
-  "accounting_remarks",
-  "accountNumber",
-  "routingNumber",
+  "difference",
+  "total_accounting_figure",
+  "status",
+  "paymentMode",
+  "paymentConfirmation",
   "bankName",
-  "accountTitle",
-  "checkAddress",
+  "remarks",
 ];
 
 const RENT_PAYMENT_HEADER_MAP: Record<string, string> = {
   market: "Market",
-  unitId: "Unit Id",
-  unitName: "Unit Name",
-  paymentMode: "Payment Mode",
-  paidBy: "Paid By",
-  subjectOfPayment: "Subject of Payment",
-  paymentConfirmation: "Payment Confirmation",
-  status: "Status",
+  code: "Code",
+  address: "House Address",
   base_rent: "Base Rent",
-  adjustment: "Adjustment",
-  cam_charges: "CAM Charges",
-  cam_Reconciliation_Charges: "CAM Reconciliation Charges",
-  security_deposit_assignmentfee: "Security Deposit/Assignment Fee",
-  credit_available: "Credit Available",
-  year: "Year",
-  month: "Month",
-  other_charges: "Other Charges",
-  total_accounting_figure: "Total Accounting Figure",
-  paid: "Paid",
-  pay_date: "Pay Date",
-  remarks: "Remarks",
-  accounting_remarks: "Accounting Remarks",
-  accountNumber: "Account Number",
-  routingNumber: "Routing Number",
-  bankName: "Bank Name",
-  accountTitle: "Account Title",
-  checkAddress: "Check Address",
+  difference: "Difference",
+  total_accounting_figure: "Total Payment",
+  status: "Rent Status",
+  paymentMode: "Mode of Payment",
+  paymentConfirmation: "Payment Confirmation",
+  bankName: "Bank Account",
+  remarks: "Comment",
 };
 
 interface GroupedPayment extends HousingRentalPaymentDetail {
@@ -150,12 +118,6 @@ export default function ManageRentPaymentListPage() {
   const [statusFilter, setStatusFilter] = useState<"All" | "Paid" | "Pending">("All");
   const [duesLessThan, setDuesLessThan] = useState("");
   const [duesGreaterThan, setDuesGreaterThan] = useState("");
-
-  const [editingUnitId, setEditingUnitId] = useState<number | null>(null);
-  const [editRowForm, setEditRowForm] = useState<Partial<HousingFinancialMonthlyFiguresUpdate>>(
-    {},
-  );
-  const [savingRow, setSavingRow] = useState(false);
 
   const [drawerGroup, setDrawerGroup] = useState<GroupedPayment | null>(null);
   const [editModalGroup, setEditModalGroup] = useState<GroupedPayment | null>(null);
@@ -248,39 +210,6 @@ export default function ManageRentPaymentListPage() {
     [filteredGroups],
   );
 
-  const startRowEdit = (g: GroupedPayment) => {
-    if (g.unitId == null) return;
-    setEditingUnitId(g.unitId);
-    setEditRowForm({
-      UnitId: g.unitId,
-      year: String(selectedYear),
-      month: selectedMonth,
-      base_rent: num(g.base_rent),
-      adjustment: num(g.adjustment),
-      cam_charges: num(g.cam_charges),
-      other_charges: num(g.other_charges),
-      cam_Reconciliation_Charges: num(g.cam_Reconciliation_Charges),
-      security_deposit_assignmentfee: num(g.security_deposit_assignmentfee),
-      credit_available: num(g.credit_available),
-      paid: g.paid ?? false,
-    });
-  };
-
-  const saveRowEdit = async () => {
-    if (editingUnitId == null) return;
-    setSavingRow(true);
-    try {
-      await housingLeasingService.updateFinancialMonthlyFiguresRowWise(editRowForm);
-      toast.success("Record updated successfully.");
-      setEditingUnitId(null);
-      fetchPayments();
-    } catch (error) {
-      toast.error(`Failed to save: ${(error as Error).message}`);
-    } finally {
-      setSavingRow(false);
-    }
-  };
-
   const openEditModal = (g: GroupedPayment) => {
     if (g.unitId == null) return;
     setEditModalGroup(g);
@@ -297,6 +226,7 @@ export default function ManageRentPaymentListPage() {
       credit_available: num(g.credit_available),
       total_accounting_figure: num(g.total_accounting_figure),
       accounting_remarks: g.accounting_remarks ?? "",
+      paymentConfirmation: g.paymentConfirmation ?? "",
       paid: g.paid ?? false,
       remarks: g.remarks ?? "",
     });
@@ -434,18 +364,17 @@ export default function ManageRentPaymentListPage() {
             <thead className="bg-muted/50">
               <tr>
                 {[
-                  "Unit ID",
+                  "Market",
+                  "Code",
+                  "House Address",
                   "Base Rent",
-                  "Adjustment",
-                  "CAM",
-                  "Other",
-                  "CAM Recon.",
-                  "Security Dep.",
-                  "Credit",
-                  "Status",
-                  "Total Due",
-                  "Accounting",
-                  "Diff.",
+                  "Difference",
+                  "Total Payment",
+                  "Rent Status",
+                  "Mode of Payment",
+                  "Payment Confirmation",
+                  "Bank Account",
+                  "Comment",
                   "Action",
                 ].map((h) => (
                   <th
@@ -460,119 +389,64 @@ export default function ManageRentPaymentListPage() {
             <tbody className="divide-y">
               {loading ? (
                 <tr>
-                  <td colSpan={13} className="py-12 text-center">
+                  <td colSpan={12} className="py-12 text-center">
                     <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
                     <p className="mt-2 text-xs text-muted-foreground">Loading rent data...</p>
                   </td>
                 </tr>
               ) : filteredGroups.length === 0 ? (
                 <tr>
-                  <td colSpan={13} className="py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={12} className="py-12 text-center text-sm text-muted-foreground">
                     No records found.
                   </td>
                 </tr>
               ) : (
-                filteredGroups.map((g) => {
-                  const isEditing = editingUnitId === g.unitId;
-                  return (
-                    <tr key={g.unitId} className="hover:bg-muted/30">
-                      <td
-                        className="px-3 py-2 font-medium cursor-pointer"
-                        onClick={() => setDrawerGroup(g)}
+                filteredGroups.map((g) => (
+                  <tr key={g.unitId} className="hover:bg-muted/30">
+                    <td className="px-3 py-2">{g.market ?? "—"}</td>
+                    <td
+                      className="px-3 py-2 font-medium cursor-pointer"
+                      onClick={() => setDrawerGroup(g)}
+                    >
+                      {g.code ?? g.unitId}
+                    </td>
+                    <td className="px-3 py-2">{g.address ?? g.unitName ?? "—"}</td>
+                    <td className="px-3 py-2">{money(g.base_rent)}</td>
+                    <td
+                      className={`px-3 py-2 font-medium ${g.difference.toFixed(2) !== "0.00" ? "text-destructive" : ""}`}
+                    >
+                      {money(g.difference)}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">
+                      {money(g.total_accounting_figure)}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge
+                        variant="outline"
+                        className={
+                          g.paid
+                            ? "border-emerald-300 text-emerald-700"
+                            : "border-amber-300 text-amber-700"
+                        }
                       >
-                        {g.unitId}
-                      </td>
-                      {(
-                        [
-                          "base_rent",
-                          "adjustment",
-                          "cam_charges",
-                          "other_charges",
-                          "cam_Reconciliation_Charges",
-                          "security_deposit_assignmentfee",
-                          "credit_available",
-                        ] as const
-                      ).map((field) => (
-                        <td key={field} className="px-3 py-2">
-                          {isEditing ? (
-                            <Input
-                              type="number"
-                              className="h-8 w-24"
-                              value={(editRowForm[field] as number | undefined) ?? ""}
-                              onChange={(e) =>
-                                setEditRowForm((f) => ({ ...f, [field]: Number(e.target.value) }))
-                              }
-                            />
-                          ) : (
-                            money(g[field])
-                          )}
-                        </td>
-                      ))}
-                      <td className="px-3 py-2">
-                        {isEditing ? (
-                          <label className="flex items-center gap-1.5 text-xs">
-                            <Checkbox
-                              checked={editRowForm.paid ?? false}
-                              onCheckedChange={(c) =>
-                                setEditRowForm((f) => ({ ...f, paid: Boolean(c) }))
-                              }
-                            />
-                            Paid
-                          </label>
-                        ) : (
-                          <Badge
-                            variant="outline"
-                            className={
-                              g.paid
-                                ? "border-emerald-300 text-emerald-700"
-                                : "border-amber-300 text-amber-700"
-                            }
-                          >
-                            {g.paid ? "Paid" : "Pending"}
-                          </Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 font-medium">{money(g.total_due)}</td>
-                      <td className="px-3 py-2 text-muted-foreground">
-                        {money(g.total_accounting_figure)}
-                      </td>
-                      <td
-                        className={`px-3 py-2 font-medium ${g.difference.toFixed(2) !== "0.00" ? "text-destructive" : ""}`}
-                      >
-                        {money(g.difference)}
-                      </td>
-                      <td className="px-3 py-2">
-                        {isEditing ? (
-                          <div className="flex gap-1.5">
-                            <Button size="sm" onClick={saveRowEdit} disabled={savingRow}>
-                              {savingRow ? (
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                              ) : (
-                                "Save"
-                              )}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => setEditingUnitId(null)}
-                            >
-                              Cancel
-                            </Button>
-                          </div>
-                        ) : (
-                          <div className="flex gap-1.5">
-                            <Button size="sm" variant="outline" onClick={() => startRowEdit(g)}>
-                              Edit
-                            </Button>
-                            <Button size="sm" variant="ghost" onClick={() => openEditModal(g)}>
-                              More
-                            </Button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
+                        {g.paid ? "Paid" : "Pending"}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2">{g.paymentMode ?? "—"}</td>
+                    <td className="px-3 py-2">{g.paymentConfirmation ?? "—"}</td>
+                    <td className="px-3 py-2">{g.bankName ?? "—"}</td>
+                    <td className="max-w-[20ch] whitespace-normal break-words px-3 py-2">
+                      {g.remarks ?? "—"}
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex gap-1.5">
+                        <Button size="sm" variant="outline" onClick={() => openEditModal(g)}>
+                          Edit
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
@@ -663,7 +537,16 @@ export default function ManageRentPaymentListPage() {
               />
             </div>
             <div className="col-span-2 space-y-1">
-              <Label className="text-xs">Remarks</Label>
+              <Label className="text-xs">Payment Confirmation</Label>
+              <Input
+                value={editForm.paymentConfirmation ?? ""}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, paymentConfirmation: e.target.value }))
+                }
+              />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label className="text-xs">Remarks (Comment)</Label>
               <Input
                 value={editForm.remarks ?? ""}
                 onChange={(e) => setEditForm((f) => ({ ...f, remarks: e.target.value }))}
