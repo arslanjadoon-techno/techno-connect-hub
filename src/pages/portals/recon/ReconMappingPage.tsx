@@ -72,6 +72,7 @@ export default function ReconMappingPage() {
   const [mappings, setMappings] = useState<ReconMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
+  const [marketFilter, setMarketFilter] = useState("all");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<ReconMappingRequest | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,13 +118,15 @@ export default function ReconMappingPage() {
   const storeNameLabel = selectedType?.name === "Responsible" ? "Responsible" : "Address";
   const hiddenFields = (selectedType && HIDDEN_FIELDS[selectedType.name]) || [];
 
+  const marketOptions = useMemo(() => Array.from(new Set(mappings.map((m) => (m.market ?? "").trim().toUpperCase()).filter(Boolean))).sort(), [mappings]);
+
   const filteredMappings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return mappings;
     return mappings.filter((m) =>
-      [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q)),
+      (marketFilter === "all" || (m.market ?? "").trim().toUpperCase() === marketFilter) &&
+      (!q || [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q))),
     );
-  }, [mappings, search]);
+  }, [mappings, search, marketFilter]);
 
   const openAdd = () => {
     setEditingId(null);
@@ -244,7 +247,7 @@ export default function ReconMappingPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); }}>
+        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter("all"); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
@@ -252,6 +255,19 @@ export default function ReconMappingPage() {
             {mappingTypes.map((type) => (
               <SelectItem key={type.id} value={String(type.id)}>
                 {type.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={marketFilter} onValueChange={setMarketFilter}>
+          <SelectTrigger className="h-9 w-48">
+            <SelectValue placeholder="Market" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All markets</SelectItem>
+            {marketOptions.map((market) => (
+              <SelectItem key={market} value={market}>
+                {market}
               </SelectItem>
             ))}
           </SelectContent>

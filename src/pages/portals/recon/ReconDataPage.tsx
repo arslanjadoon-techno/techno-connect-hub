@@ -10,12 +10,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { cn } from "@/lib/utils";
 import { DataTable, type Column } from "@/components/data-table";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
-import { Download, FileSpreadsheet, Loader2, RefreshCw } from "lucide-react";
+import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 type ColumnKind = "text" | "date" | "datetime" | "money";
@@ -100,6 +103,8 @@ export const RECON_DATA_PAGES = {
       { key: "amount", header: "Amount", kind: "money" },
       { key: "authCode", header: "Auth Code" },
       { key: "status", header: "Status" },
+      { key: "mid", header: "MID" },
+      { key: "batch", header: "Batch" },
     ],
   },
   superior: {
@@ -231,7 +236,10 @@ export default function ReconDataPage() {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState("all");
+  const [storeFilter, setStoreFilter] = useState("all");
+  const [storePickerOpen, setStorePickerOpen] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
+  const storeKey = config.columns.find((c) => c.header === "Store Code")?.key ?? "storeCode";
 
   const loadRecords = useCallback(async () => {
     if (!dateRange?.from) return;
@@ -250,6 +258,7 @@ export default function ReconDataPage() {
   useEffect(() => {
     setSearch("");
     setMarketFilter("all");
+    setStoreFilter("all");
   }, [config]);
 
   useEffect(() => {
@@ -261,15 +270,17 @@ export default function ReconDataPage() {
     () => Array.from(new Set(rows.map((r) => String(r.market ?? "")).filter(Boolean))).sort(),
     [rows],
   );
+  const storeOptions = useMemo(() => Array.from(new Set(rows.filter((r) => marketFilter === "all" || String(r.market ?? "") === marketFilter).map((r) => String(r[storeKey] ?? "").trim().toUpperCase()).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [rows, marketFilter, storeKey]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
       if (marketFilter !== "all" && String(row.market ?? "") !== marketFilter) return false;
+      if (storeFilter !== "all" && String(row[storeKey] ?? "").trim().toUpperCase() !== storeFilter) return false;
       if (!q) return true;
       return config.columns.some((c) => formatValue(row[c.key], c.kind).toLowerCase().includes(q));
     });
-  }, [rows, search, marketFilter, config]);
+  }, [rows, search, marketFilter, storeFilter, storeKey, config]);
 
   const columns: Column<Record<string, unknown>>[] = config.columns.map((c) => ({
     key: c.key,
@@ -321,7 +332,7 @@ export default function ReconDataPage() {
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[220px] flex-[2]" />
         <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
         {hasMarket && (
-          <Select value={marketFilter} onValueChange={setMarketFilter}>
+          <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
             <SelectTrigger className="h-9 w-44">
               <SelectValue placeholder="Market" />
             </SelectTrigger>
@@ -335,6 +346,34 @@ export default function ReconDataPage() {
             </SelectContent>
           </Select>
         )}
+        <Popover open={storePickerOpen} onOpenChange={setStorePickerOpen}>
+          <PopoverTrigger asChild>
+            <button type="button" role="combobox" className="flex h-9 w-48 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+              <span className={cn("truncate", storeFilter === "all" && "text-muted-foreground")}>{storeFilter === "all" ? "All stores" : storeFilter}</span>
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+            <Command filter={(value, q) => (value.toLowerCase().includes(q.toLowerCase()) ? 1 : 0)}>
+              <CommandInput placeholder="Search Tech ID..." />
+              <CommandList className="max-h-72">
+                <CommandEmpty>No store found.</CommandEmpty>
+                <CommandGroup>
+                  <CommandItem value="All stores" onSelect={() => { setStoreFilter("all"); setStorePickerOpen(false); }}>
+                    <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter === "all" ? "opacity-100" : "opacity-0")} />
+                    All stores
+                  </CommandItem>
+                  {storeOptions.map((store) => (
+                    <CommandItem key={store} value={store} onSelect={() => { setStoreFilter(store); setStorePickerOpen(false); }}>
+                      <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter === store ? "opacity-100" : "opacity-0")} />
+                      {store}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
       </Card>
 
       <Card className="p-4">
