@@ -1,7 +1,10 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from "react";
 import { useStickyThead } from "@/hooks/use-sticky-thead";
 import type { DateRange } from "react-day-picker";
 import { Card } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -10,14 +13,15 @@ import { cn } from "@/lib/utils";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
-import type { ReconManualAdjustment } from "@/services/portals/recon/types";
+import type { ReconManualAdjustment, ReconMappingType } from "@/services/portals/recon/types";
 import { ReconDateFilter } from "./components/ReconDateFilter";
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
+import { BadgeCheck, Banknote, Check, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 
 const TOLERANCE = 3;
 const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
-const MANUAL_FIELDS = ["chargeback", "expense", "short", "over", "cashInHand"] as const;
+const MANUAL_FIELDS = ["chargeback", "expense", "short", "over", "cashInHand", "cashInHandTypeId", "cashInHandMoveDate"] as const;
+const DEPOSIT_MOVE = "Deposit Move";
 
 const MODES = {
   Cash: {
@@ -78,7 +82,7 @@ type BaseRow = Pick<ReconRow, "key" | "storeCode" | "salesDate" | "market" | "ad
 
 const num = (value: unknown) => Number(value) || 0;
 const round2 = (value: number) => Math.round(value * 100) / 100;
-const toManual = (adjustment: ReconManualAdjustment | undefined, systemExpense: number): ManualValues => ({ ...(Object.fromEntries(MANUAL_FIELDS.map((f) => [f, adjustment?.[f] != null ? String(adjustment[f]) : ""])) as ManualValues), ...(adjustment?.expense == null && systemExpense ? { expense: String(systemExpense) } : {}) });
+const toManual = (adjustment: ReconManualAdjustment | undefined, systemExpense: number): ManualValues => ({ ...(Object.fromEntries(MANUAL_FIELDS.map((f) => [f, adjustment?.[f] != null ? String(adjustment[f]).slice(0, f === "cashInHandMoveDate" ? 10 : undefined) : ""])) as ManualValues), ...(adjustment?.expense == null && systemExpense ? { expense: String(systemExpense) } : {}) });
 
 function formatApiDate(date: Date): string {
   return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
@@ -103,7 +107,8 @@ function calculate(row: BaseRow, mode: Mode): ReconRow {
   const handSource = config.handSource ? v[config.handSource] : 0;
   const source = round2(sourceBank + handSource);
   const bank = round2(config.banks.reduce((s, [, bankKey]) => s + v[bankKey], 0));
-  const bankTotal = round2(bank + (config.cashInHand ? Math.abs(num(m.cashInHand)) : 0));
+  const cashInHand = m.cashInHandMoveDate ? -Math.abs(num(m.cashInHand)) : num(m.cashInHand);
+  const bankTotal = round2(bank + (config.cashInHand ? cashInHand + num(v.moveIn) : 0));
   const bankDifference = round2(source - bankTotal);
   const cashStatus: CashStatus = sales && collected && reconciled ? "Reconciled" : "Pending";
   const bankStatus: BankStatus = !source && !bankTotal ? "-" : bankTotal && Math.abs(bankDifference) <= TOLERANCE ? "Verified" : "Pending";
@@ -114,6 +119,8 @@ function Status({ value }: { value: CashStatus | BankStatus }) {
   return <span className={cn("font-medium", value === "Reconciled" || value === "Verified" ? "text-emerald-600 dark:text-emerald-400" : value === "Pending" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>{value}</span>;
 }
 
+const tabList = "h-11 gap-1 border bg-muted p-1";
+const tabTrigger = "h-9 gap-2 px-5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow";
 const th = "whitespace-nowrap border px-2 py-2 text-right text-xs font-semibold";
 const td = "whitespace-nowrap border px-2 py-1.5 text-right tabular-nums";
 
@@ -137,6 +144,8 @@ export default function SalesReconPage() {
   const [showBanks, setShowBanks] = useState(false);
   const [view, setView] = useState<"Reconciled" | "Verified">("Reconciled");
   const [pageSize, setPageSize] = useState(100);
+  const [cashInHandTypes, setCashInHandTypes] = useState<ReconMappingType[]>([]);
+  const [newType, setNewType] = useState<{ key: string; name: string; saving: boolean } | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const requestRef = useRef(0);
   const reconCache = useRef(new Map<string, ReturnType<typeof reconAdminService.getRecords>>());
@@ -156,6 +165,11 @@ export default function SalesReconPage() {
       });
       if (requestId !== requestRef.current) return;
       const byKey = new Map(adjustments.map((a) => [`${a.storeCode}|${String(a.salesDate).slice(0, 10)}`, a]));
+      const moveIn = new Map<string, number>();
+      adjustments.filter((a) => a.cashInHandMoveDate).forEach((a) => {
+        const key = `${a.storeCode}|${String(a.cashInHandMoveDate).slice(0, 10)}`;
+        moveIn.set(key, (moveIn.get(key) ?? 0) + Math.abs(num(a.cashInHand)));
+      });
       const valueKeys = [MODES[mode].salesKey, ...MODES[mode].sources.map(([key]) => key), ...MODES[mode].banks.map(([, bankKey]) => bankKey)];
       setRows(
         recon
@@ -163,7 +177,7 @@ export default function SalesReconPage() {
             const salesDate = String(r.salesDate).slice(0, 10);
             const key = `${r.storeCode}|${salesDate}`;
             const manual = toManual(byKey.get(key), mode === "Cash" ? num(r.expenses) : 0);
-            return calculate({ key, storeCode: String(r.storeCode), salesDate, market: String(r.market ?? ""), address: String(r.address ?? ""), values: Object.fromEntries(valueKeys.map((k) => [k, num(r[k])])), manual, saved: manual }, mode);
+            return calculate({ key, storeCode: String(r.storeCode), salesDate, market: String(r.market ?? ""), address: String(r.address ?? ""), values: { ...Object.fromEntries(valueKeys.map((k) => [k, num(r[k])])), moveIn: moveIn.get(key) ?? 0 }, manual, saved: manual }, mode);
           })
           // .filter((r) => r.sales || r.total || r.bank),
           .filter((r) => r.sales && (r.bank || r.handSource)),
@@ -182,6 +196,10 @@ export default function SalesReconPage() {
   }, [loadRows]);
 
   useEffect(() => {
+    reconAdminService.getCashInHandTypes().then(setCashInHandTypes).catch(() => toast.error("Failed to load Cash in Hand types."));
+  }, []);
+
+  useEffect(() => {
     setPage(0);
   }, [marketFilter, storeFilter, cashFilter, bankFilter, dateRange, mode]);
 
@@ -195,18 +213,67 @@ export default function SalesReconPage() {
   const pageRows = visibleRows.slice(page * pageSize, page * pageSize + pageSize);
   useStickyThead(tableRef, !loading && visibleRows.length > 0);
 
-  const setManual = (key: string, field: ManualField, value: string) => setRows((prev) => prev.map((r) => (r.key === key ? calculate({ ...r, manual: { ...r.manual, [field]: value } }, mode) : r)));
+  const setManual = (key: string, field: ManualField, value: string) => setRows((prev) => prev.map((r) => (r.key === key ? calculate({ ...r, manual: { ...r.manual, [field]: value, ...(field === "cashInHand" && value && !r.manual.cashInHandTypeId && cashInHandTypes[0] ? { cashInHandTypeId: String(cashInHandTypes[0].id) } : {}), ...(field === "cashInHand" && !value ? { cashInHandTypeId: "", cashInHandMoveDate: "" } : {}) } }, mode) : r)));
 
   const saveRow = async (row: ReconRow) => {
     if (MANUAL_FIELDS.every((f) => row.manual[f] === row.saved[f])) return;
     try {
-      await reconAdminService.saveReconManualAdjustment({ storeCode: row.storeCode, salesDate: row.salesDate, type: mode, ...(Object.fromEntries(MANUAL_FIELDS.map((f) => [f, row.manual[f] === "" ? null : Number(row.manual[f])])) as Record<ManualField, number | null>) });
-      setRows((prev) => prev.map((r) => (r.key === row.key ? { ...r, saved: r.manual } : r)));
+      await reconAdminService.saveReconManualAdjustment({ storeCode: row.storeCode, salesDate: row.salesDate, type: mode, ...(Object.fromEntries(MANUAL_FIELDS.map((f) => [f, row.manual[f] === "" ? null : f === "cashInHandMoveDate" ? row.manual[f] : Number(row.manual[f])])) as Record<ManualField, number | null>), cashInHandMoveDate: row.manual.cashInHandMoveDate || null });
+      const oldKey = row.saved.cashInHandMoveDate ? `${row.storeCode}|${row.saved.cashInHandMoveDate}` : "";
+      const newKey = row.manual.cashInHandMoveDate ? `${row.storeCode}|${row.manual.cashInHandMoveDate}` : "";
+      setRows((prev) => prev.map((r) => {
+        const next = r.key === row.key ? { ...r, saved: r.manual } : r;
+        const delta = (r.key === newKey ? Math.abs(num(row.manual.cashInHand)) : 0) - (r.key === oldKey ? Math.abs(num(row.saved.cashInHand)) : 0);
+        return delta ? calculate({ ...next, values: { ...next.values, moveIn: next.values.moveIn + delta } }, mode) : next;
+      }));
       toast.success(`${row.storeCode} saved`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to save.");
     }
   };
+
+  const changeManual = (row: ReconRow, patch: Partial<ManualValues>, save = false) => {
+    const next = calculate({ ...row, manual: { ...row.manual, ...patch } }, mode);
+    setRows((prev) => prev.map((r) => (r.key === row.key ? next : r)));
+    if (save) void saveRow(next);
+  };
+
+  const saveOnLeave = (row: ReconRow) => (e: FocusEvent<HTMLTableRowElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) void saveRow(row);
+  };
+
+  const changeCashInHandType = (row: ReconRow, value: string) => {
+    if (value === "new") {
+      setNewType({ key: row.key, name: "", saving: false });
+      return;
+    }
+    changeManual(row, { cashInHandTypeId: value, cashInHandMoveDate: cashInHandTypes.find((t) => String(t.id) === value)?.name === DEPOSIT_MOVE ? row.manual.cashInHandMoveDate : "" });
+  };
+
+  const addNewType = async () => {
+    const name = newType?.name.trim();
+    if (!newType || !name) return;
+    setNewType({ ...newType, saving: true });
+    try {
+      const added = await reconAdminService.addCashInHandType(name);
+      setCashInHandTypes((prev) => [...prev, added]);
+      const row = rows.find((r) => r.key === newType.key);
+      if (row) changeManual(row, { cashInHandTypeId: String(added.id), cashInHandMoveDate: "" }, true);
+      setNewType(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to add type.");
+      setNewType({ ...newType, saving: false });
+    }
+  };
+
+  const statusFilter = (label: string, value: string, onChange: (value: string) => void, statuses: string[], field: "cashStatus" | "bankStatus") => (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className="cursor-pointer bg-transparent text-xs font-semibold outline-none">
+      <option value="all">{label}: All ({scopedRows.length})</option>
+      {statuses.map((s) => (
+        <option key={s} value={s}>{label}: {s} ({scopedRows.filter((r) => r[field] === s).length})</option>
+      ))}
+    </select>
+  );
 
   const sourcesOpen = !config.totalToggle || showSources;
   const salmon = "bg-orange-100 dark:bg-orange-500/15";
@@ -220,16 +287,16 @@ export default function SalesReconPage() {
   const manualLabels = [["CHARGEBACK", "chargeback"], ...(config.expense ? [["EXPENSE", "expense"]] : []), ["SHORT", "short"], ["OVER", "over"]] as [string, ManualField][];
 
   const handleExport = () => {
-    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
-    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", sales: config.salesLabel, ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
-    const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && (k !== "cashInHand" || config.cashInHand));
+    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, cashInHand: num(r.manual.cashInHand), cashInHandType: [cashInHandTypes.find((t) => String(t.id) === r.manual.cashInHandTypeId)?.name, r.manual.cashInHandMoveDate].filter(Boolean).join(" → "), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
+    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", sales: config.salesLabel, ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", cashInHand: "Cash in Hand", cashInHandType: "Cash in Hand Type", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
+    const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && ((k !== "cashInHand" && k !== "cashInHandType") || config.cashInHand));
     exportToExcel(exportRows, columns, names, { sheetName: `${mode} Recon`, fileName: `Sales_Recon_${mode}` });
   };
 
   const manualCell = (r: ReconRow, field: ManualField) => {
     return (
     <td className="border bg-amber-50 p-0 dark:bg-amber-500/10">
-      <input type="number" step="0.01" min="0" value={r.manual[field]} onChange={(e) => setManual(r.key, field, e.target.value)} onBlur={() => void saveRow(r)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} onClick={(e) => e.stopPropagation()} className="w-full min-w-24 bg-transparent px-2 py-1.5 text-center tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-amber-400" />
+      <input type="number" step="0.01" min="0" value={r.manual[field]} onChange={(e) => setManual(r.key, field, e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} onClick={(e) => e.stopPropagation()} className="w-full min-w-24 bg-transparent px-2 py-1.5 text-center tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-amber-400" />
     </td>
     );
   };
@@ -248,7 +315,7 @@ export default function SalesReconPage() {
       {config.cashInHand && <th className={cn(th, salmon, "text-center")}>Cash in Hand</th>}
       <th className={cn(th, "border-2 border-foreground/70 text-center")}>TOTAL</th>
       <th className={cn(th, "text-center")}>Difference</th>
-      <th className={cn(th, "text-center")}>Status</th>
+      <th className={cn(th, "text-center")}>{statusFilter("Status", bankFilter, setBankFilter, BANK_STATUSES, "bankStatus")}</th>
     </>
   );
 
@@ -263,7 +330,24 @@ export default function SalesReconPage() {
       {showBanks && config.banks.map(([key, bankKey]) => (
         <td key={bankKey} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[bankKey])}</td>
       ))}
-      {config.cashInHand && manualCell(r, "cashInHand")}
+      {config.cashInHand && (
+        <td className="border bg-amber-50 p-0 dark:bg-amber-500/10">
+          <div className="flex items-center">
+            <input type="number" step="0.01" value={r.manual.cashInHand} onChange={(e) => setManual(r.key, "cashInHand", e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} className="w-24 bg-transparent px-2 py-1.5 text-center tabular-nums outline-none focus:ring-2 focus:ring-inset focus:ring-amber-400" />
+            <select value={r.manual.cashInHandTypeId} onChange={(e) => changeCashInHandType(r, e.target.value)} className="h-7 cursor-pointer border-l bg-transparent px-1 text-xs outline-none">
+              <option value="">Type</option>
+              {cashInHandTypes.map((t) => (
+                <option key={t.id} value={String(t.id)}>{t.name}</option>
+              ))}
+              <option value="new">+ New type</option>
+            </select>
+            {cashInHandTypes.find((t) => String(t.id) === r.manual.cashInHandTypeId)?.name === DEPOSIT_MOVE && (
+              <input type="date" value={r.manual.cashInHandMoveDate} onChange={(e) => changeManual(r, { cashInHandMoveDate: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} title="Move to date" className="h-7 border-l bg-transparent px-1 text-xs outline-none" />
+            )}
+          </div>
+          {r.values.moveIn ? <div className="px-2 pb-1 text-left text-[11px] text-muted-foreground">+{money(r.values.moveIn)} moved in</div> : null}
+        </td>
+      )}
       <td className={cn(td, "border-x-2 border-x-foreground/70 font-semibold")}>{money(r.bankTotal)}</td>
       <td className={cn(td, "font-semibold", Math.abs(r.bankDifference) > TOLERANCE && "text-rose-600 dark:text-rose-400")}>{money(r.bankDifference)}</td>
       <td className={cn(td, "text-center")}><Status value={r.bankStatus} /></td>
@@ -292,20 +376,22 @@ export default function SalesReconPage() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)}>
+          <TabsList className={tabList}>
+            <TabsTrigger value="Cash" className={tabTrigger}><Banknote className="h-4 w-4" /> Cash</TabsTrigger>
+            <TabsTrigger value="Card" className={tabTrigger}><CreditCard className="h-4 w-4" /> Card</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <Tabs value={view} onValueChange={(value) => setView(value as "Reconciled" | "Verified")}>
+          <TabsList className={tabList}>
+            <TabsTrigger value="Reconciled" className={tabTrigger}><Scale className="h-4 w-4" /> Reconciled</TabsTrigger>
+            <TabsTrigger value="Verified" className={tabTrigger}><BadgeCheck className="h-4 w-4" /> Verified Report</TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
       <Card data-sticky-bar className="sticky top-12 z-20 flex flex-wrap items-end gap-3 p-4">
-        <Select value={mode} onValueChange={(value) => setMode(value as Mode)}>
-          <SelectTrigger className="h-9 w-28">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="Cash">Cash</SelectItem>
-            <SelectItem value="Card">Card</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="flex">
-          <Button size="sm" className="h-9 rounded-r-none" variant={view === "Reconciled" ? "default" : "outline"} onClick={() => setView("Reconciled")}>Reconciled</Button>
-          <Button size="sm" className="h-9 rounded-l-none" variant={view === "Verified" ? "default" : "outline"} onClick={() => setView("Verified")}>Verified Report</Button>
-        </div>
         <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
         <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
           <SelectTrigger className="h-9 w-44">
@@ -346,28 +432,6 @@ export default function SalesReconPage() {
             </Command>
           </PopoverContent>
         </Popover>
-        <Select value={cashFilter} onValueChange={setCashFilter}>
-          <SelectTrigger className="h-9 w-52">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{mode} Status: All ({scopedRows.length})</SelectItem>
-            {CASH_STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>{mode} Status: {s} ({scopedRows.filter((r) => r.cashStatus === s).length})</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={bankFilter} onValueChange={setBankFilter}>
-          <SelectTrigger className="h-9 w-52">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Bank Status: All ({scopedRows.length})</SelectItem>
-            {BANK_STATUSES.map((s) => (
-              <SelectItem key={s} value={s}>Bank Status: {s} ({scopedRows.filter((r) => r.bankStatus === s).length})</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
       </Card>
 
       <Card className="p-4">
@@ -376,7 +440,7 @@ export default function SalesReconPage() {
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
             <p className="text-sm">Calculating recon...</p>
           </div>
-        ) : visibleRows.length === 0 ? (
+        ) : scopedRows.length === 0 ? (
           <p className="py-16 text-center text-sm text-muted-foreground">No records for the selected filters.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -403,20 +467,25 @@ export default function SalesReconPage() {
                   ))}
                   <th className={cn(th, "border-2 border-foreground/70")}>TOTAL</th>
                   <th className={th}>Difference</th>
-                  <th className={cn(th, "text-center")}>{mode} Status</th>
-                  <th className={cn(th, "text-center")}>Bank Status</th>
+                  <th className={cn(th, "text-center")}>{statusFilter(`${mode} Status`, cashFilter, setCashFilter, CASH_STATUSES, "cashStatus")}</th>
+                  <th className={cn(th, "text-center")}>{statusFilter("Bank Status", bankFilter, setBankFilter, BANK_STATUSES, "bankStatus")}</th>
                 </tr>
                 )}
               </thead>
               <tbody>
+                {visibleRows.length === 0 && (
+                  <tr>
+                    <td colSpan={99} className="border py-10 text-center text-sm text-muted-foreground">No records for the selected status.</td>
+                  </tr>
+                )}
                 {view === "Verified" ? pageRows.map((r) => (
-                  <tr key={r.key} className="hover:bg-muted/40">
+                  <tr key={r.key} className="hover:bg-muted/40" onBlur={saveOnLeave(r)}>
                     <td className={cn(td, "text-left")}>{r.salesDate}</td>
                     <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
                     {verifiedCells(r)}
                   </tr>
                 )) : pageRows.map((r) => (
-                    <tr key={r.key} className="hover:bg-muted/40">
+                    <tr key={r.key} className="hover:bg-muted/40" onBlur={saveOnLeave(r)}>
                       <td className={cn(td, "text-left")}>{r.salesDate}</td>
                       <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
                       <td className={cn(td, "font-medium")}>{money(r.sales)}</td>
@@ -459,6 +528,21 @@ export default function SalesReconPage() {
           </div>
         )}
       </Card>
+
+      <Dialog open={!!newType} onOpenChange={(open) => !open && setNewType(null)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>New Cash in Hand type</DialogTitle>
+          </DialogHeader>
+          <Input autoFocus placeholder="e.g. Deposit Rent" value={newType?.name ?? ""} maxLength={100} onChange={(e) => newType && setNewType({ ...newType, name: e.target.value })} onKeyDown={(e) => e.key === "Enter" && void addNewType()} />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setNewType(null)}>Cancel</Button>
+            <Button onClick={() => void addNewType()} disabled={!newType?.name.trim() || newType.saving}>
+              {newType?.saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Add
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
