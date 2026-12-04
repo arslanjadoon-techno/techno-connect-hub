@@ -367,6 +367,9 @@ export const RECON_API_PATHS = {
   getMappingTypes: "/api/recon/GetMappingTypes",
   getMappings: "/api/recon/GetMappings",
   addMapping: "/api/recon/AddMapping",
+  uploadMappings: "/api/recon/UploadMappings",
+  countFileData: "/api/recon/CountFileData",
+  deleteFileData: "/api/recon/DeleteFileData",
   updateMapping: "/api/recon/UpdateMapping",
   deleteMapping: "/api/recon/DeleteMapping",
 } as const;

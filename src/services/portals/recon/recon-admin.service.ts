@@ -56,6 +56,23 @@ export class ReconAdminService {
     return this.postForm(RECON_API_PATHS.uploadFile, formData);
   }
 
+  async countFileData(fileType: number, fromDate: string, toDate: string): Promise<number> {
+    const response = await this.http.get<number>(RECON_API_PATHS.countFileData, { fileType, fromDate, toDate });
+    return Number(response.data) || 0;
+  }
+
+  async deleteFileData(fileType: number, fromDate: string, toDate: string): Promise<string> {
+    const response = await this.http.delete<number>(`${RECON_API_PATHS.deleteFileData}?${new URLSearchParams({ fileType: String(fileType), fromDate, toDate })}`);
+    return response.message;
+  }
+
+  async uploadMappings(file: File, mappingTypeId: number): Promise<ApiEnvelope<ReconUploadResult>> {
+    const formData = new FormData();
+    formData.append("File", file);
+    formData.append("MappingTypeId", String(mappingTypeId));
+    return this.postForm(RECON_API_PATHS.uploadMappings, formData);
+  }
+
   async uploadManualEntries(file: File, entryType: number): Promise<ApiEnvelope<ReconUploadResult>> {
     const formData = new FormData();
     formData.append("File", file);
