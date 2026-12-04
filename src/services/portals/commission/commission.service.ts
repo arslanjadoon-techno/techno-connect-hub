@@ -279,7 +279,7 @@ export class CommissionService {
       search: params.search?.trim() || undefined,
     });
 
-    const url = `${LEASING_COMMISSION_API_BASE_URL}${COMMISSION_API_PATHS.getDailyCommission}${query}`;
+    const url = `${API_BASE_URL}${COMMISSION_API_PATHS.getDailyCommission}${query}`;
     const response = await fetch(url);
 
     if (!response.ok) {
