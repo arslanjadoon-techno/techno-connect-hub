@@ -513,9 +513,9 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       accessor: (r) => formatCurrency(r.commission),
     },
     { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
-    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(r.acc_Sales) },
+    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(isDaily ? r.acc_Commission : r.acc_Sales) },
     { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
-    { key: "contest", header: "CONTEST", accessor: (r) => formatCurrency(r.contest) },
+    ...(isDaily ? [] : [{ key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) }]),
   ];
 
   const detailCols: Column<Row>[] = [
@@ -596,6 +596,18 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "eligible", header: "ELIGIBILITY", accessor: (r) => num(r, "eligible") },
     { key: "comments", header: "COMMENTS", accessor: (r) => text(r, "comments") },
     { key: "referral", header: "REFERRAL BONUS (NON-COMMISSIONABLE)", accessor: (r) => money(r, "referral_Bonus_NonCommissionable") },
+  ];
+
+  const dailyDetailCols: Column<Row>[] = [
+    ...detailCols.slice(0, 5),
+    { key: "totalBox", header: "TOTAL BOX", accessor: (r) => r.total_Box ?? 0 },
+    { key: "boxC", header: "BOX COMMISSION", accessor: (r) => formatCurrency(r.box_Commission) },
+    { key: "accS", header: "ACC SALES", accessor: (r) => formatCurrency(r.acc_Sales) },
+    { key: "accComm", header: "ACC COMMISSION", accessor: (r) => formatCurrency(r.acc_Commission) },
+    { key: "vas", header: "VAS COMMISSION", accessor: (r) => formatCurrency(r.vaS_Commission) },
+    { key: "hsi", header: "HSI", accessor: (r) => r.hsi ?? 0 },
+    { key: "hsiComm", header: "HSI COMMISSION", accessor: (r) => formatCurrency(r.hsI_Commission) },
+    { key: "eligible", header: "ELIGIBLE", accessor: (r) => text(r, "eligible") },
   ];
 
   const filtersActive =
@@ -930,7 +942,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         <Card className="p-4">
           <DataTable<Row>
             rows={detail.sorted}
-            columns={detailCols}
+            columns={isDaily ? dailyDetailCols : detailCols}
             rowKey={(r, idx) => `${r.ntid}-${r.year}-${r.month}-${r.day}-${idx}`}
             rowCount={paginationInfo.totalRecords}
             page={page - 1}
@@ -960,7 +972,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
             </DialogDescription>
           </DialogHeader>
           {selectedEmployee && (
-            <UserCommissionDashboard row={selectedEmployee} formatCurrency={formatCurrency} />
+            <UserCommissionDashboard row={selectedEmployee} formatCurrency={formatCurrency} isDaily={isDaily} />
           )}
         </DialogContent>
       </Dialog>
@@ -976,8 +988,10 @@ function UserCommissionDashboard({
   formatCurrency,
   fallbackUser,
   showKpiCards = true,
+  isDaily = false,
 }: {
   row?: Row;
+  isDaily?: boolean;
   formatCurrency: (v: number | null | undefined) => string;
   selectedDate?: string;
   fallbackUser?: { fullName?: string; ntid?: string };
@@ -1012,9 +1026,10 @@ function UserCommissionDashboard({
     { label: "Box Commission", value: formatCurrency(row.box_Commission), icon: Wallet },
   ];
 
+  const dailyHidden = ["Activation / Retention (Bridge)", "Contest Earnings", "Write-ups / Chargebacks"];
   const breakdown = [
-    { label: "Acc Sales Units", value: String(row.acc_Sales ?? 0), isCurrency: false },
-    { label: "Acc Sales Commission", value: formatCurrency(row.acc_Sales), isCurrency: true },
+    { label: isDaily ? "Acc Sales" : "Acc Sales Units", value: isDaily ? formatCurrency(row.acc_Sales) : String(row.acc_Sales ?? 0), isCurrency: isDaily },
+    { label: "Acc Sales Commission", value: formatCurrency(isDaily ? row.acc_Commission : row.acc_Sales), isCurrency: true },
     {
       label: "Activation / Retention (Bridge)",
       value: formatCurrency(row.activation_Retention_Commission),
@@ -1030,7 +1045,7 @@ function UserCommissionDashboard({
       isCurrency: true,
       negative: (row.write_Ups_Chargebacks ?? 0) > 0,
     },
-  ];
+  ].filter((b) => !isDaily || !dailyHidden.includes(b.label));
 
   const mrc = MRC_KEYS.map((k) => ({
     label: `${k} MRC`,
@@ -1151,6 +1166,7 @@ function UserCommissionDashboard({
         </Card>
 
         {/* Right Column: MRC & Web Mix */}
+        {!isDaily && (
         <Card className="p-5 border space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-semibold flex items-center gap-2">
@@ -1212,6 +1228,7 @@ function UserCommissionDashboard({
             </div>
           </div>
         </Card>
+        )}
       </div>
     </div>
   );
