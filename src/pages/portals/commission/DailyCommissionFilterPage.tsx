@@ -589,7 +589,7 @@ export default function DailyCommissionFilterPage() {
                           conditions={t.conditions}
                           onChange={(conditions) => updateType(t.key, { conditions })}
                         />
-                        {t.conditions.length > 0 && (
+                        {t.conditions.length > 0 && !/UPGRADE|FEATURE|HIGH SPEED|HSI/i.test(t.name) && (
                           <label className="flex cursor-pointer items-center gap-2 border-b px-3 py-2 text-sm">
                             <Checkbox
                               checked={t.countInBox}

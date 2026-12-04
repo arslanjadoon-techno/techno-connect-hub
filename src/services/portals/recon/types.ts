@@ -253,6 +253,8 @@ export interface ReconManualAdjustmentRequest {
   short: number | null;
   over: number | null;
   cashInHand: number | null;
+  cashInHandTypeId: number | null;
+  cashInHandMoveDate: string | null;
 }
 
 export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {

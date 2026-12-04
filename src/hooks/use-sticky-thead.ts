@@ -14,7 +14,7 @@ export function useStickyThead(tableRef: RefObject<HTMLTableElement | null>, ena
     let frame = 0;
 
     const topBarHeight = () =>
-      document.querySelector<HTMLElement>("header.sticky")?.offsetHeight ?? 0;
+      Array.from(document.querySelectorAll<HTMLElement>("header.sticky, [data-sticky-bar]")).reduce((h, el) => h + el.offsetHeight, 0);
 
     const restoreAncestors = () => {
       saved.forEach((s) => {
@@ -61,8 +61,7 @@ export function useStickyThead(tableRef: RefObject<HTMLTableElement | null>, ena
       frame = 0;
       const thead = table.tHead;
       if (native || !thead) return;
-      const pinAt =
-        document.querySelector<HTMLElement>("header.sticky")?.getBoundingClientRect().bottom ?? 0;
+      const pinAt = topBarHeight();
       const maxShift = Math.max(table.offsetHeight - thead.offsetHeight, 0);
       const shift = Math.min(Math.max(pinAt - table.getBoundingClientRect().top, 0), maxShift);
       thead.style.transform = shift > 0 ? `translateY(${shift}px)` : "";

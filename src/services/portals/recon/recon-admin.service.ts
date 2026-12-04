@@ -34,6 +34,16 @@ export class ReconAdminService {
     return response.data;
   }
 
+  async getCashInHandTypes(): Promise<ReconMappingType[]> {
+    const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getCashInHandTypes);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async addCashInHandType(name: string): Promise<ReconMappingType> {
+    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addCashInHandType, { name });
+    return response.data;
+  }
+
   async getFileTypes(): Promise<ReconFileType[]> {
     const response = await this.http.get<ReconFileType[]>(RECON_API_PATHS.getFileTypes);
     return Array.isArray(response.data) ? response.data : [];

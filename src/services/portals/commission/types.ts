@@ -9,6 +9,7 @@ export interface CommissionRow {
   total_Box: number;
   box_Commission: number;
   acc_Sales: number;
+  acc_Commission?: number;
   activation_Retention_Commission: number;
   vaS_Commission: number;
   hsI_Commission: number;

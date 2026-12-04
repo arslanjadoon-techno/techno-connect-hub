@@ -362,6 +362,8 @@ export const RECON_API_PATHS = {
   getReconManualAdjustments: "/api/recon/GetReconManualAdjustments",
   getCardPointBankRtpos: "/api/recon/GetCardPointBankRtpos",
   saveReconManualAdjustment: "/api/recon/SaveReconManualAdjustment",
+  getCashInHandTypes: "/api/recon/GetCashInHandTypes",
+  addCashInHandType: "/api/recon/AddCashInHandType",
   getManualEntryTypes: "/api/recon/GetManualEntryTypes",
   getManualEntries: "/api/recon/GetManualEntries",
   addManualEntry: "/api/recon/AddManualEntry",
