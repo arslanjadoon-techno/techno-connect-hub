@@ -139,15 +139,21 @@ export default function SalesReconPage() {
   const [pageSize, setPageSize] = useState(100);
   const tableRef = useRef<HTMLTableElement>(null);
   const requestRef = useRef(0);
+  const reconCache = useRef(new Map<string, ReturnType<typeof reconAdminService.getRecords>>());
 
-  const loadRows = useCallback(async () => {
+  const loadRows = useCallback(async (force = false) => {
     if (!dateRange?.from || !dateRange.to) return;
     const from = formatApiDate(dateRange.from);
     const to = formatApiDate(dateRange.to);
+    const cacheKey = `${from}|${to}`;
     const requestId = ++requestRef.current;
     try {
       setLoading(true);
-      const [recon, adjustments] = await Promise.all([reconAdminService.getRecords(RECON_API_PATHS.getRecon, from, to), reconAdminService.getReconManualAdjustments(mode, from, to)]);
+      if (force || !reconCache.current.has(cacheKey)) reconCache.current.set(cacheKey, reconAdminService.getRecords(RECON_API_PATHS.getRecon, from, to));
+      const [recon, adjustments] = await Promise.all([reconCache.current.get(cacheKey)!, reconAdminService.getReconManualAdjustments(mode, from, to)]).catch((error) => {
+        reconCache.current.delete(cacheKey);
+        throw error;
+      });
       if (requestId !== requestRef.current) return;
       const byKey = new Map(adjustments.map((a) => [`${a.storeCode}|${String(a.salesDate).slice(0, 10)}`, a]));
       const valueKeys = [MODES[mode].salesKey, ...MODES[mode].sources.map(([key]) => key), ...MODES[mode].banks.map(([, bankKey]) => bankKey)];
@@ -160,7 +166,7 @@ export default function SalesReconPage() {
             return calculate({ key, storeCode: String(r.storeCode), salesDate, market: String(r.market ?? ""), address: String(r.address ?? ""), values: Object.fromEntries(valueKeys.map((k) => [k, num(r[k])])), manual, saved: manual }, mode);
           })
           // .filter((r) => r.sales || r.total || r.bank),
-          .filter((r) => r.sales),
+          .filter((r) => r.sales && (r.bank || r.handSource)),
       );
     } catch (error) {
       if (requestId !== requestRef.current) return;
@@ -280,13 +286,13 @@ export default function SalesReconPage() {
           <Button variant="outline" size="sm" onClick={handleExport} disabled={visibleRows.length === 0}>
             <Download className="mr-1.5 h-4 w-4" /> Export Excel
           </Button>
-          <Button variant="outline" size="sm" onClick={() => void loadRows()} disabled={loading}>
+          <Button variant="outline" size="sm" onClick={() => void loadRows(true)} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
         </div>
       </div>
 
-      <Card className="flex flex-wrap items-end gap-3 p-4">
+      <Card data-sticky-bar className="sticky top-12 z-20 flex flex-wrap items-end gap-3 p-4">
         <Select value={mode} onValueChange={(value) => setMode(value as Mode)}>
           <SelectTrigger className="h-9 w-28">
             <SelectValue />
