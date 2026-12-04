@@ -376,6 +376,7 @@ export default function SalesReconPage() {
         </div>
       </div>
 
+      <div data-sticky-bar className="sticky top-12 z-20 space-y-3 bg-background py-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)}>
           <TabsList className={tabList}>
@@ -391,7 +392,7 @@ export default function SalesReconPage() {
         </Tabs>
       </div>
 
-      <Card data-sticky-bar className="sticky top-12 z-20 flex flex-wrap items-end gap-3 p-4">
+      <Card className="flex flex-wrap items-end gap-3 p-4">
         <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
         <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
           <SelectTrigger className="h-9 w-44">
@@ -433,6 +434,7 @@ export default function SalesReconPage() {
           </PopoverContent>
         </Popover>
       </Card>
+      </div>
 
       <Card className="p-4">
         {loading ? (
