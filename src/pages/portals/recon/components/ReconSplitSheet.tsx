@@ -162,7 +162,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
               <tbody>
                 {cells.map((c) => (
                   <tr key={c.field} onClick={() => setField(c.field)} className={cn("cursor-pointer hover:bg-muted/50", c.field === field && "bg-primary/10 font-medium")}>
-                    <td className="border px-2 py-1.5">{c.label}{c.manual && <span className="ml-1 text-[11px] text-muted-foreground">(manual)</span>}</td>
+                    <td className="border px-2 py-1.5">{c.label}</td>
                     <td className="border px-2 py-1.5 text-right tabular-nums">{money(c.uploaded)}</td>
                     <td className={cn("border px-2 py-1.5 text-right tabular-nums", c.adjustment && "font-medium text-amber-600 dark:text-amber-400")}>{money(c.adjustment)}</td>
                     <td className="border px-2 py-1.5 text-right font-semibold tabular-nums">{money(round2(c.uploaded + c.adjustment))}</td>
