@@ -224,6 +224,7 @@ export default function ReconManualEntryPage() {
       header: FIELDS[f].label,
       className: FIELDS[f].kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
       accessor: (r: ReconManualEntry) => formatValue(r[f], FIELDS[f].kind) || "—",
+      sum: FIELDS[f].kind === "money" || FIELDS[f].kind === "number" ? (total: number) => formatValue(total, FIELDS[f].kind) : undefined,
     })),
     {
       key: "actions",

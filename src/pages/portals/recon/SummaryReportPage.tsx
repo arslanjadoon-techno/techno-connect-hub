@@ -263,6 +263,7 @@ export default function SummaryReportPage() {
         ) : (
           formatValue(r[c.key], c.kind) || "—"
         ),
+      sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
     })),
     ...(viewKey === "recon"
       ? [{

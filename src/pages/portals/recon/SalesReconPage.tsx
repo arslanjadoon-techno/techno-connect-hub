@@ -28,20 +28,18 @@ const MODES = {
     salesKey: "cashSales",
     salesLabel: "Cash Sales",
     sources: [["loomis", "Loomis", true], ["twg", "TWG", true], ["brinks", "BRINKS", true], ["superior", "TIDEL", false], ["envelope", "envelope", false]],
-    totalToggle: true,
+    handGroup: ["superior", "envelope"] as readonly string[],
     expense: true,
     banks: [["loomis", "loomisBank"], ["twg", "twgBank"], ["brinks", "brinksBank"], ["superior", "superior"]],
-    handSource: "envelope",
     cashInHand: true,
   },
   Card: {
     salesKey: "cardSales",
     salesLabel: "Card Sales",
     sources: [["cardPoint", "CardPoint", true], ["pioneer", "Pioneer", false], ["clover", "Clover", true]],
-    totalToggle: true,
+    handGroup: [] as readonly string[],
     expense: true,
     banks: [["cardPoint", "cardPointBank"], ["clover", "cloverBank"]],
-    handSource: "",
     cashInHand: true,
   },
 } as const;
@@ -73,6 +71,7 @@ interface ReconRow {
   handSource: number;
   source: number;
   bank: number;
+  handBank: number;
   bankTotal: number;
   bankDifference: number;
   bankStatus: BankStatus;
@@ -103,16 +102,17 @@ function calculate(row: BaseRow, mode: Mode): ReconRow {
   const rawDifference = round2(sales - collected);
   const reconciled = Math.abs(rawDifference) <= TOLERANCE;
   const smallBalance = reconciled ? rawDifference : 0;
-  const sourceBank = round2(config.banks.reduce((s, [key]) => s + v[key], 0));
-  const handSource = config.handSource ? v[config.handSource] : 0;
+  const sourceBank = round2(config.banks.reduce((s, [key]) => s + (config.handGroup.includes(key) ? 0 : v[key]), 0));
+  const handSource = round2(config.handGroup.reduce((s, key) => s + v[key], 0));
   const source = round2(sourceBank + handSource);
-  const bank = round2(config.banks.reduce((s, [, bankKey]) => s + v[bankKey], 0));
+  const bank = round2(config.banks.reduce((s, [key, bankKey]) => s + (config.handGroup.includes(key) ? 0 : v[bankKey]), 0));
+  const handBank = round2(config.banks.reduce((s, [key, bankKey]) => s + (config.handGroup.includes(key) ? v[bankKey] : 0), 0));
   const cashInHand = m.cashInHandMoveDate ? -Math.abs(num(m.cashInHand)) : num(m.cashInHand);
-  const bankTotal = round2(bank + (config.cashInHand ? cashInHand + num(v.moveIn) : 0));
+  const bankTotal = round2(bank + handBank + (config.cashInHand ? cashInHand + num(v.moveIn) : 0));
   const bankDifference = round2(source - bankTotal);
   const cashStatus: CashStatus = sales && collected && reconciled ? "Reconciled" : "Pending";
   const bankStatus: BankStatus = !source && !bankTotal ? "-" : bankTotal && Math.abs(bankDifference) <= TOLERANCE ? "Verified" : "Pending";
-  return { ...row, sales, smallBalance, total: round2(collected + smallBalance), difference: round2(rawDifference - smallBalance), cashStatus, sourceBank, handSource, source, bank, bankTotal, bankDifference, bankStatus };
+  return { ...row, sales, smallBalance, total: round2(collected + smallBalance), difference: round2(rawDifference - smallBalance), cashStatus, sourceBank, handSource, source, bank, handBank, bankTotal, bankDifference, bankStatus };
 }
 
 function Status({ value }: { value: CashStatus | BankStatus }) {
@@ -140,7 +140,9 @@ export default function SalesReconPage() {
   const [bankFilter, setBankFilter] = useState("all");
   const [page, setPage] = useState(0);
   const [showSources, setShowSources] = useState(false);
+  const [showHandSources, setShowHandSources] = useState(false);
   const [showBankSource, setShowBankSource] = useState(false);
+  const [showSourceHand, setShowSourceHand] = useState(false);
   const [showBanks, setShowBanks] = useState(false);
   const [view, setView] = useState<"Reconciled" | "Verified">("Reconciled");
   const [pageSize, setPageSize] = useState(100);
@@ -275,7 +277,10 @@ export default function SalesReconPage() {
     </select>
   );
 
-  const sourcesOpen = !config.totalToggle || showSources;
+  const sourceGroups = [
+    { label: `${mode} Bank`, sources: config.sources.filter(([key]) => !config.handGroup.includes(key)), open: showSources, setOpen: setShowSources },
+    { label: "Cash In Hand", sources: config.sources.filter(([key]) => config.handGroup.includes(key)), open: showHandSources, setOpen: setShowHandSources },
+  ].filter((g) => g.sources.length);
   const salmon = "bg-orange-100 dark:bg-orange-500/15";
   const blue = "bg-sky-100 dark:bg-sky-500/15";
   const sourceLabel = (key: string) => config.sources.find(([k]) => k === key)?.[1] ?? key;
@@ -287,9 +292,9 @@ export default function SalesReconPage() {
   const manualLabels = [["CHARGEBACK", "chargeback"], ...(config.expense ? [["EXPENSE", "expense"]] : []), ["SHORT", "short"], ["OVER", "over"]] as [string, ManualField][];
 
   const handleExport = () => {
-    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, cashInHand: num(r.manual.cashInHand), cashInHandType: [cashInHandTypes.find((t) => String(t.id) === r.manual.cashInHandTypeId)?.name, r.manual.cashInHandMoveDate].filter(Boolean).join(" → "), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
-    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", sales: config.salesLabel, ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", cashInHand: "Cash in Hand", cashInHandType: "Cash in Hand Type", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
-    const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && ((k !== "cashInHand" && k !== "cashInHandType") || config.cashInHand));
+    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), cashInHandType: [cashInHandTypes.find((t) => String(t.id) === r.manual.cashInHandTypeId)?.name, r.manual.cashInHandMoveDate].filter(Boolean).join(" → "), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
+    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", sales: config.salesLabel, ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", handBank: "TIDEL Bank", cashInHand: "Cash in Hand", cashInHandType: "Cash in Hand Type", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
+    const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && (k !== "handBank" || handBanks.length > 0) &&((k !== "cashInHand" && k !== "cashInHandType") || config.cashInHand));
     exportToExcel(exportRows, columns, names, { sheetName: `${mode} Recon`, fileName: `Sales_Recon_${mode}` });
   };
 
@@ -301,16 +306,76 @@ export default function SalesReconPage() {
     );
   };
 
+  const sourceBanks = config.banks.filter(([key]) => !config.handGroup.includes(key));
+  const handBanks = config.banks.filter(([key]) => config.handGroup.includes(key));
+  const sumOf = (value: (r: ReconRow) => number) => money(round2(visibleRows.reduce((s, r) => s + value(r), 0)));
+  const sumTd = cn(td, "bg-muted font-semibold");
+  const sumLabel = <td colSpan={2} className={cn(sumTd, "text-left")}>Total ({visibleRows.length})</td>;
+
+  const verifiedSum = (
+    <tr>
+      {sumLabel}
+      <td className={sumTd}>{sumOf((r) => r.sourceBank)}</td>
+      {showBankSource && sourceBanks.map(([key]) => (
+        <td key={key} className={sumTd}>{sumOf((r) => r.values[key])}</td>
+      ))}
+      {config.handGroup.length > 0 && <td className={sumTd}>{sumOf((r) => r.handSource)}</td>}
+      {showSourceHand && config.handGroup.map((key) => (
+        <td key={key} className={sumTd}>{sumOf((r) => r.values[key])}</td>
+      ))}
+      <td className={sumTd}>{sumOf((r) => r.bank)}</td>
+      {showBanks && sourceBanks.map(([, bankKey]) => (
+        <td key={bankKey} className={sumTd}>{sumOf((r) => r.values[bankKey])}</td>
+      ))}
+      {handBanks.map(([, bankKey]) => (
+        <td key={bankKey} className={sumTd}>{sumOf((r) => r.values[bankKey])}</td>
+      ))}
+      {config.cashInHand && <td className={sumTd}>{sumOf((r) => (r.manual.cashInHandMoveDate ? -Math.abs(num(r.manual.cashInHand)) : num(r.manual.cashInHand)) + num(r.values.moveIn))}</td>}
+      <td className={sumTd}>{sumOf((r) => r.bankTotal)}</td>
+      <td className={sumTd}>{sumOf((r) => r.bankDifference)}</td>
+      <td className={sumTd} />
+    </tr>
+  );
+
+  const reconciledSum = (
+    <tr>
+      {sumLabel}
+      <td className={sumTd}>{sumOf((r) => r.sales)}</td>
+      {sourceGroups.map((g) => (
+        <Fragment key={g.label}>
+          <td className={sumTd}>{sumOf((r) => g.sources.reduce((s, [key]) => s + r.values[key], 0))}</td>
+          {g.open && g.sources.map(([key]) => (
+            <td key={key} className={sumTd}>{sumOf((r) => r.values[key])}</td>
+          ))}
+        </Fragment>
+      ))}
+      <td className={sumTd}>{sumOf((r) => r.smallBalance)}</td>
+      {manualLabels.map(([, field]) => (
+        <td key={field} className={cn(sumTd, "text-center")}>{sumOf((r) => num(r.manual[field]))}</td>
+      ))}
+      <td className={sumTd}>{sumOf((r) => r.total)}</td>
+      <td className={sumTd}>{sumOf((r) => r.difference)}</td>
+      <td className={sumTd} />
+      <td className={sumTd} />
+    </tr>
+  );
+
   const verifiedHead = (
     <>
       <th className={cn(th, salmon, "text-center")}>{toggle(showBankSource, () => setShowBankSource(!showBankSource), "Source Bank")}</th>
-      {showBankSource && config.banks.map(([key]) => (
+      {showBankSource && sourceBanks.map(([key]) => (
         <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}</th>
       ))}
-      {config.handSource && <th className={cn(th, salmon, "text-center")}>Source Cash in Hand</th>}
+      {config.handGroup.length > 0 && <th className={cn(th, salmon, "text-center")}>{toggle(showSourceHand, () => setShowSourceHand(!showSourceHand), "Source Cash in Hand")}</th>}
+      {showSourceHand && config.handGroup.map((key) => (
+        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}</th>
+      ))}
       <th className={cn(th, salmon, "text-center")}>{toggle(showBanks, () => setShowBanks(!showBanks), "bank")}</th>
-      {showBanks && config.banks.map(([key]) => (
+      {showBanks && sourceBanks.map(([key]) => (
         <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)} Bank</th>
+      ))}
+      {handBanks.map(([key]) => (
+        <th key={key} className={cn(th, salmon, "text-center")}>{sourceLabel(key)} Bank</th>
       ))}
       {config.cashInHand && <th className={cn(th, salmon, "text-center")}>Cash in Hand</th>}
       <th className={cn(th, "border-2 border-foreground/70 text-center")}>TOTAL</th>
@@ -322,13 +387,19 @@ export default function SalesReconPage() {
   const verifiedCells = (r: ReconRow) => (
     <>
       <td className={td}>{money(r.sourceBank)}</td>
-      {showBankSource && config.banks.map(([key]) => (
+      {showBankSource && sourceBanks.map(([key]) => (
         <td key={key} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[key])}</td>
       ))}
-      {config.handSource && <td className={td}>{money(r.handSource)}</td>}
+      {config.handGroup.length > 0 && <td className={td}>{money(r.handSource)}</td>}
+      {showSourceHand && config.handGroup.map((key) => (
+        <td key={key} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[key])}</td>
+      ))}
       <td className={td}>{money(r.bank)}</td>
-      {showBanks && config.banks.map(([key, bankKey]) => (
+      {showBanks && sourceBanks.map(([, bankKey]) => (
         <td key={bankKey} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[bankKey])}</td>
+      ))}
+      {handBanks.map(([, bankKey]) => (
+        <td key={bankKey} className={td}>{money(r.values[bankKey])}</td>
       ))}
       {config.cashInHand && (
         <td className="border bg-amber-50 p-0 dark:bg-amber-500/10">
@@ -448,6 +519,7 @@ export default function SalesReconPage() {
           <div className="overflow-x-auto">
             <table ref={tableRef} className="w-full border-collapse text-sm">
               <thead className="bg-background">
+                {view === "Verified" ? verifiedSum : reconciledSum}
                 {view === "Verified" ? (
                 <tr>
                   <th className={cn(th, "text-left")}>Date</th>
@@ -459,9 +531,13 @@ export default function SalesReconPage() {
                   <th className={cn(th, "text-left")}>Date</th>
                   <th className={cn(th, "text-left")}>Store</th>
                   <th className={cn(th, salmon)}>{config.salesLabel} (RTPOS)</th>
-                  {config.totalToggle && <th className={cn(th, blue)}>{toggle(showSources, () => setShowSources(!showSources), `${mode} Bank`)}</th>}
-                  {sourcesOpen && config.sources.map(([key, label, bank]) => (
-                    <th key={key} className={cn(th, blue, bank && "text-rose-600 dark:text-rose-400")}>{label}</th>
+                  {sourceGroups.map((g) => (
+                    <Fragment key={g.label}>
+                      <th className={cn(th, blue)}>{toggle(g.open, () => g.setOpen(!g.open), g.label)}</th>
+                      {g.open && g.sources.map(([key, label, bank]) => (
+                        <th key={key} className={cn(th, blue, bank && "text-rose-600 dark:text-rose-400")}>{label}</th>
+                      ))}
+                    </Fragment>
                   ))}
                   <th className={cn(th, salmon)}>SMALL BALANCE</th>
                   {manualLabels.map(([label]) => (
@@ -491,9 +567,13 @@ export default function SalesReconPage() {
                       <td className={cn(td, "text-left")}>{r.salesDate}</td>
                       <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
                       <td className={cn(td, "font-medium")}>{money(r.sales)}</td>
-                      {config.totalToggle && <td className={cn(td, "font-medium")}>{money(config.sources.reduce((s, [key]) => s + r.values[key], 0))}</td>}
-                      {sourcesOpen && config.sources.map(([key]) => (
-                        <td key={key} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[key])}</td>
+                      {sourceGroups.map((g) => (
+                        <Fragment key={g.label}>
+                          <td className={cn(td, "font-medium")}>{money(g.sources.reduce((s, [key]) => s + r.values[key], 0))}</td>
+                          {g.open && g.sources.map(([key]) => (
+                            <td key={key} className={cn(td, "bg-sky-50/50 dark:bg-sky-500/5")}>{money(r.values[key])}</td>
+                          ))}
+                        </Fragment>
                       ))}
                       <td className={td}>{money(r.smallBalance)}</td>
                       {manualLabels.map(([, field]) => (

@@ -292,6 +292,7 @@ export default function ReconDataPage() {
     header: c.header,
     className: c.kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
     accessor: (r) => formatValue(r[c.key], c.kind) || "—",
+    sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
   }));
 
   const deleteFrom = dateRange?.from ? formatApiDate(dateRange.from) : "";
