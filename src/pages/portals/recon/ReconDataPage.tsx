@@ -209,6 +209,17 @@ export const RECON_DATA_PAGES = {
       { key: "remarks", header: "Remarks" },
     ],
   },
+  batchClosing: {
+    title: "Batch Closing",
+    description: "Batch closing cash amounts",
+    path: RECON_API_PATHS.getBatchClosing,
+    columns: [
+      { key: "batchDate", header: "Date", kind: "date" },
+      { key: "market", header: "Market" },
+      { key: "storeCode", header: "Tech ID" },
+      { key: "amount", header: "Amount", kind: "money" },
+    ],
+  },
 } satisfies Record<string, ReconDataPageConfig>;
 
 function formatApiDate(date: Date): string {
@@ -230,7 +241,7 @@ function formatValue(value: unknown, kind: ColumnKind = "text"): string {
 
 type ReconVendorKey = keyof typeof RECON_DATA_PAGES;
 
-const FILE_TYPE_IDS: Record<ReconVendorKey, number> = { loomis: 1, cardPoint: 2, salesReport: 3, superior: 4, brinks: 5, twg: 6, bank: 7, clover: 8, pioneer: 9 };
+const FILE_TYPE_IDS: Record<ReconVendorKey, number> = { loomis: 1, cardPoint: 2, salesReport: 3, superior: 4, brinks: 5, twg: 6, bank: 7, clover: 8, pioneer: 9, batchClosing: 10 };
 
 export default function ReconDataPage() {
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");

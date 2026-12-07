@@ -1,6 +1,8 @@
 import { HttpClient, type ApiEnvelope } from "@/services/http";
 import { RECON_API_BASE_URL, RECON_API_PATHS } from "@/lib/config";
 import type {
+  ReconAdjustmentDetail,
+  ReconAdjustmentDetailRequest,
   ReconFileType,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
@@ -34,14 +36,24 @@ export class ReconAdminService {
     return response.data;
   }
 
-  async getCashInHandTypes(): Promise<ReconMappingType[]> {
-    const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getCashInHandTypes);
+  async getAdjustmentTypes(): Promise<ReconMappingType[]> {
+    const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getAdjustmentTypes);
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async addCashInHandType(name: string): Promise<ReconMappingType> {
-    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addCashInHandType, { name });
+  async addAdjustmentType(name: string): Promise<ReconMappingType> {
+    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addAdjustmentType, { name });
     return response.data;
+  }
+
+  async getReconAdjustmentDetails(reconType: "Cash" | "Card", fromDate: string, toDate: string): Promise<ReconAdjustmentDetail[]> {
+    const response = await this.http.get<ReconAdjustmentDetail[]>(RECON_API_PATHS.getReconAdjustmentDetails, { reconType, fromDate, toDate });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconAdjustmentDetails(request: ReconAdjustmentDetailRequest): Promise<string> {
+    const response = await this.http.post<ReconAdjustmentDetail[]>(RECON_API_PATHS.saveReconAdjustmentDetails, request);
+    return response.message;
   }
 
   async getFileTypes(): Promise<ReconFileType[]> {

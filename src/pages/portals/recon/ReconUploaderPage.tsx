@@ -44,6 +44,9 @@ const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
   Pioneer: {
     "Store Code": "TECH3219", "Transaction Date": "11/01/2026", "Merchant Id": "461084469698166", "TX Amount": 250, "Batch Date": "11/02/2026", "Charge Back": 0, Return: 0, "Charge Tr Date": "", Remarks: "",
   },
+  BatchClosing: {
+    "Tech ID": "TECH107", Date: "11/01/2026", Amount: 250, Market: "DALLAS",
+  },
 };
 
 export default function ReconUploaderPage() {

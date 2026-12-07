@@ -253,12 +253,37 @@ export interface ReconManualAdjustmentRequest {
   short: number | null;
   over: number | null;
   cashInHand: number | null;
-  cashInHandTypeId: number | null;
-  cashInHandMoveDate: string | null;
 }
 
 export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {
   id: number;
   updatedBy?: string | null;
   updatedAt?: string | null;
+}
+
+export interface ReconAdjustmentDetailLine {
+  targetStoreCode: string;
+  targetDate: string;
+  amount: number;
+  adjustmentTypeId: number | null;
+}
+
+export interface ReconAdjustmentDetailRequest {
+  reconType: "Cash" | "Card";
+  storeCode: string;
+  salesDate: string;
+  field: string;
+  baseAmount: number;
+  remarks: string | null;
+  lines: ReconAdjustmentDetailLine[];
+}
+
+export interface ReconAdjustmentDetail extends ReconAdjustmentDetailLine {
+  id: number;
+  reconType: "Cash" | "Card";
+  storeCode: string;
+  salesDate: string;
+  field: string;
+  baseAmount: number;
+  remarks: string | null;
 }
