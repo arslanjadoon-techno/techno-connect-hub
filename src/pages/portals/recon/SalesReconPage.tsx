@@ -312,7 +312,7 @@ export default function SalesReconPage() {
   };
 
   const saveSplit = async (field: string, split: Split | null) => {
-    if (!panel || !panelRow) return;
+    if (!panel || !panelRow) return false;
     const splitKey = `${mode}#${panel.key}`;
     try {
       const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: (split?.lines ?? []).map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : null })) });
@@ -323,8 +323,10 @@ export default function SalesReconPage() {
         return { ...prev, [splitKey]: fields };
       });
       toast.success(message);
+      return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to save adjustment.");
+      return false;
     }
   };
 

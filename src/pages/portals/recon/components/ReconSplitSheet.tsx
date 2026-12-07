@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Check, ChevronsUpDown, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 export interface SplitLine {
@@ -58,7 +58,7 @@ interface Props {
   types: { id: number; name: string }[];
   stores: [string, string][];
   rowKeys: Set<string>;
-  onSave: (field: string, split: Split | null) => void;
+  onSave: (field: string, split: Split | null) => Promise<boolean>;
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   onAddType: (name: string) => Promise<{ id: number; name: string }>;
   onClose: () => void;
@@ -80,6 +80,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [newType, setNewType] = useState("");
   const [addingType, setAddingType] = useState<number | null>(null);
   const [storePicker, setStorePicker] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
 
   const cell = cells.find((c) => c.field === field);
   const typeName = (id: string) => types.find((t) => String(t.id) === id)?.name ?? "";
@@ -105,12 +106,19 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const changes = lines ? preview(field, lines.filter((l) => num(l.amount))) : [];
   const updateLine =(index: number, patch: Partial<SplitLine>) => setLines((prev) => prev?.map((l, i) => (i === index ? { ...l, ...patch } : l)) ?? null);
 
+  const persist = async (split: Split | null) => {
+    if (!cell) return;
+    setSaving(true);
+    const saved = await onSave(cell.field, split);
+    setSaving(false);
+    if (saved) setLines(null);
+  };
+
   const save = () => {
     if (!cell || !lines) return;
     const clean = lines.filter((l) => num(l.amount));
     const untouched = !cell.manual && clean.length === 1 && num(clean[0].amount) === round2(cell.uploaded) &&clean[0].storeCode === storeCode && clean[0].date === salesDate && !clean[0].typeId && !remarks.trim();
-    onSave(cell.field, untouched ? null : { base: cell.uploaded, lines: clean, remarks: remarks.trim() });
-    setLines(null);
+    void persist(untouched ? null : { base: cell.uploaded, lines: clean, remarks: remarks.trim() });
   };
 
   const addType = async (index: number) => {
@@ -191,7 +199,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             </div>
       </SheetContent>
 
-      <Dialog open={!!lines} onOpenChange={(value) => !value && setLines(null)}>
+      <Dialog open={!!lines} onOpenChange={(value) => !value && !saving && setLines(null)}>
         <DialogContent className="max-h-[92vh] min-h-[50vh] content-start overflow-y-auto p-8 sm:max-w-5xl">
           <DialogHeader>
             <DialogTitle>Edit {cell?.label}</DialogTitle>
@@ -260,10 +268,10 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             <Textarea placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={4} className="text-sm" />
 
             <div className="flex justify-between gap-2">
-              {splits[field] ? <Button variant="ghost" className="text-rose-600" onClick={() => { if (cell) onSave(cell.field, null); setLines(null); }}>Remove adjustment</Button> : <span />}
+              {splits[field] ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => void persist(null)}>Remove adjustment</Button> : <span />}
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => setLines(null)}>Cancel</Button>
-                <Button onClick={save} disabled={!balanced}>Save</Button>
+                <Button variant="outline" disabled={saving} onClick={() => setLines(null)}>Cancel</Button>
+                <Button onClick={save} disabled={!balanced || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>
               </div>
             </div>
           </div>
