@@ -17,8 +17,9 @@ import { DataTable, type Column } from "@/components/data-table";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
-import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
-import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw } from "lucide-react";
+import { ReconDateFilter } from "./components/ReconDateFilter";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 type ColumnKind = "text" | "date" | "datetime" | "money";
@@ -208,6 +209,17 @@ export const RECON_DATA_PAGES = {
       { key: "remarks", header: "Remarks" },
     ],
   },
+  batchClosing: {
+    title: "Batch Closing",
+    description: "Batch closing cash amounts",
+    path: RECON_API_PATHS.getBatchClosing,
+    columns: [
+      { key: "batchDate", header: "Date", kind: "date" },
+      { key: "market", header: "Market" },
+      { key: "storeCode", header: "Tech ID" },
+      { key: "amount", header: "Amount", kind: "money" },
+    ],
+  },
 } satisfies Record<string, ReconDataPageConfig>;
 
 function formatApiDate(date: Date): string {
@@ -229,6 +241,8 @@ function formatValue(value: unknown, kind: ColumnKind = "text"): string {
 
 type ReconVendorKey = keyof typeof RECON_DATA_PAGES;
 
+const FILE_TYPE_IDS: Record<ReconVendorKey, number> = { loomis: 1, cardPoint: 2, salesReport: 3, superior: 4, brinks: 5, twg: 6, bank: 7, clover: 8, pioneer: 9, batchClosing: 10 };
+
 export default function ReconDataPage() {
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");
   const config: ReconDataPageConfig = RECON_DATA_PAGES[vendorKey];
@@ -239,6 +253,8 @@ export default function ReconDataPage() {
   const [storeFilter, setStoreFilter] = useState("all");
   const [storePickerOpen, setStorePickerOpen] = useState(false);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
+  const [deleteCount, setDeleteCount] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const storeKey = config.columns.find((c) => c.header === "Store Code")?.key ?? "storeCode";
 
   const loadRecords = useCallback(async () => {
@@ -287,7 +303,38 @@ export default function ReconDataPage() {
     header: c.header,
     className: c.kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
     accessor: (r) => formatValue(r[c.key], c.kind) || "—",
+    sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
   }));
+
+  const deleteFrom = dateRange?.from ? formatApiDate(dateRange.from) : "";
+  const deleteTo = dateRange?.from ? formatApiDate(dateRange.to ?? dateRange.from) : "";
+
+  const handleCheckDelete = async () => {
+    if (!deleteFrom) return;
+    try {
+      setDeleting(true);
+      const count = await reconAdminService.countFileData(FILE_TYPE_IDS[vendorKey], deleteFrom, deleteTo);
+      if (count === 0) toast.info(`No ${config.title} data from ${deleteFrom} to ${deleteTo}.`);
+      else setDeleteCount(count);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to check data.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      setDeleting(true);
+      toast.success(await reconAdminService.deleteFileData(FILE_TYPE_IDS[vendorKey], deleteFrom, deleteTo));
+      setDeleteCount(null);
+      await loadRecords();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to delete data.");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   const handleExport = () => {
     const exportRows = filteredRows.map((row) => Object.fromEntries(config.columns.map((c) => [c.key, c.kind === "money" ? row[c.key] ?? "" : formatValue(row[c.key], c.kind)])));
@@ -313,10 +360,13 @@ export default function ReconDataPage() {
           <Button variant="outline" size="sm" onClick={() => void loadRecords()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
+          <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
+            {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
+          </Button>
         </div>
       </div>
 
-      <Card className="p-4 flex flex-wrap items-center gap-3">
+      <Card className="p-4 flex flex-wrap items-end gap-3">
         <Select value={vendorKey} onValueChange={(value) => setVendorKey(value as ReconVendorKey)}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Vendor" />
@@ -329,8 +379,7 @@ export default function ReconDataPage() {
             ))}
           </SelectContent>
         </Select>
-        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[220px] flex-[2]" />
-        <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
+        <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
         {hasMarket && (
           <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
             <SelectTrigger className="h-9 w-44">
@@ -374,6 +423,7 @@ export default function ReconDataPage() {
             </Command>
           </PopoverContent>
         </Popover>
+        <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[200px] flex-1" />
       </Card>
 
       <Card className="p-4">
@@ -394,6 +444,23 @@ export default function ReconDataPage() {
           />
         )}
       </Card>
+
+      <AlertDialog open={deleteCount != null} onOpenChange={(open) => !open && setDeleteCount(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete {config.title} data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {deleteCount} row(s) from {deleteFrom} to {deleteTo} will be permanently deleted. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={(e) => { e.preventDefault(); void handleDelete(); }} disabled={deleting} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              {deleting && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

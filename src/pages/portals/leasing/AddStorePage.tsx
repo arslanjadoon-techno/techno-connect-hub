@@ -43,6 +43,7 @@ export default function AddStorePage() {
   const [statesLoaded, setStatesLoaded] = useState(false);
   const statesLoadingRef = useRef(false);
 
+  const [techId, setTechId] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [email, setEmail] = useState("");
@@ -155,6 +156,7 @@ export default function AddStorePage() {
     !districtsLoading;
 
   const resetForm = () => {
+    setTechId("");
     setName("");
     setAddress("");
     setEmail("");
@@ -172,6 +174,7 @@ export default function AddStorePage() {
     try {
       setSaving(true);
       const res = await storesService.add({
+        techId: techId.trim() || undefined,
         name: name.trim(),
         address: address.trim(),
         email: email.trim(),
@@ -229,6 +232,16 @@ export default function AddStorePage() {
             You have read-only access to this page and cannot add a store.
           </p>
         )}
+
+        <div className="space-y-1.5">
+          <Label>Tech ID (Optional)</Label>
+          <Input
+            value={techId}
+            disabled={saving || !canWrite}
+            onChange={(e) => setTechId(e.target.value)}
+            placeholder="e.g. TECH1234 (leave blank to auto-generate)"
+          />
+        </div>
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1.5">

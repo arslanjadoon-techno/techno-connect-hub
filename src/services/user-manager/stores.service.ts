@@ -59,6 +59,7 @@ export class StoresService {
     return res;
   }
   add(payload: {
+    techId?: string;
     name: string;
     number?: string;
     address: string;

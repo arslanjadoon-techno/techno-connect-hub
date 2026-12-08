@@ -1,6 +1,8 @@
 import { HttpClient, type ApiEnvelope } from "@/services/http";
 import { RECON_API_BASE_URL, RECON_API_PATHS } from "@/lib/config";
 import type {
+  ReconAdjustmentDetail,
+  ReconAdjustmentDetailRequest,
   ReconFileType,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
@@ -34,14 +36,24 @@ export class ReconAdminService {
     return response.data;
   }
 
-  async getCashInHandTypes(): Promise<ReconMappingType[]> {
-    const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getCashInHandTypes);
+  async getAdjustmentTypes(): Promise<ReconMappingType[]> {
+    const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getAdjustmentTypes);
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async addCashInHandType(name: string): Promise<ReconMappingType> {
-    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addCashInHandType, { name });
+  async addAdjustmentType(name: string): Promise<ReconMappingType> {
+    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addAdjustmentType, { name });
     return response.data;
+  }
+
+  async getReconAdjustmentDetails(reconType: "Cash" | "Card", fromDate: string, toDate: string): Promise<ReconAdjustmentDetail[]> {
+    const response = await this.http.get<ReconAdjustmentDetail[]>(RECON_API_PATHS.getReconAdjustmentDetails, { reconType, fromDate, toDate });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconAdjustmentDetails(request: ReconAdjustmentDetailRequest): Promise<string> {
+    const response = await this.http.post<ReconAdjustmentDetail[]>(RECON_API_PATHS.saveReconAdjustmentDetails, request);
+    return response.message;
   }
 
   async getFileTypes(): Promise<ReconFileType[]> {
@@ -54,6 +66,23 @@ export class ReconAdminService {
     formData.append("File", file);
     formData.append("FileType", String(fileType));
     return this.postForm(RECON_API_PATHS.uploadFile, formData);
+  }
+
+  async countFileData(fileType: number, fromDate: string, toDate: string): Promise<number> {
+    const response = await this.http.get<number>(RECON_API_PATHS.countFileData, { fileType, fromDate, toDate });
+    return Number(response.data) || 0;
+  }
+
+  async deleteFileData(fileType: number, fromDate: string, toDate: string): Promise<string> {
+    const response = await this.http.delete<number>(`${RECON_API_PATHS.deleteFileData}?${new URLSearchParams({ fileType: String(fileType), fromDate, toDate })}`);
+    return response.message;
+  }
+
+  async uploadMappings(file: File, mappingTypeId: number): Promise<ApiEnvelope<ReconUploadResult>> {
+    const formData = new FormData();
+    formData.append("File", file);
+    formData.append("MappingTypeId", String(mappingTypeId));
+    return this.postForm(RECON_API_PATHS.uploadMappings, formData);
   }
 
   async uploadManualEntries(file: File, entryType: number): Promise<ApiEnvelope<ReconUploadResult>> {

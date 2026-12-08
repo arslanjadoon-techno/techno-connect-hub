@@ -222,23 +222,29 @@ export default function ManageLeasingPage() {
   );
 
   const filtered = useMemo(() => {
-    const q = search.toLowerCase();
+    const norm = (s?: string | null) =>
+      (s ?? "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+    const q = norm(search);
     return rows.filter((item) => {
       if (
         q &&
         !(
-          item.storeName?.toLowerCase().includes(q) ||
-          item.techId?.toLowerCase().includes(q) ||
-          item.landLordContactNumber?.includes(search) ||
-          item.landLordEmail?.toLowerCase().includes(q) ||
-          item.landLordName?.toLowerCase().includes(q) ||
-          item.landLordAddress?.toLowerCase().includes(q) ||
-          item.ownerAccountTitle?.toLowerCase().includes(q) ||
-          item.propertyMgtName?.toLowerCase().includes(q) ||
-          item.propertyMgtPointOfContact?.toLowerCase().includes(q) ||
-          item.propertyMgtEmail?.toLowerCase().includes(q) ||
-          item.propertyMgtPhoneNumber?.includes(search) ||
-          item.propertyMgtAddress?.toLowerCase().includes(q)
+          norm(item.storeName).includes(q) ||
+          norm(item.techId).includes(q) ||
+          norm(item.storeAddress).includes(q) ||
+          norm(item.landLordContactNumber).includes(q) ||
+          norm(item.landLordEmail).includes(q) ||
+          norm(item.landLordName).includes(q) ||
+          norm(item.landLordAddress).includes(q) ||
+          norm(item.ownerAccountTitle).includes(q) ||
+          norm(item.propertyMgtName).includes(q) ||
+          norm(item.propertyMgtPointOfContact).includes(q) ||
+          norm(item.propertyMgtEmail).includes(q) ||
+          norm(item.propertyMgtPhoneNumber).includes(q) ||
+          norm(item.propertyMgtAddress).includes(q)
         )
       )
         return false;

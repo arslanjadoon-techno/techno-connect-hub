@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { exportToExcel } from "@/lib/excel-export";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,8 +35,7 @@ import {
   type ReconMappingRequest,
   type ReconMappingType,
 } from "@/services/portals/recon";
-import { storesService } from "@/services/user-manager/stores.service";
-import { Link2, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Download, Link2, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
 const MAPPING_KEY_LABELS: Record<string, string> = {
@@ -77,15 +77,8 @@ export default function ReconMappingPage() {
   const [form, setForm] = useState<ReconMappingRequest | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ReconMapping | null>(null);
-  const [stores, setStores] = useState<Map<string, { name: string; marketName?: string }>>(new Map());
-
-  useEffect(() => {
-    storesService
-      .getStoreDropdownList()
-      .then((response) => setStores(new Map((response.data ?? []).filter((x) => x.techId).map((x) => [x.techId!.trim().toUpperCase(), { name: x.name, marketName: x.marketName }]))))
-      .catch(() => toast.error("Failed to load stores."));
-  }, []);
-
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     reconAdminService
       .getMappingTypes()
@@ -170,6 +163,35 @@ export default function ReconMappingPage() {
     }
   };
 
+  const templateFields = ([
+    ["mappingKey", "Mapping Key", "ABC123"],
+    ["storeCode", "Store Code", "TECH123"],
+    ["market", "Market", "MARKET"],
+    ["storeName", "Store Name", "Name"],
+    ["account", "Account", "1234"],
+  ] as [string, string, string][]).filter(([field]) => !hiddenFields.includes(field));
+
+  const handleDownloadTemplate = () => {
+    if (!selectedType) return;
+    const headers = templateFields.map(([, header]) => header);
+    exportToExcel([Object.fromEntries(templateFields.map(([, header, sample]) => [header, sample]))], headers, Object.fromEntries(headers.map((h) => [h, h])), { sheetName: selectedType.name, fileName: `${selectedType.name} Mapping Template` });
+  };
+
+  const handleUpload = async (file: File | undefined) => {
+    if (!file || !selectedType) return;
+    try {
+      setUploading(true);
+      const response = await reconAdminService.uploadMappings(file, selectedType.id);
+      toast.success(response.message);
+      await loadMappings();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to upload mappings.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     try {
@@ -206,8 +228,6 @@ export default function ReconMappingPage() {
     },
   ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key)), [keyLabel, storeNameLabel, selectedType?.name]);
 
-  const techIdOptions = useMemo(() => [...stores.entries()].map(([techId, store]) => <option key={techId} value={techId}>{store.name} - {store.marketName}</option>), [stores]);
-
   const mappingTable = useMemo(() => (
     <DataTable<ReconMapping>
       rows={filteredMappings}
@@ -227,7 +247,7 @@ export default function ReconMappingPage() {
     ["storeName", storeNameLabel],
     ["account", "Account"],    ["effectiveFrom", "Effective From"],
     ["effectiveTo", "Effective To"],
-  ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field) && ((field !== "storeName" && field !== "market") || selectedType?.name === "Responsible"));
+  ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field));
 
   return (
     <div className="w-full space-y-4 animate-fade-in pb-8">
@@ -241,9 +261,18 @@ export default function ReconMappingPage() {
             <p className="text-sm text-muted-foreground">Vendor key to market and store mapping</p>
           </div>
         </div>
-        <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
-          <Plus className="mr-1.5 h-4 w-4" /> Add Mapping
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={handleDownloadTemplate} disabled={!selectedType}>
+            <Download className="mr-1.5 h-4 w-4" /> Download Template
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
+            {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} Upload Excel
+          </Button>
+          <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
+            <Plus className="mr-1.5 h-4 w-4" /> Add Mapping
+          </Button>
+          <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0])} />
+        </div>
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
@@ -303,29 +332,12 @@ export default function ReconMappingPage() {
                   <Label>{label}{field === "mappingKey" && " *"}</Label>
                   <Input
                     type={field === "effectiveFrom" || field === "effectiveTo" ? "date" : "text"}
-                    list={field === "storeCode" ? "recon-tech-ids" : undefined}
                     value={String(form[field] ?? "")}
                     onChange={(e) => setForm({ ...form, [field]: field === "storeCode" ? e.target.value.toUpperCase() : e.target.value })}
                     className="h-9"
                   />
-                  {field === "storeCode" && form.storeCode?.trim() && selectedType?.name !== "Responsible" && !stores.has(form.storeCode.trim().toUpperCase()) && (
-                    <p className="text-xs text-destructive">TECH ID not found in User Manager.</p>
-                  )}
                 </div>
               ))}
-              {selectedType?.name !== "Responsible" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label>Store Name</Label>
-                    <Input value={stores.get(form.storeCode?.trim().toUpperCase() ?? "")?.name ?? ""} disabled className="h-9" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Market</Label>
-                    <Input value={stores.get(form.storeCode?.trim().toUpperCase() ?? "")?.marketName ?? ""} disabled className="h-9" />
-                  </div>
-                </div>
-              )}
-              <datalist id="recon-tech-ids">{techIdOptions}</datalist>
             </div>
           )}
           <DialogFooter>
