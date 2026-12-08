@@ -333,12 +333,18 @@ export const HOUSING_LEASING_API_PATHS = {
   bulkUploadHousingUtilities: "/api/HousingLeasing/BulkUploadHousingUtilities",
 } as const;
 
-export const RANKER_API_BASE_URL = (import.meta.env.VITE_RANKER_API_URL as string) || "";
+export const RANKER_API_BASE_URL =
+  cleanBaseUrl(import.meta.env.VITE_RANKER_API_URL as string) || API_BASE_URL;
 
 export const RANKER_API_PATHS = {
   getAggregatedAchieved: "/GetAggregatedAchieved",
   getMonthlyAchieved: "/GetMonthlyAchieved",
   getGoalVsAchievement: "/GetGoalVsAchievement",
+  standingsPreview: "/api/ranker/admin/standings/preview",
+  standingsUpload: "/api/ranker/admin/standings/upload",
+  standingsTemplate: "/api/ranker/admin/standings/template",
+  wallOfFame: "/api/ranker/wall-of-fame",
+  rankerManagers: "/api/ranker/managers",
 } as const;
 
 export const RECON_API_BASE_URL =

@@ -51,6 +51,7 @@ import SpecialReportPage from "@/pages/portals/ranker/SpecialReportPage";
 import HappeningBoardPage from "@/pages/portals/ranker/HappeningBoardPage";
 import RulesPage from "@/pages/portals/ranker/RulesPage";
 import CriteriaDetailsPage from "@/pages/portals/ranker/CriteriaDetailsPage";
+import RankerUploadPage from "@/pages/portals/ranker/RankerUploadPage";
 
 // ---------- Leasing Portal ---------- //
 import LeasingDashboardPage from "@/pages/portals/leasing/DashboardPage";
@@ -554,6 +555,7 @@ export function AppRoutes() {
           <Route path="/ranker/happening-board" element={<HappeningBoardPage />} />
           <Route path="/ranker/rules" element={<RulesPage />} />
           <Route path="/ranker/criteria-details" element={<CriteriaDetailsPage />} />
+          <Route path="/ranker/upload" element={<RankerUploadPage />} />
         </Route>
 
         {/* ---------- Leasing Portal ---------- */}
