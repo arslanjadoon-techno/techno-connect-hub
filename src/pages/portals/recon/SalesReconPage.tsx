@@ -200,7 +200,7 @@ export default function SalesReconPage() {
       details.forEach((d) => {
         const fields = (loadedSplits[`${mode}#${d.storeCode}|${String(d.salesDate).slice(0, 10)}`] ??= {});
         const split = (fields[d.field] ??= { base: d.baseAmount, lines: [], remarks: d.remarks ?? "" });
-        split.lines.push({ amount: String(d.amount), storeCode: d.targetStoreCode, date: String(d.targetDate).slice(0, 10), typeId: d.adjustmentTypeId ? String(d.adjustmentTypeId) : "" });
+        split.lines.push({ amount: String(d.amount), storeCode: d.targetStoreCode, date: String(d.targetDate).slice(0, 10), typeId: d.adjustmentTypeId ? String(d.adjustmentTypeId) : "", ntid: d.ntid ?? "" });
       });
       setSplits(loadedSplits);
       setTransfers(otherDetails.filter((d) => d.field === OTHER).map((d) => ({ key: `${d.targetStoreCode}|${String(d.targetDate).slice(0, 10)}`, from: `${d.storeCode} · ${String(d.salesDate).slice(0, 10)}`, amount: d.amount, typeId: d.adjustmentTypeId ? String(d.adjustmentTypeId) : "" })));
@@ -322,7 +322,7 @@ export default function SalesReconPage() {
     if (!panel || !panelRow) return false;
     const splitKey = `${mode}#${panel.key}`;
     try {
-      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: (split?.lines ?? []).map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : 0 })) });
+      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: (split?.lines ?? []).map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : 0, ntid: l.ntid || null })) });
       setSplits((prev) => {
         const fields = { ...prev[splitKey] };
         if (split) fields[field] = split;
