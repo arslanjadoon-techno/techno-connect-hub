@@ -117,7 +117,7 @@ export default function ReconManualEntryPage() {
 
   const selectedType = entryTypes.find((x) => String(x.id) === entryTypeId);
   const fields = (selectedType && TYPE_FIELDS[selectedType.name]) || [];
-  const inputFields = fields.filter((f) => f !== "market" && f !== "storeName");
+  const inputFields = fields;
 
   const loadEntries = useCallback(async () => {
     if (!entryTypeId || !dateRange?.from) return;

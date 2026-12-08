@@ -35,7 +35,6 @@ import {
   type ReconMappingRequest,
   type ReconMappingType,
 } from "@/services/portals/recon";
-import { storesService } from "@/services/user-manager/stores.service";
 import { Download, Link2, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 
@@ -80,15 +79,6 @@ export default function ReconMappingPage() {
   const [deleteTarget, setDeleteTarget] = useState<ReconMapping | null>(null);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [stores, setStores] = useState<Map<string, { name: string; marketName?: string }>>(new Map());
-
-  useEffect(() => {
-    storesService
-      .getStoreDropdownList()
-      .then((response) => setStores(new Map((response.data ?? []).filter((x) => x.techId).map((x) => [x.techId!.trim().toUpperCase(), { name: x.name, marketName: x.marketName }]))))
-      .catch(() => toast.error("Failed to load stores."));
-  }, []);
-
   useEffect(() => {
     reconAdminService
       .getMappingTypes()
@@ -179,7 +169,7 @@ export default function ReconMappingPage() {
     ["market", "Market", "MARKET"],
     ["storeName", "Store Name", "Name"],
     ["account", "Account", "1234"],
-  ] as [string, string, string][]).filter(([field]) => !hiddenFields.includes(field) && ((field !== "storeName" && field !== "market") || selectedType?.name === "Responsible"));
+  ] as [string, string, string][]).filter(([field]) => !hiddenFields.includes(field));
 
   const handleDownloadTemplate = () => {
     if (!selectedType) return;
@@ -238,8 +228,6 @@ export default function ReconMappingPage() {
     },
   ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key)), [keyLabel, storeNameLabel, selectedType?.name]);
 
-  const techIdOptions = useMemo(() => [...stores.entries()].map(([techId, store]) => <option key={techId} value={techId}>{store.name} - {store.marketName}</option>), [stores]);
-
   const mappingTable = useMemo(() => (
     <DataTable<ReconMapping>
       rows={filteredMappings}
@@ -259,7 +247,7 @@ export default function ReconMappingPage() {
     ["storeName", storeNameLabel],
     ["account", "Account"],    ["effectiveFrom", "Effective From"],
     ["effectiveTo", "Effective To"],
-  ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field) && ((field !== "storeName" && field !== "market") || selectedType?.name === "Responsible"));
+  ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field));
 
   return (
     <div className="w-full space-y-4 animate-fade-in pb-8">
@@ -344,29 +332,12 @@ export default function ReconMappingPage() {
                   <Label>{label}{field === "mappingKey" && " *"}</Label>
                   <Input
                     type={field === "effectiveFrom" || field === "effectiveTo" ? "date" : "text"}
-                    list={field === "storeCode" ? "recon-tech-ids" : undefined}
                     value={String(form[field] ?? "")}
                     onChange={(e) => setForm({ ...form, [field]: field === "storeCode" ? e.target.value.toUpperCase() : e.target.value })}
                     className="h-9"
                   />
-                  {field === "storeCode" && form.storeCode?.trim() && selectedType?.name !== "Responsible" && !stores.has(form.storeCode.trim().toUpperCase()) && (
-                    <p className="text-xs text-destructive">TECH ID not found in User Manager.</p>
-                  )}
                 </div>
               ))}
-              {selectedType?.name !== "Responsible" && (
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1.5">
-                    <Label>Store Name</Label>
-                    <Input value={stores.get(form.storeCode?.trim().toUpperCase() ?? "")?.name ?? ""} disabled className="h-9" />
-                  </div>
-                  <div className="space-y-1.5">
-                    <Label>Market</Label>
-                    <Input value={stores.get(form.storeCode?.trim().toUpperCase() ?? "")?.marketName ?? ""} disabled className="h-9" />
-                  </div>
-                </div>
-              )}
-              <datalist id="recon-tech-ids">{techIdOptions}</datalist>
             </div>
           )}
           <DialogFooter>
