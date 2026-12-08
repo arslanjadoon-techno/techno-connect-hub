@@ -217,8 +217,7 @@ export default function SalesReconPage() {
             const manual = toManual(byKey.get(key), mode === "Cash" ? num(r.expenses) : 0);
             return calculate({ key, storeCode: String(r.storeCode), salesDate, market: String(r.market ?? ""), address: String(r.address ?? ""), values: Object.fromEntries(valueKeys.map((k) => [k, num(r[k])])), manual }, mode);
           })
-          // .filter((r) => r.sales || r.total || r.bank),
-          .filter((r) => r.sales && (r.bank || r.handSource)),
+          .filter((r) => r.sales || r.total || r.bank),
       );
     } catch (error) {
       if (requestId !== requestRef.current) return;
