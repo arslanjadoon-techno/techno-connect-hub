@@ -266,6 +266,7 @@ export interface ReconAdjustmentDetailLine {
   targetDate: string;
   amount: number;
   adjustmentTypeId: number | null;
+  ntid: string | null;
 }
 
 export interface ReconAdjustmentDetailRequest {

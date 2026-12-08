@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -9,13 +9,19 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { usersService } from "@/services/user-manager/users.service";
+import type { BackendUser } from "@/lib/api/client";
 
 export interface SplitLine {
   amount: string;
   storeCode: string;
   date: string;
   typeId: string;
+  ntid: string;
 }
+
+type AdjustmentType = { id: number; name: string };
+const EMPLOYEE_TYPE = "Employee (NTID)";
 
 export interface Split {
   base: number;
@@ -55,12 +61,12 @@ interface Props {
   cells: SplitCell[];
   splits: Record<string, Split>;
   incoming: IncomingLine[];
-  types: { id: number; name: string }[];
+  types: AdjustmentType[];
   stores: [string, string][];
   rowKeys: Set<string>;
   onSave: (field: string, split: Split | null) => Promise<boolean>;
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
-  onAddType: (name: string) => Promise<{ id: number; name: string }>;
+  onAddType: (name: string) => Promise<AdjustmentType>;
   onClose: () => void;
 }
 
@@ -81,16 +87,27 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [addingType, setAddingType] = useState<number | null>(null);
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [employeePicker, setEmployeePicker] = useState<number | null>(null);
+  const [employees, setEmployees] = useState<BackendUser[] | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const cell = cells.find((c) => c.field === field);
   const typeName = (id: string) => types.find((t) => String(t.id) === id)?.name ?? "";
+  const needsEmployee = (id: string) => typeName(id) === EMPLOYEE_TYPE;
+
+  const employeeName = (ntid: string) => employees?.find((u) => u.email === ntid)?.fullName ?? "";
+
+  useEffect(() => {
+    if (employeePicker === null || employees) return;
+    usersService.getAll().then((res) => setEmployees(res.data ?? [])).catch(() => { setEmployees([]); toast.error("Failed to load employees."); });
+  }, [employeePicker, employees]);
 
   const startEdit = (nextField: string) => {
     const target = cells.find((c) => c.field === nextField);
     if (!target) return;
     const split = splits[nextField];
     setField(nextField);
-    setLines(split ? split.lines.map((l) => ({ ...l })) : [{ amount: target.uploaded ? String(target.uploaded) : "", storeCode, date: salesDate, typeId: "" }]);
+    setLines(split ? split.lines.map((l) => ({ ...l })) : [{ amount: target.uploaded ? String(target.uploaded) : "", storeCode, date: salesDate, typeId: "", ntid: "" }]);
     setRemarks(split?.remarks ?? "");
   };
 
@@ -103,6 +120,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const linesTotal = round2((lines ?? []).reduce((s, l) => s + num(l.amount), 0));
   const balanced = !cell || cell.manual || cell.free ||linesTotal === round2(cell.uploaded);
   const missingTarget = (lines ?? []).some((l) => !rowKeys.has(`${l.storeCode}|${l.date}`));
+  const missingEmployee = (lines ?? []).some((l) => num(l.amount) && needsEmployee(l.typeId) && !l.ntid);
   const changes = lines ? preview(field, lines.filter((l) => num(l.amount))) : [];
   const updateLine =(index: number, patch: Partial<SplitLine>) => setLines((prev) => prev?.map((l, i) => (i === index ? { ...l, ...patch } : l)) ?? null);
 
@@ -181,7 +199,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                 <div key={c.field} className="rounded-md border p-2 text-sm">
                   <p className="font-medium">{c.label}: {money(splits[c.field].base)} split</p>
                   {splits[c.field].lines.map((l, i) => (
-                    <p key={i} className="text-muted-foreground">{money(num(l.amount))} → {l.storeCode === storeCode && l.date === salesDate ? "kept here" : `${l.storeCode} · ${l.date}`}{l.typeId && ` · ${typeName(l.typeId)}`}</p>
+                    <p key={i} className="text-muted-foreground">{money(num(l.amount))} → {l.storeCode === storeCode && l.date === salesDate ? "kept here" : `${l.storeCode} · ${l.date}`}{l.typeId && ` · ${typeName(l.typeId)}`}{l.ntid && ` · ${l.ntid}`}</p>
                   ))}
                   {splits[c.field].remarks && <p className="mt-1 text-xs italic">{splits[c.field].remarks}</p>}
                 </div>
@@ -209,7 +227,8 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
           <div className="space-y-4">
             <div className="space-y-2">
               {lines.map((l, i) => (
-                <div key={i} className="grid grid-cols-[1fr_1.2fr_1.2fr_1.2fr_auto] items-center gap-1.5">
+                <Fragment key={i}>
+                <div className="grid grid-cols-[1fr_1.2fr_1.2fr_1.2fr_auto] items-center gap-1.5">
                   <Input type="number" step="0.01" placeholder="Amount" value={l.amount} onChange={(e) => updateLine(i, { amount: e.target.value })} className="h-9 px-2 text-sm" />
                   <Popover open={storePicker === i} onOpenChange={(value) => setStorePicker(value ? i : null)}>
                     <PopoverTrigger asChild>
@@ -236,7 +255,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     </PopoverContent>
                   </Popover>
                   <Input type="date" value={l.date} onChange={(e) => updateLine(i, { date: e.target.value })} className="h-9 px-1 text-sm" />
-                  <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : updateLine(i, { typeId: e.target.value }))} className="h-9 rounded-md border bg-background px-1 text-sm">
+                  <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
                     <option value="">Type</option>
                     {types.map((t) => (
                       <option key={t.id} value={String(t.id)}>{t.name}</option>
@@ -245,12 +264,40 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                   </select>
                   <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={lines.length === 1}><Trash2 className="h-3.5 w-3.5" /></Button>
                 </div>
+                {needsEmployee(l.typeId) && (
+                  <Popover open={employeePicker === i} onOpenChange={(value) => setEmployeePicker(value ? i : null)}>
+                    <PopoverTrigger asChild>
+                      <button type="button" className={cn("flex h-9 w-full items-center justify-between rounded-md border bg-background px-2 text-sm", !l.ntid && "border-rose-400 text-muted-foreground")}>
+                        <span className="truncate">{l.ntid ? [l.ntid, employeeName(l.ntid)].filter(Boolean).join(" · ") : "Select employee (NTID)"}</span>
+                        <ChevronsUpDown className="ml-1 h-3.5 w-3.5 shrink-0 opacity-50" />
+                      </button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-96 p-0" align="start">
+                      <Command filter={(value, q) => (value.toLowerCase().includes(q.toLowerCase()) ? 1 : 0)}>
+                        <CommandInput placeholder="Search NTID or name..." />
+                        <CommandList className="max-h-64">
+                          <CommandEmpty>{employees ? "No employee found." : "Loading..."}</CommandEmpty>
+                          <CommandGroup>
+                            {(employees ?? []).map((u) => (
+                              <CommandItem key={u.id} value={`${u.email} ${u.fullName}`} onSelect={() => { updateLine(i, { ntid: u.email }); setEmployeePicker(null); }}>
+                                <Check className={cn("mr-2 h-4 w-4 shrink-0", l.ntid === u.email ? "opacity-100" : "opacity-0")} />
+                                <span className="truncate">{u.email} · {u.fullName}</span>
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>
+                )}
+                </Fragment>
               ))}
-              <button type="button" onClick={() => setLines([...lines, { amount: "", storeCode, date: salesDate, typeId: "" }])} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="h-3.5 w-3.5" /> Add line</button>
+              <button type="button" onClick={() => setLines([...lines, { amount: "", storeCode, date: salesDate, typeId: "", ntid: "" }])} className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"><Plus className="h-3.5 w-3.5" /> Add line</button>
             </div>
 
             {!balanced && <p className="text-sm font-medium text-rose-600">Lines total {money(linesTotal)} must equal {money(cell?.uploaded ?? 0)}</p>}
             {missingTarget && <p className="text-xs text-amber-600">Red Tech ID/Date is not in the loaded data.</p>}
+            {missingEmployee && <p className="text-sm font-medium text-rose-600">Select an employee (NTID) for this type.</p>}
 
             <div className="overflow-hidden rounded-md border">
               <div className="grid grid-cols-[1.3fr_1.5fr_1.6fr] gap-2 bg-muted px-3 py-2 text-xs font-semibold">
@@ -268,14 +315,27 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             <Textarea placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={4} className="text-sm" />
 
             <div className="flex justify-between gap-2">
-              {splits[field] ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => void persist(null)}>Remove adjustment</Button> : <span />}
+              {splits[field] ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => setConfirmRemove(true)}>Remove adjustment</Button> : <span />}
               <div className="flex gap-2">
                 <Button variant="outline" disabled={saving} onClick={() => setLines(null)}>Cancel</Button>
-                <Button onClick={save} disabled={!balanced || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>
+                <Button onClick={save} disabled={!balanced || missingEmployee || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>
               </div>
             </div>
           </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={confirmRemove} onOpenChange={(value) => !saving && setConfirmRemove(value)}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Remove adjustment?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">This will remove the {cell?.label} adjustment for {storeCode} · {salesDate}. The uploaded value stays as it is.</p>
+          <DialogFooter>
+            <Button variant="outline" disabled={saving} onClick={() => setConfirmRemove(false)}>Cancel</Button>
+            <Button variant="destructive" disabled={saving} onClick={() => void persist(null).then(() => setConfirmRemove(false))}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Remove</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -14,7 +14,9 @@ import { reconAdminService } from "@/services/portals/recon";
 import type { ReconManualAdjustment, ReconMappingType } from "@/services/portals/recon/types";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
-import { BadgeCheck, Banknote, Check, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
+import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
+import { usersService } from "@/services/user-manager/users.service";
+import { BadgeCheck, Banknote, Check, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 
 const TOLERANCE = 3;
@@ -177,6 +179,8 @@ export default function SalesReconPage() {
   const [splits, setSplits] = useState<Record<string, Record<string, Split>>>({});
   const [panel, setPanel] = useState<{ key: string; field: string } | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
+  const [report, setReport] = useState<string | null>(null);
+  const [employees, setEmployees] = useState<Map<string, string> | null>(null);
   const tableRef = useRef<HTMLTableElement>(null);
   const requestRef = useRef(0);
   const reconCache = useRef(new Map<string, ReturnType<typeof reconAdminService.getRecords>>());
@@ -200,7 +204,7 @@ export default function SalesReconPage() {
       details.forEach((d) => {
         const fields = (loadedSplits[`${mode}#${d.storeCode}|${String(d.salesDate).slice(0, 10)}`] ??= {});
         const split = (fields[d.field] ??= { base: d.baseAmount, lines: [], remarks: d.remarks ?? "" });
-        split.lines.push({ amount: String(d.amount), storeCode: d.targetStoreCode, date: String(d.targetDate).slice(0, 10), typeId: d.adjustmentTypeId ? String(d.adjustmentTypeId) : "" });
+        split.lines.push({ amount: String(d.amount), storeCode: d.targetStoreCode, date: String(d.targetDate).slice(0, 10), typeId: d.adjustmentTypeId ? String(d.adjustmentTypeId) : "", ntid: d.ntid ?? "" });
       });
       setSplits(loadedSplits);
       setTransfers(otherDetails.filter((d) => d.field === OTHER).map((d) => ({ key: `${d.targetStoreCode}|${String(d.targetDate).slice(0, 10)}`, from: `${d.storeCode} · ${String(d.salesDate).slice(0, 10)}`, amount: d.amount, typeId: d.adjustmentTypeId ? String(d.adjustmentTypeId) : "" })));
@@ -322,7 +326,7 @@ export default function SalesReconPage() {
     if (!panel || !panelRow) return false;
     const splitKey = `${mode}#${panel.key}`;
     try {
-      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: (split?.lines ?? []).map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : 0 })) });
+      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: (split?.lines ?? []).map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : 0, ntid: l.ntid || null })) });
       setSplits((prev) => {
         const fields = { ...prev[splitKey] };
         if (split) fields[field] = split;
@@ -400,6 +404,33 @@ export default function SalesReconPage() {
       <td className={sumTd} />
     </tr>
   );
+
+  const reportIcon = (field: string) => (
+    <button type="button" title="Report" onClick={(e) => { e.stopPropagation(); setReport(field); }} className="ml-1 inline-flex cursor-pointer align-middle text-muted-foreground hover:text-primary"><FileText className="h-3.5 w-3.5" /></button>
+  );
+
+  const typeName = (id: string) => splitTypes.find((t) => String(t.id) === id)?.name ?? "";
+  const scopedKeys = new Set(scopedRows.map((r) => r.key));
+  const otherMode = mode === "Cash" ? "Card" : "Cash";
+  const reportRows: ReportRow[] = report === "smallBalance" ? visibleRows.filter((r) => r.smallBalance).map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, amount: r.smallBalance, type: `Auto (±$${TOLERANCE})`, ntid: "", employee: "", moved: "", remarks: "" })) : report ? [
+    ...Object.entries(splits).flatMap(([splitKey, fields]) => {
+      const [splitMode, rowKey] = splitKey.split("#");
+      const split = fields[report];
+      if (splitMode !== mode || !split) return [];
+      return split.lines.map((l) => {
+        const target = `${l.storeCode}|${l.date}`;
+        const key = report === OTHER ? rowKey : target;
+        const moved = report === OTHER ? `${otherMode} ${target.replace("|", " · ")}` : target === rowKey ? "" : `from ${rowKey.replace("|", " · ")}`;
+        return { key, salesDate: key.split("|")[1], storeCode: key.split("|")[0], amount: report === OTHER && mode === "Card" ? -num(l.amount) : num(l.amount), type: typeName(l.typeId), ntid: l.ntid, employee: employees?.get(l.ntid.toLowerCase()) ?? "", moved, remarks: split.remarks };
+      });
+    }),
+    ...(report === OTHER ? transfers.map((t) => ({ key: t.key, salesDate: t.key.split("|")[1], storeCode: t.key.split("|")[0], amount: mode === "Card" ? -t.amount : t.amount, type: typeName(t.typeId), ntid: "", employee: "", moved: `${otherMode} ${t.from}`, remarks: "" })) : []),
+  ].filter((r) => scopedKeys.has(r.key)).map(({ key: _key, ...r }) => r).sort((a, b) => a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })) : [];
+
+  useEffect(() => {
+    if (!report || employees) return;
+    usersService.getAll().then((res) => setEmployees(new Map((res.data ?? []).map((u) => [u.email.toLowerCase(), u.fullName])))).catch(() => setEmployees(new Map()));
+  }, [report, employees]);
 
   const verifiedHead = (
     <>
@@ -566,11 +597,11 @@ export default function SalesReconPage() {
                       ))}
                     </Fragment>
                   ))}
-                  <th className={cn(th, salmon)}>SMALL BALANCE</th>
-                  {manualLabels.map(([label]) => (
-                    <th key={label} className={cn(th, salmon, "text-center")}>{label}</th>
+                  <th className={cn(th, salmon)}>SMALL BALANCE{reportIcon("smallBalance")}</th>
+                  {manualLabels.map(([label, field]) => (
+                    <th key={label} className={cn(th, salmon, "text-center")}>{label}{reportIcon(field)}</th>
                   ))}
-                  <th className={cn(th, salmon, "text-center")} title="Card → Cash">OTHER ADJ</th>
+                  <th className={cn(th, salmon, "text-center")} title="Card → Cash">OTHER ADJ{reportIcon(OTHER)}</th>
                   <th className={cn(th, "border-2 border-foreground/70")}>TOTAL</th>
                   <th className={th}>Difference</th>
                   <th className={cn(th, "text-center")}>{statusFilter(`${mode} Status`, cashFilter, setCashFilter, CASH_STATUSES, "cashStatus")}</th>
@@ -642,6 +673,8 @@ export default function SalesReconPage() {
           </div>
         )}
       </Card>
+
+      <ReconColumnReport title={report === "smallBalance" ? "Small Balance" : report ? panelFields.find(([f]) => f === report)?.[1] ?? report : null} rows={reportRows} onClose={() => setReport(null)} />
 
       <ReconSplitSheet
         open={!!panelRow}
