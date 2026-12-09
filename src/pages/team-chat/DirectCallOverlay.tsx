@@ -32,22 +32,21 @@ export default function DirectCallOverlay({
   const modalWidth = isVideoCall ? "max-w-[min(94vw,980px)]" : "max-w-[min(92vw,460px)]";
   return (
     <>
-      {!minimized && (
-        <Dialog open onOpenChange={() => undefined}>
-          <DialogContent
-            className={`${modalWidth} max-h-[92vh] gap-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl shadow-slate-950/50 [&>button]:z-30 [&>button]:rounded-full [&>button]:bg-white/10 [&>button]:p-2 [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/20`}
-          >
-            <DirectWebRtcCallPanel
-              activeCall={activeCall as DirectCall}
-              currentUserId={currentUserId}
-              socketRef={socketRef}
-              modal
-              onMinimize={onMinimize}
-              onEnd={onEnd}
-            />
-          </DialogContent>
-        </Dialog>
-      )}
+      <Dialog open modal={!minimized} onOpenChange={() => undefined}>
+        <DialogContent
+          aria-hidden={minimized}
+          className={`${modalWidth} ${minimized ? "pointer-events-none invisible opacity-0" : ""} max-h-[92vh] gap-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl shadow-slate-950/50 transition-opacity [&>button]:z-30 [&>button]:rounded-full [&>button]:bg-white/10 [&>button]:p-2 [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/20`}
+        >
+          <DirectWebRtcCallPanel
+            activeCall={activeCall as DirectCall}
+            currentUserId={currentUserId}
+            socketRef={socketRef}
+            modal
+            onMinimize={onMinimize}
+            onEnd={onEnd}
+          />
+        </DialogContent>
+      </Dialog>
       {minimized && (
         <div className="fixed bottom-4 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/95 px-4 py-3 text-white shadow-2xl shadow-slate-950/30 backdrop-blur-xl">
           <div className="flex items-center gap-2 text-sm">

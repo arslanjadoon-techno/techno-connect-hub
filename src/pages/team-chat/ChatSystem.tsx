@@ -29,8 +29,10 @@ import ChatSystemView from "./ChatSystemView";
 import { canRequestOtp } from "@/lib/otp-access";
 import { useAuth } from "@/lib/auth";
 import { useDirectCalls } from "../shell/DirectCallProvider";
+import { useGroupCalls } from "../shell/groupCallContext";
 import { DIRECT_CALL_TIMELINE_EVENT } from "./useDirectCallRealtime";
-import { getConversationRecordId } from "./chatConversationKeys";
+import { GROUP_CALL_TIMELINE_EVENT } from "./useGroupCallRealtime";
+import { getConversationRecordId, getConversationType } from "./chatConversationKeys";
 const CALLS_ENABLED = true;
 type ChatState = Record<string, any> | null;
 export default function ChatSystem({ standalone = false, adminPage = false }) {
@@ -102,6 +104,12 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     typingUsersByChat,
   } = pageState;
   const { activeCall, incomingCall, callStarting, startCall } = useDirectCalls();
+  const {
+    activeCall: activeGroupCall,
+    incomingCall: incomingGroupCall,
+    callStarting: groupCallStarting,
+    startGroupCall,
+  } = useGroupCalls();
 
   const handleRealtimeNotification = useCallback((payload: any) => {
     if (typeof window === "undefined") return;
@@ -154,7 +162,11 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
       const call = (event as CustomEvent<Record<string, any>>).detail;
       const selectedConversationId = getConversationRecordId(selectedChat);
       const callConversationId = String(call?.conversationId || call?.chatId || "");
-      if (!selectedConversationId || !callConversationId || String(selectedConversationId) !== callConversationId) {
+      if (
+        !selectedConversationId ||
+        !callConversationId ||
+        String(selectedConversationId) !== callConversationId
+      ) {
         return;
       }
 
@@ -162,7 +174,11 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     };
 
     window.addEventListener(DIRECT_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
-    return () => window.removeEventListener(DIRECT_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
+    window.addEventListener(GROUP_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
+    return () => {
+      window.removeEventListener(DIRECT_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
+      window.removeEventListener(GROUP_CALL_TIMELINE_EVENT, handleCallTimelineUpdate);
+    };
   }, [refreshSelectedChatMessages, selectedChat]);
 
   const { currentMessages } = useChatMessageList({ selectedChat, messagesByChat });
@@ -346,7 +362,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
   });
 
   const handleStartConversationCall = useCallback(
-    async (type: "audio" | "video", options: ChatState = {}) => {
+    async (type: "audio" | "video", options: Exclude<ChatState, null> = {}) => {
       const requestedConversationId = options.chatId || options.conversationId;
       const selectedUserId =
         !requestedConversationId && selectedChat?.type === "person" ? selectedChat.id : undefined;
@@ -365,6 +381,27 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     },
     [blockedUserIds, selectedChat, setSendError, startCall],
   );
+
+  const handleStartGroupCall = useCallback(
+    async (type: "audio" | "video") => {
+      const selectedType = getConversationType(selectedChat);
+      const conversationId = selectedChat?.chatId || selectedChat?.id;
+      if (selectedType !== "group" || !conversationId) {
+        setSendError("Select a group conversation before starting a group call.");
+        return;
+      }
+      await startGroupCall(type, conversationId);
+    },
+    [selectedChat, setSendError, startGroupCall],
+  );
+
+  const anyCallStarting =
+    callStarting ||
+    groupCallStarting ||
+    Boolean(activeCall) ||
+    Boolean(incomingCall) ||
+    Boolean(activeGroupCall) ||
+    Boolean(incomingGroupCall);
 
   const { handleSend, uploadProgress, cancelUpload } = useChatSend({
     blockedUserIds,
@@ -476,7 +513,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         blockedUserIds,
         buddies,
         callSocketRef,
-        callStarting,
+        callStarting: anyCallStarting,
         callsEnabled: CALLS_ENABLED,
         chatBoxRef,
         closeConfirmation,
@@ -520,6 +557,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         uploadProgress,
         cancelUpload,
         handleStartConversationCall,
+        handleStartGroupCall,
         openAddMembersDialog,
         handleToggleChatMute,
         handleTransferOwnership,

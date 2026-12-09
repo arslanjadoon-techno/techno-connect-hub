@@ -80,6 +80,7 @@ export default function DirectWebRtcCallPanel({
   const [error, setError] = useState("");
   const [mediaRetryKey, setMediaRetryKey] = useState(0);
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
+  const mediaRetryAttemptsRef = useRef(0);
 
   const isCaller = String(activeCall.startedBy?.id || "") === String(currentUserId);
   const isVideoCall = activeCall.type === "video";
@@ -109,6 +110,7 @@ export default function DirectWebRtcCallPanel({
     let disposed = false;
     let readyInterval: number | undefined;
     let socketPollTimer: number | undefined;
+    let retryTimer: number | undefined;
     let removeSignal: (() => void) | undefined;
     let removeReconnected: (() => void) | undefined;
     let peer: RTCPeerConnection | null = null;
@@ -200,6 +202,24 @@ export default function DirectWebRtcCallPanel({
       void sendSignal("ready", {});
     };
 
+    const scheduleMediaRetry = (message: string) => {
+      if (disposed || retryTimer !== undefined) return;
+      const attempt = mediaRetryAttemptsRef.current + 1;
+      if (attempt > 3) {
+        setStatus("Connection failed");
+        setError(message);
+        return;
+      }
+
+      mediaRetryAttemptsRef.current = attempt;
+      setStatus("Reconnecting");
+      setError(`${message} Retrying media connection…`);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = undefined;
+        if (!disposed) setMediaRetryKey((value) => value + 1);
+      }, Math.min(1_000 * 2 ** (attempt - 1), 8_000));
+    };
+
     const registerSocket = () => {
       const socket = socketRef.current;
       if (!socket) return;
@@ -224,23 +244,26 @@ export default function DirectWebRtcCallPanel({
       };
       peer.onconnectionstatechange = () => {
         if (disposed || !peer) return;
-        if (peer.connectionState === "connected") setStatus("Connected");
+        if (peer.connectionState === "connected") {
+          mediaRetryAttemptsRef.current = 0;
+          setStatus("Connected");
+        }
         else if (peer.connectionState === "connecting") setStatus("Connecting");
         else if (peer.connectionState === "disconnected") setStatus("Reconnecting");
         else if (peer.connectionState === "failed") {
-          setStatus("Connection failed");
-          setError("The peer connection failed. Check the network or TURN configuration.");
+          scheduleMediaRetry("The peer connection failed. Check the network or TURN configuration.");
         }
       };
       peer.oniceconnectionstatechange = () => {
         if (disposed || !peer) return;
         if (peer.iceConnectionState === "checking") setStatus("Connecting");
-        else if (peer.iceConnectionState === "connected" || peer.iceConnectionState === "completed")
+        else if (peer.iceConnectionState === "connected" || peer.iceConnectionState === "completed") {
+          mediaRetryAttemptsRef.current = 0;
           setStatus("Connected");
+        }
         else if (peer.iceConnectionState === "disconnected") setStatus("Reconnecting");
         else if (peer.iceConnectionState === "failed") {
-          setStatus("Media connection failed");
-          setError(
+          scheduleMediaRetry(
             "The browsers could not establish a media path. Configure a reachable TURN server for calls across different networks.",
           );
         }
@@ -260,7 +283,13 @@ export default function DirectWebRtcCallPanel({
         setError("");
         setAudioPlaybackBlocked(false);
         const iceConfig = await getDirectCallIceConfig(activeCall.id);
-        peer = new RTCPeerConnection({ iceServers: iceConfig.iceServers });
+        peer = new RTCPeerConnection({
+          iceServers: iceConfig.iceServers.map((server) => ({
+            urls: server.urls,
+            ...(server.username ? { username: server.username } : {}),
+            ...(server.credential ? { credential: server.credential } : {}),
+          })),
+        });
         peerRef.current = peer;
         attachPeerHandlers();
         const activePeer = peer;
@@ -300,6 +329,7 @@ export default function DirectWebRtcCallPanel({
       disposed = true;
       if (readyInterval !== undefined) window.clearInterval(readyInterval);
       if (socketPollTimer !== undefined) window.clearInterval(socketPollTimer);
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       removeSignal?.();
       removeReconnected?.();
       peer?.close();
@@ -337,6 +367,7 @@ export default function DirectWebRtcCallPanel({
   }, []);
 
   const retryMedia = useCallback(() => {
+    mediaRetryAttemptsRef.current = 0;
     setError("");
     setStatus("Retrying media");
     setMediaRetryKey((value) => value + 1);

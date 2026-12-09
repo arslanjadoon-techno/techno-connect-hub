@@ -45,7 +45,7 @@ type DirectCallRealtimeOptions = {
 
 type Handler = (...args: any[]) => void;
 
-const normalizeCall = (call: DirectCall | null | undefined): ChatRecord | null => {
+const normalizeCall = (call: DirectCall | null | undefined): DirectCall | null => {
   if (!call?.id) return null;
   return { ...call, id: String(call.id), chatId: String(call.chatId || call.conversationId || "") };
 };

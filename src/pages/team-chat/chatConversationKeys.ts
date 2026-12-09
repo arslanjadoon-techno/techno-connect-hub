@@ -2,6 +2,11 @@ import { parseChatDate } from "./chatHealper";
 
 export type ChatRecord = Record<string, any>;
 
+export const getConversationType = (chat: ChatRecord | null | undefined): string =>
+  String(chat?.raw?.type ?? chat?.conversationType ?? chat?.type ?? "")
+    .trim()
+    .toLowerCase();
+
 export const getConversationId = (chat: ChatRecord | null | undefined) =>
   chat?.type === "channel" || chat?.type === "group"
     ? chat?.id || chat?.conversationId || chat?.chatId || null

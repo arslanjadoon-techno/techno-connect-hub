@@ -10,7 +10,7 @@ export default defineConfig({
     alias: { "@": path.resolve(__dirname, "./src") },
   },
   optimizeDeps: {
-    include: ["@microsoft/signalr", "livekit-client"],
+    include: ["@microsoft/signalr"],
   },
   server: {
     host: "0.0.0.0",

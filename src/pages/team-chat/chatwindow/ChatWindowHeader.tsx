@@ -72,6 +72,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
     onRemoveGroupMember,
     onScheduleCall,
     onStartConversationCall,
+    onStartGroupCall,
     callStarting = false,
     onSearchMessages,
     onToggleGroupMute,
@@ -111,6 +112,8 @@ export default function ChatWindowHeader(props: Record<string, any>) {
         ? `${memberCount} ${memberCount === 1 ? "member" : "members"}`
         : "Group conversation"
       : "Direct message";
+  const onStartCall = isGroup ? onStartGroupCall : onStartConversationCall;
+  const callLabel = isGroup ? "group" : "direct";
 
   const closeSearch = () => {
     setMessageSearchOpen(false);
@@ -148,7 +151,9 @@ export default function ChatWindowHeader(props: Record<string, any>) {
 
         {/* On phones the title gives way to the search box while searching. */}
         {canViewUser ? (
-          <span className={`relative ${messageSearchOpen ? "hidden sm:inline-block" : "inline-block"}`}>
+          <span
+            className={`relative ${messageSearchOpen ? "hidden sm:inline-block" : "inline-block"}`}
+          >
             <button
               type="button"
               className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -302,31 +307,35 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           </Button>
         )}
 
-        {!isGroup && onStartConversationCall && (
-          <>
+        {onStartCall && (
+          <div
+            className="flex shrink-0 items-center gap-0.5 sm:gap-1"
+            role="group"
+            aria-label={`${callLabel} call actions`}
+          >
             <Button
               size="icon"
               variant="ghost"
-              className="h-9 w-9 shrink-0"
-              title="Start voice call"
-              aria-label="Start voice call"
+              className="h-10 w-10 shrink-0 touch-manipulation rounded-full sm:h-9 sm:w-9 sm:rounded-md"
+              title={`Start ${callLabel} voice call`}
+              aria-label={`Start ${callLabel} voice call`}
               disabled={callStarting}
-              onClick={() => onStartConversationCall("audio")}
+              onClick={() => onStartCall("audio")}
             >
-              <Phone />
+              <Phone className="h-5 w-5" />
             </Button>
             <Button
               size="icon"
               variant="ghost"
-              className="h-9 w-9 shrink-0"
-              title="Start video call"
-              aria-label="Start video call"
+              className="h-10 w-10 shrink-0 touch-manipulation rounded-full sm:h-9 sm:w-9 sm:rounded-md"
+              title={`Start ${callLabel} video call`}
+              aria-label={`Start ${callLabel} video call`}
               disabled={callStarting}
-              onClick={() => onStartConversationCall("video")}
+              onClick={() => onStartCall("video")}
             >
-              <Video />
+              <Video className="h-5 w-5" />
             </Button>
-          </>
+          </div>
         )}
 
         <Button

@@ -10,6 +10,7 @@ import { Bell, CheckCheck } from "lucide-react";
 import { UserMenu } from "@/components/user-menu";
 import GlobalChatNotifications from "./GlobalChatNotifications";
 import { DirectCallProvider } from "./DirectCallProvider";
+import { GroupCallProvider } from "./GroupCallProvider";
 import { API_BASE_URL } from "@/lib/config";
 import { getToken } from "@/lib/api/client";
 import { getNotificationLink } from "./notificationUtils";
@@ -38,10 +39,13 @@ export default function AppLayout() {
 
       let response: Response;
       try {
-        response = await fetch(`${API_BASE_URL}/api/v1/notifications/my?pageNumber=1&pageSize=100`, {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: "no-store",
-        });
+        response = await fetch(
+          `${API_BASE_URL}/api/v1/notifications/my?pageNumber=1&pageSize=100`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          },
+        );
       } catch {
         return;
       }
@@ -60,16 +64,16 @@ export default function AppLayout() {
         const link = getNotificationLink(item.type, item.requestId, item.chatId ?? item.chat_id);
 
         return {
-        id: String(item.id),
-        userId: String(item.userId ?? user.id),
-        requestId: item.requestId,
-        chatId: item.chatId ?? item.chat_id,
-        type: item.type,
-        title: item.title ?? "Notification",
-        body: item.message ?? item.body ?? "",
-        link,
-        createdAt: item.createdAt ?? new Date().toISOString(),
-        read: Boolean(item.isRead ?? item.read),
+          id: String(item.id),
+          userId: String(item.userId ?? user.id),
+          requestId: item.requestId,
+          chatId: item.chatId ?? item.chat_id,
+          type: item.type,
+          title: item.title ?? "Notification",
+          body: item.message ?? item.body ?? "",
+          link,
+          createdAt: item.createdAt ?? new Date().toISOString(),
+          read: Boolean(item.isRead ?? item.read),
         };
       });
 
@@ -86,8 +90,9 @@ export default function AppLayout() {
           !serverKeys.has(`${item.type || ""}|${item.title}|${item.body}`),
       );
       const merged = [...serverNotifications, ...realtimeOnly]
-        .sort((left: any, right: any) =>
-          new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
+        .sort(
+          (left: any, right: any) =>
+            new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
         )
         .slice(0, 100);
       notificationsRef.current = merged;
@@ -158,76 +163,79 @@ export default function AppLayout() {
   return (
     <SidebarProvider>
       <DirectCallProvider>
-        <GlobalChatNotifications />
-        <div className={`flex w-full bg-background ${isChatRoute ? "h-screen overflow-hidden" : "min-h-screen"}`}>
-          <AppSidebar />
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-card/95 px-3.5 shadow-xs backdrop-blur supports-[backdrop-filter]:bg-card/80">
-            <SidebarTrigger />
-            <div className="ml-2 flex-1" />
+        <GroupCallProvider>
+          <GlobalChatNotifications />
+          <div
+            className={`flex w-full bg-background ${isChatRoute ? "h-screen overflow-hidden" : "min-h-screen"}`}
+          >
+            <AppSidebar />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+              <header className="sticky top-0 z-30 flex h-12 items-center gap-2 border-b border-border bg-card/95 px-3.5 shadow-xs backdrop-blur supports-[backdrop-filter]:bg-card/80">
+                <SidebarTrigger />
+                <div className="ml-2 flex-1" />
 
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative" title="Notifications">
-                  <Bell className="h-4 w-4" />
-                  {unread > 0 && (
-                    <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground">
-                      {unread > 9 ? "9+" : unread}
-                    </span>
-                  )}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                className="w-[min(20rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] p-0"
-              >
-                <div className="flex items-center justify-between border-b px-3 py-2">
-                  <div className="font-display text-sm font-semibold">Notifications</div>
-                  {unread > 0 && (
-                    <button
-                      onClick={markAllRead}
-                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-                    >
-                      <CheckCheck className="h-3 w-3" /> Mark all read
-                    </button>
-                  )}
-                </div>
-                <div className="max-h-[min(20rem,60dvh)] overflow-y-auto">
-                  {myNotifications.length === 0 ? (
-                    <div className="px-3 py-8 text-center text-sm text-muted-foreground">
-                      No notifications
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <Button variant="ghost" size="icon" className="relative" title="Notifications">
+                      <Bell className="h-4 w-4" />
+                      {unread > 0 && (
+                        <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground">
+                          {unread > 9 ? "9+" : unread}
+                        </span>
+                      )}
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent
+                    align="end"
+                    className="w-[min(20rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] p-0"
+                  >
+                    <div className="flex items-center justify-between border-b px-3 py-2">
+                      <div className="font-display text-sm font-semibold">Notifications</div>
+                      {unread > 0 && (
+                        <button
+                          onClick={markAllRead}
+                          className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                        >
+                          <CheckCheck className="h-3 w-3" /> Mark all read
+                        </button>
+                      )}
                     </div>
-                  ) : (
-                    myNotifications.map((n) => (
-                      <button
-                        key={n.id}
-                        onClick={() => openNotification(n.id, n.link)}
-                        className={`flex w-full items-start gap-2 border-b px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent ${
-                          n.read ? "opacity-70" : ""
-                        }`}
-                      >
-                        {!n.read && (
-                          <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
-                        )}
-                        <div className={n.read ? "ml-4 flex-1" : "flex-1"}>
-                          <div className="font-medium">{n.title}</div>
-                          <div className="text-xs text-muted-foreground">{n.body}</div>
-                          <div className="mt-0.5 text-[10px] text-muted-foreground">
-                            {new Date(n.createdAt).toLocaleString()}
-                          </div>
+                    <div className="max-h-[min(20rem,60dvh)] overflow-y-auto">
+                      {myNotifications.length === 0 ? (
+                        <div className="px-3 py-8 text-center text-sm text-muted-foreground">
+                          No notifications
                         </div>
-                      </button>
-                    ))
-                  )}
-                </div>
-              </PopoverContent>
-            </Popover>
+                      ) : (
+                        myNotifications.map((n) => (
+                          <button
+                            key={n.id}
+                            onClick={() => openNotification(n.id, n.link)}
+                            className={`flex w-full items-start gap-2 border-b px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent ${
+                              n.read ? "opacity-70" : ""
+                            }`}
+                          >
+                            {!n.read && (
+                              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary" />
+                            )}
+                            <div className={n.read ? "ml-4 flex-1" : "flex-1"}>
+                              <div className="font-medium">{n.title}</div>
+                              <div className="text-xs text-muted-foreground">{n.body}</div>
+                              <div className="mt-0.5 text-[10px] text-muted-foreground">
+                                {new Date(n.createdAt).toLocaleString()}
+                              </div>
+                            </div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
 
-            <div className="ml-1">
-              <UserMenu />
-            </div>
-          </header>
-          {/* No overflow-x-hidden here on non-chat routes: setting only one axis
+                <div className="ml-1">
+                  <UserMenu />
+                </div>
+              </header>
+              {/* No overflow-x-hidden here on non-chat routes: setting only one axis
               forces the CSS spec to compute the other as "auto", silently turning
               <main> into its own scroll container - which breaks position:sticky
               for anything inside it (sticky binds to the nearest such container,
@@ -235,15 +243,16 @@ export default function AppLayout() {
               content should scope its own overflow-x-auto locally (tables already
               do this) rather than relying on this element. Chat routes still need
               their own overflow-hidden for internal scroll containers. */}
-          <main
-            className={`min-h-0 flex-1 ${
-              isChatRoute ? "overflow-hidden p-0 sm:p-4 lg:p-6" : "p-3 sm:p-4 lg:p-6"
-            }`}
-          >
-            <Outlet />
-          </main>
+              <main
+                className={`min-h-0 flex-1 ${
+                  isChatRoute ? "overflow-hidden p-0 sm:p-4 lg:p-6" : "p-3 sm:p-4 lg:p-6"
+                }`}
+              >
+                <Outlet />
+              </main>
+            </div>
           </div>
-        </div>
+        </GroupCallProvider>
       </DirectCallProvider>
     </SidebarProvider>
   );

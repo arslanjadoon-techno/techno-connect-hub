@@ -25,6 +25,7 @@ import ChatWindowHeader from "./ChatWindowHeader";
 import ChatMessageList, { type ChatMessageListHandle } from "./ChatMessageList";
 import ChatComposerPanel from "./ChatComposerPanel";
 import { searchChatMessagesService } from "@/services/Team-chat/chat.service";
+import { getConversationType } from "../chatConversationKeys";
 
 type ChatRecord = Record<string, any>;
 type MessageRecord = Record<string, any>;
@@ -86,6 +87,7 @@ interface ChatWindowProps {
   editingSaving?: boolean;
   replyToMessage?: MessageRecord | null;
   onStartConversationCall?: (type: "audio" | "video") => void;
+  onStartGroupCall?: (type: "audio" | "video") => void;
   onSearchMessages?: () => void;
   onScheduleCall?: () => void;
   onOpenChatMenu?: () => void;
@@ -180,6 +182,7 @@ export default function ChatWindow({
   cancelUpload,
   handleOTPRequest,
   onStartConversationCall,
+  onStartGroupCall,
   onLeaveGroup,
   onDeleteGroup,
   onTransferOwnership,
@@ -244,6 +247,7 @@ export default function ChatWindow({
   const selectedType = String(selectedChat?.type ?? selectedChat?.raw?.type ?? "")
     .trim()
     .toLowerCase();
+  const conversationType = getConversationType(selectedChat);
   const isGroup = selectedType === "group" || selectedType === "channel";
   const sendMessageIsSuccess = Boolean(
     sendError && /copied|unblocked|removed|saved|updated|success/i.test(sendError),
@@ -691,6 +695,7 @@ export default function ChatWindow({
           isGroupOwner,
           onScheduleCall,
           onStartConversationCall,
+          onStartGroupCall: conversationType === "group" ? onStartGroupCall : undefined,
           callStarting,
           onSearchMessages,
           onToggleGroupMute,
