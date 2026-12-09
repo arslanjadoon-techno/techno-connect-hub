@@ -18,7 +18,7 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import { MultiSelect } from "@/components/multi-select";
-import { Download, Eye, EyeOff, Loader2 } from "lucide-react";
+import { Download, Eye, EyeOff, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { housingLeasingService } from "@/services/portals/housing-leasing";
 import { marketsService } from "@/services/user-manager";
@@ -40,12 +40,14 @@ export default function ManageUtilitiesPage() {
   const [utilityType, setUtilityType] = useState<string>(HOUSING_UTILITY_TYPES[0]);
   const [marketOptions, setMarketOptions] = useState<{ value: string; label: string }[]>([]);
   const [selectedMarkets, setSelectedMarkets] = useState<string[]>([]);
+  const [codeFilter, setCodeFilter] = useState("");
   const [rows, setRows] = useState<HousingUtilityRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [revealed, setRevealed] = useState<Set<number>>(new Set());
 
   const [editRow, setEditRow] = useState<HousingUtilityRow | null>(null);
   const [editForm, setEditForm] = useState<Partial<HousingUtilityRow>>({});
+  const [isAdding, setIsAdding] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -87,16 +89,29 @@ export default function ManageUtilitiesPage() {
   };
 
   const openEdit = (row: HousingUtilityRow) => {
+    setIsAdding(false);
     setEditRow(row);
     setEditForm({ ...row });
   };
 
+  const openAdd = () => {
+    setIsAdding(true);
+    setEditRow(null);
+    setEditForm({});
+  };
+
+  const closeDialog = () => {
+    setEditRow(null);
+    setIsAdding(false);
+  };
+
   const handleSave = async () => {
-    if (!editRow) return;
+    const unitId = isAdding ? editForm.unitId : editRow?.unitId;
+    if (!unitId) return;
     setSaving(true);
     try {
       await housingLeasingService.saveHousingUtility({
-        unitId: editRow.unitId,
+        unitId,
         utilityType,
         vendor: editForm.vendor ?? null,
         accountNumber: editForm.accountNumber ?? null,
@@ -108,7 +123,7 @@ export default function ManageUtilitiesPage() {
         // current value unchanged (see SaveHousingUtilityRequest.isActive).
       });
       toast.success("Utility saved.");
-      setEditRow(null);
+      closeDialog();
       loadRows();
     } catch (error) {
       toast.error((error as Error).message || "Failed to save utility");
@@ -149,8 +164,18 @@ export default function ManageUtilitiesPage() {
     );
   };
 
-  const sortedRows = useMemo(
-    () => [...rows].sort((a, b) => (a.code ?? "").localeCompare(b.code ?? "")),
+  const sortedRows = useMemo(() => {
+    const filter = codeFilter.trim().toLowerCase();
+    return [...rows]
+      .filter((r) => !filter || (r.code ?? "").toLowerCase().includes(filter))
+      .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""));
+  }, [rows, codeFilter]);
+
+  const houseOptions = useMemo(
+    () =>
+      [...rows]
+        .sort((a, b) => (a.code ?? "").localeCompare(b.code ?? ""))
+        .map((r) => ({ value: String(r.unitId), label: `${r.code || r.unitName} — ${r.address || ""}` })),
     [rows],
   );
 
@@ -182,8 +207,20 @@ export default function ManageUtilitiesPage() {
               placeholder="All Markets"
             />
           </div>
+          <div className="w-48 space-y-1">
+            <Label className="text-xs text-muted-foreground">Code</Label>
+            <Input
+              className="h-10"
+              value={codeFilter}
+              onChange={(e) => setCodeFilter(e.target.value)}
+              placeholder="Search code..."
+            />
+          </div>
           <Button variant="outline" className="h-10" onClick={handleExport} disabled={rows.length === 0}>
             <Download className="mr-1.5 h-4 w-4" /> Export
+          </Button>
+          <Button className="h-10" disabled={!canWrite} onClick={openAdd}>
+            <Plus className="mr-1.5 h-4 w-4" /> Add Utility
           </Button>
         </div>
       </Card>
@@ -264,14 +301,34 @@ export default function ManageUtilitiesPage() {
         </table>
       </Card>
 
-      <Dialog open={!!editRow} onOpenChange={(open) => !open && setEditRow(null)}>
+      <Dialog open={!!editRow || isAdding} onOpenChange={(open) => !open && closeDialog()}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              Edit {utilityType} &mdash; {editRow?.code || editRow?.unitName}
+              {isAdding ? `Add ${utilityType}` : `Edit ${utilityType} — ${editRow?.code || editRow?.unitName}`}
             </DialogTitle>
           </DialogHeader>
           <div className="grid grid-cols-2 gap-3">
+            {isAdding && (
+              <div className="col-span-2 space-y-1">
+                <Label>House</Label>
+                <Select
+                  value={editForm.unitId ? String(editForm.unitId) : ""}
+                  onValueChange={(v) => setEditForm((f) => ({ ...f, unitId: Number(v) }))}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a house" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {houseOptions.map((o) => (
+                      <SelectItem key={o.value} value={o.value}>
+                        {o.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             <div className="space-y-1">
               <Label>Vendor</Label>
               <Input
@@ -317,10 +374,10 @@ export default function ManageUtilitiesPage() {
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditRow(null)}>
+            <Button variant="outline" onClick={closeDialog}>
               Cancel
             </Button>
-            <Button onClick={handleSave} disabled={saving}>
+            <Button onClick={handleSave} disabled={saving || (isAdding && !editForm.unitId)}>
               {saving ? "Saving..." : "Save"}
             </Button>
           </DialogFooter>

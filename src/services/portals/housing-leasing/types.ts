@@ -77,6 +77,10 @@ export interface HousingLeaseRecord {
   noticeToVacate?: string | null;
   penaltyForBreakingLease?: string | null;
   lastMonthRentDeposit?: number | null;
+  // Lives on the "Lease Agreement" card - moved here from the per-agreement
+  // rent table (HousingLeaseRentAgreement also still has a rentDueDate field,
+  // left unused, non-destructive).
+  rentDueDate?: string | null;
   gracePeriodForRent?: string | null;
   renewalOption?: string | null;
   terminationNoticePeriod?: string | null;
