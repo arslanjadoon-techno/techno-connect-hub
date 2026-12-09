@@ -29,6 +29,7 @@ export interface Column<T> {
   searchValue?: (row: T) => string;
   className?: string;
   sortValue?: (row: T) => string | number;
+  sum?: (total: number) => ReactNode;
 }
 
 interface Props<T> {
@@ -246,6 +247,11 @@ export function DataTable<T>({
     return rows.filter((row) => rowMatchesQuery(row, columns, q));
   }, [rows, currentQuery, columns, serverSearch]);
 
+  const sumRow = useMemo(() => {
+    if (!columns.some((c) => c.sum)) return null;
+    return columns.map((c) => (c.sum ? c.sum(Math.round(filtered.reduce((acc, row) => acc + (Number((row as Record<string, unknown>)[c.key]) || 0), 0) * 100) / 100) : null));
+  }, [columns, filtered]);
+
   const totalRecords = isSearching
     ? serverSearch
       ? (rowCount ?? rows.length)
@@ -349,6 +355,15 @@ export function DataTable<T>({
       <div className="overflow-hidden rounded-lg border bg-card">
         <Table ref={tableRef}>
           <TableHeader>
+            {sumRow && (
+              <TableRow className="bg-muted/60 font-semibold hover:bg-muted/60">
+                {columns.map((c, i) => (
+                  <TableCell key={c.key} className={cn(c.className, "py-2")}>
+                    {sumRow[i] ?? (i === 0 ? `Total (${filtered.length})` : "")}
+                  </TableCell>
+                ))}
+              </TableRow>
+            )}
             <TableRow>
               {columns.map((c) => (
                 <TableHead key={c.key} className={c.className}>

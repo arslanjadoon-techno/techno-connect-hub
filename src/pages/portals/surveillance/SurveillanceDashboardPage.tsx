@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
@@ -200,6 +200,7 @@ export default function SurveillanceDashboardPage() {
   const [data, setData] = useState<SurveillanceDashboardData | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const latestRequestRef = useRef<number>(0);
 
   const fetchDashboard = useCallback(
     async (forceRefresh = false) => {
@@ -208,6 +209,7 @@ export default function SurveillanceDashboardPage() {
         return;
       }
 
+      const requestId = ++latestRequestRef.current;
       setLoading(true);
       setError(null);
       try {
@@ -221,13 +223,17 @@ export default function SurveillanceDashboardPage() {
           department: departmentFilter,
           forceRefresh,
         });
+        if (requestId !== latestRequestRef.current) return;
         setData(result);
       } catch (err) {
+        if (requestId !== latestRequestRef.current) return;
         const msg = (err as Error)?.message || "Failed to load surveillance dashboard metrics.";
         setError(msg);
         toast.error(msg);
       } finally {
-        setLoading(false);
+        if (requestId === latestRequestRef.current) {
+          setLoading(false);
+        }
       }
     },
     [isAdmin, selectedMonth, selectedYear, duration, customRange, marketFilter, departmentFilter],
@@ -355,7 +361,7 @@ export default function SurveillanceDashboardPage() {
     return <Navigate to={getSurveillanceDefaultRoute(user)} replace />;
   }
 
-  if (loading && !data) {
+  if (loading) {
     return <SurveillanceDashboardSkeleton />;
   }
 

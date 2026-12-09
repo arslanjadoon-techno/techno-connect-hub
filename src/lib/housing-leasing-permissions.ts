@@ -47,7 +47,11 @@ export const HOUSING_LEASING_PAGE_PERMISSION_KEYS: Record<string, string> = {
   "/housing-leasing/bulk-upload/rent": "housingleasing.show_leasing_bulk_upload",
   "/housing-leasing/bulk-upload/accounting": "housingleasing.show_leasing_bulk_upload",
   "/housing-leasing/bulk-upload/lease-details": "housingleasing.show_leasing_bulk_upload",
+  "/housing-leasing/utilities": "housingleasing.show_utilities",
+  "/housing-leasing/bulk-upload/utilities": "housingleasing.show_utilities",
 };
+
+export const HOUSING_LEASING_UTILITIES_WRITE_PERMISSION_KEY = "housingleasing.edit_utilities";
 
 /** The Housing Leasing Detail drill-down isn't in the map above (it's not a
  * nav/sidebar item - it's reached by clicking a row), but routes.tsx still

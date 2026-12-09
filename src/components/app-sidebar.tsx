@@ -47,8 +47,10 @@ import {
   Video,
   ClipboardCheck,
   Smartphone,
+  Zap,
   Landmark,
-  CreditCard,
+  Scale,
+  Link2,
 } from "lucide-react";
 import { canAccessAddDevices } from "@/lib/device-access";
 
@@ -223,6 +225,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
       },
       { title: "Reports", url: "/housing-leasing/reports", icon: FileSpreadsheet },
       { title: "Occupants", url: "/housing-leasing/occupants", icon: UsersIcon },
+      { title: "Manage Utilities", url: "/housing-leasing/utilities", icon: Zap },
       {
         title: "Bulk Upload",
         url: "/housing-leasing/bulk-upload/rent",
@@ -238,6 +241,11 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
             title: "Lease Details",
             url: "/housing-leasing/bulk-upload/lease-details",
             icon: FileText,
+          },
+          {
+            title: "Utilities",
+            url: "/housing-leasing/bulk-upload/utilities",
+            icon: Zap,
           },
         ],
       },
@@ -306,9 +314,11 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
     icon: Landmark,
     items: [
       { title: "Summary Report", url: "/recon/summary-report", icon: FileText },
-      { title: "Loomis Report", url: "/recon/loomis-report", icon: FileSpreadsheet },
-      { title: "Sales Report", url: "/recon/sales-report", icon: BarChart3 },
-      { title: "CardPointer", url: "/recon/card-pointer", icon: CreditCard },
+      { title: "Sales Recon", url: "/recon/sales-recon", icon: Scale },
+      { title: "Vendor Reports", url: "/recon/vendor-reports", icon: FileSpreadsheet },
+      { title: "Manual Entries", url: "/recon/manual-entries", icon: ClipboardList },
+      { title: "Uploader", url: "/recon/uploader", icon: Upload },
+      { title: "Mapping", url: "/recon/mapping", icon: Link2 },
     ],
   },
 };
@@ -770,7 +780,7 @@ export function AppSidebar() {
 
     // Surveillance Portal Role-Wise Categorization:
     // - admin: Dashboard + Request Reports + Validate and Assign + Submit Report (all 4 pages)
-    // - surveillance_manager: Request Reports + Validate and Assign (2 pages)
+    // - surveillance_manager: Dashboard + Request Reports + Validate and Assign (3 pages)
     // - state_manager, market_manager, district_manager: Request Reports only (1 page)
     // - surveillance_agent: Submit Report only (1 page)
     // - All other roles: No Access (/surveillance/no-access)
@@ -1021,11 +1031,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.2.4" className="text-[10px]">
-              v3.2.4
+            <span title="Version 3.2.5" className="text-[10px]">
+              v3.2.5
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.2.4</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.2.5</span>
           )}
         </div>
       </SidebarFooter>

@@ -43,6 +43,8 @@ export class StoresService {
         email?: string;
         phone?: string;
         address?: string;
+        techId?: string;
+        marketName?: string;
       }>
     >(STORE_API_PATHS.getStoreDropdownList);
   }
@@ -57,6 +59,7 @@ export class StoresService {
     return res;
   }
   add(payload: {
+    techId?: string;
     name: string;
     number?: string;
     address: string;

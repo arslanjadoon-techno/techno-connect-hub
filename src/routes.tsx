@@ -83,6 +83,8 @@ import HousingLeasingReportsPage from "@/pages/portals/housing-leasing/ReportsPa
 import HousingBulkUploadRentPage from "@/pages/portals/housing-leasing/BulkUploadRentPage";
 import HousingBulkUploadAccountingPage from "@/pages/portals/housing-leasing/BulkUploadAccountingPage";
 import HousingBulkUploadLeaseDetailsPage from "@/pages/portals/housing-leasing/BulkUploadLeaseDetailsPage";
+import ManageUtilitiesPage from "@/pages/portals/housing-leasing/ManageUtilitiesPage";
+import BulkUploadUtilitiesPage from "@/pages/portals/housing-leasing/BulkUploadUtilitiesPage";
 
 // ---------- Leave Portal ---------- //
 import RequestLeavePage from "@/pages/portals/leave-management/RequestLeave";
@@ -110,9 +112,14 @@ import {
 
 // ---------- Recon Portal ---------- //
 import SummaryReportPage from "@/pages/portals/recon/SummaryReportPage";
+import SalesReconPage from "@/pages/portals/recon/SalesReconPage";
 import LoomisReportPage from "@/pages/portals/recon/LoomisReportPage";
 import SalesReportPage from "@/pages/portals/recon/SalesReportPage";
 import CardPointerPage from "@/pages/portals/recon/CardPointerPage";
+import ReconUploaderPage from "@/pages/portals/recon/ReconUploaderPage";
+import ReconMappingPage from "@/pages/portals/recon/ReconMappingPage";
+import ReconDataPage from "@/pages/portals/recon/ReconDataPage";
+import ReconManualEntryPage from "@/pages/portals/recon/ReconManualEntryPage";
 
 // ---------- User manager ---------- //
 import UsersPage from "@/pages/user-manager/UsersPage";
@@ -842,6 +849,26 @@ export function AppRoutes() {
             </PortalRouteGuard>
           }
         />
+        <Route
+          path="/housing-leasing/utilities"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_utilities">
+                <ManageUtilitiesPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/housing-leasing/bulk-upload/utilities"
+          element={
+            <PortalRouteGuard portalKey="housingLeasing">
+              <PermissionRouteGuard permKey="housingleasing.show_utilities">
+                <BulkUploadUtilitiesPage />
+              </PermissionRouteGuard>
+            </PortalRouteGuard>
+          }
+        />
 
         {/* ---------- Upcoming Scheduling Portal ---------- */}
         <Route
@@ -1106,6 +1133,14 @@ export function AppRoutes() {
           }
         />
         <Route
+          path="/recon/sales-recon"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <SalesReconPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
           path="/recon/loomis-report"
           element={
             <PortalRouteGuard portalKey="recon">
@@ -1126,6 +1161,38 @@ export function AppRoutes() {
           element={
             <PortalRouteGuard portalKey="recon">
               <CardPointerPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/vendor-reports"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconDataPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/manual-entries"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconManualEntryPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/uploader"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconUploaderPage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/mapping"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconMappingPage />
             </PortalRouteGuard>
           }
         />

@@ -24,6 +24,8 @@ import type {
   SetHousingOccupantPointOfContactRequest,
   HousingAppliance,
   SaveHousingAppliancesRequest,
+  HousingUtilityRow,
+  SaveHousingUtilityRequest,
 } from "./types";
 
 /**
@@ -525,6 +527,54 @@ export class HousingLeasingService {
       method: "POST",
       body: { UnitId: data.unitId, Appliances: data.appliances },
     });
+  }
+
+  // ---------- Utilities ---------- //
+
+  async getHousingUtilities(
+    utilityType: string,
+    marketIds?: number[],
+  ): Promise<HousingUtilityRow[]> {
+    const parts = [`utilityType=${encodeURIComponent(utilityType)}`];
+    for (const id of marketIds ?? []) parts.push(`marketIds=${encodeURIComponent(id)}`);
+    const res = await fetch(
+      `${this.baseUrl}${HOUSING_LEASING_API_PATHS.getHousingUtilities}?${parts.join("&")}`,
+      { headers: this.headers() },
+    );
+    if (!res.ok) throw new Error(`Housing Leasing request failed (${res.status}: ${res.statusText})`);
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  }
+
+  async saveHousingUtility(data: SaveHousingUtilityRequest): Promise<unknown> {
+    return this.request(HOUSING_LEASING_API_PATHS.saveHousingUtility, {
+      method: "POST",
+      body: {
+        UnitId: data.unitId,
+        UtilityType: data.utilityType,
+        Vendor: data.vendor,
+        AccountNumber: data.accountNumber,
+        Username: data.username,
+        Password: data.password,
+        AutoPay: data.autoPay,
+        AccName: data.accName,
+        IsActive: data.isActive,
+      },
+    });
+  }
+
+  async bulkUploadHousingUtilities(
+    file: File,
+    utilityType: string,
+  ): Promise<Record<string, string>> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const result = await this.uploadFile<Record<string, string>>(
+      HOUSING_LEASING_API_PATHS.bulkUploadHousingUtilities,
+      formData,
+      { utilityType },
+    );
+    return result && typeof result === "object" ? result : {};
   }
 }
 
