@@ -21,7 +21,7 @@ const PAGE_ACTIONS: Record<number, number[]> = {
   [ReconPage.VendorData]: [ReconAccess.View, ReconAccess.Delete],
   [ReconPage.Mapping]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload],
   [ReconPage.ManualEntries]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload],
-  [ReconPage.SummaryReport]: [ReconAccess.View, ReconAccess.Edit],
+  [ReconPage.SummaryReport]: [ReconAccess.View],
 };
 
 export default function ReconAccessPage() {
