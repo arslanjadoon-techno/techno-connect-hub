@@ -21,7 +21,7 @@ import { ReconDateFilter } from "./components/ReconDateFilter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { ReconPage, useReconAccess } from "./useReconAccess";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 type ColumnKind = "text" | "date" | "datetime" | "money";
 
@@ -245,8 +245,9 @@ type ReconVendorKey = keyof typeof RECON_DATA_PAGES;
 const FILE_TYPE_IDS: Record<ReconVendorKey, number> = { loomis: 1, cardPoint: 2, salesReport: 3, superior: 4, brinks: 5, twg: 6, bank: 7, clover: 8, pioneer: 9, batchClosing: 10 };
 
 export default function ReconDataPage() {
-  const access = useReconAccess(ReconPage.VendorData);
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");
+  const access = useReconAccess(ReconPage.VendorData, vendorKey);
+  const vendorKeys = (Object.keys(RECON_DATA_PAGES) as ReconVendorKey[]).filter((key) => access.canItem(ReconPage.VendorData, ReconAccess.View, key));
   const config: ReconDataPageConfig = RECON_DATA_PAGES[vendorKey];
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
@@ -272,6 +273,10 @@ export default function ReconDataPage() {
       setLoading(false);
     }
   }, [config, dateRange]);
+
+  useEffect(() => {
+    if (access.loaded && vendorKeys.length && !vendorKeys.includes(vendorKey)) setVendorKey(vendorKeys[0]);
+  }, [access.loaded, vendorKeys.join(), vendorKey]);
 
   useEffect(() => {
     setSearch("");
@@ -374,9 +379,9 @@ export default function ReconDataPage() {
             <SelectValue placeholder="Vendor" />
           </SelectTrigger>
           <SelectContent>
-            {Object.entries(RECON_DATA_PAGES).map(([key, page]) => (
+            {vendorKeys.map((key) => (
               <SelectItem key={key} value={key}>
-                {page.title}
+                {RECON_DATA_PAGES[key].title}
               </SelectItem>
             ))}
           </SelectContent>
