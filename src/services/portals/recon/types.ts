@@ -288,3 +288,25 @@ export interface ReconAdjustmentDetail extends ReconAdjustmentDetailLine {
   baseAmount: number;
   remarks: string | null;
 }
+
+export interface ReconAccessItem {
+  pageTypeId: number;
+  accessTypeId: number;
+}
+
+export interface ReconUserAccess {
+  isAdmin: boolean;
+  access: ReconAccessItem[];
+}
+
+export interface ReconAccessTypes {
+  pageTypes: ReconMappingType[];
+  accessTypes: ReconMappingType[];
+}
+
+export interface ReconUser {
+  id: number;
+  fullName: string;
+  email: string;
+  isAdmin: boolean;
+}

@@ -39,6 +39,7 @@ import {
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
 import { ClipboardList, Download, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { ReconPage, useReconAccess } from "./useReconAccess";
 
 type FieldKey = Exclude<keyof ReconManualEntryRequest, "entryType">;
 type FieldKind = "text" | "date" | "number" | "money";
@@ -92,6 +93,7 @@ function formatValue(value: unknown, kind: FieldKind = "text"): string {
 }
 
 export default function ReconManualEntryPage() {
+  const access = useReconAccess(ReconPage.ManualEntries);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [entryTypes, setEntryTypes] = useState<ReconMappingType[]>([]);
   const [entryTypeId, setEntryTypeId] = useState("");
@@ -226,21 +228,21 @@ export default function ReconManualEntryPage() {
       accessor: (r: ReconManualEntry) => formatValue(r[f], FIELDS[f].kind) || "—",
       sum: FIELDS[f].kind === "money" || FIELDS[f].kind === "number" ? (total: number) => formatValue(total, FIELDS[f].kind) : undefined,
     })),
-    {
+    ...(access.edit || access.remove ? [{
       key: "actions",
       header: "",
       className: "whitespace-nowrap text-right",
-      accessor: (r) => (
+      accessor: (r: ReconManualEntry) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
+          {access.edit && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
             <Pencil className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)}>
+          </Button>}
+          {access.remove && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)}>
             <Trash2 className="h-4 w-4" />
-          </Button>
+          </Button>}
         </div>
       ),
-    },
+    }] : []),
   ];
 
   return (
@@ -259,12 +261,12 @@ export default function ReconManualEntryPage() {
           <Button variant="outline" size="sm" onClick={handleDownloadTemplate} disabled={!selectedType}>
             <Download className="mr-1.5 h-4 w-4" /> Download Template
           </Button>
-          <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
+          {access.upload && <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
             {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} Upload Excel
-          </Button>
-          <Button size="sm" onClick={openAdd} disabled={!selectedType}>
+          </Button>}
+          {access.add && <Button size="sm" onClick={openAdd} disabled={!selectedType}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Entry
-          </Button>
+          </Button>}
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0])} />
         </div>
       </div>

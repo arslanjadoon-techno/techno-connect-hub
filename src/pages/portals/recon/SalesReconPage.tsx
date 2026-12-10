@@ -18,6 +18,7 @@ import { ReconColumnReport, type ReportRow } from "./components/ReconColumnRepor
 import { usersService } from "@/services/user-manager/users.service";
 import { BadgeCheck, Banknote, Check, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
+import { ReconPage, useReconAccess } from "./useReconAccess";
 
 const TOLERANCE = 3;
 const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
@@ -154,6 +155,7 @@ const th = "whitespace-nowrap border px-2 py-2 text-right text-xs font-semibold"
 const td = "whitespace-nowrap border px-2 py-1.5 text-right tabular-nums";
 
 export default function SalesReconPage() {
+  const access = useReconAccess(ReconPage.SalesRecon);
   const [mode, setMode] = useState<Mode>("Cash");
   const config = MODES[mode];
   const [rows, setRows] = useState<ReconRow[]>([]);
@@ -492,9 +494,9 @@ export default function SalesReconPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={visibleRows.length === 0}>
+          {access.export && <Button variant="outline" size="sm" onClick={handleExport} disabled={visibleRows.length === 0}>
             <Download className="mr-1.5 h-4 w-4" /> Export Excel
-          </Button>
+          </Button>}
           <Button variant="outline" size="sm" onClick={() => void loadRows(true)} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
@@ -691,6 +693,7 @@ export default function SalesReconPage() {
         preview={previewSplit}
         onAddType={addAdjustmentType}
         onClose={() => setPanel(null)}
+        access={access}
       />
     </div>
   );

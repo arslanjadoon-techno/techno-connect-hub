@@ -375,4 +375,9 @@ export const RECON_API_PATHS = {
   deleteFileData: "/api/recon/DeleteFileData",
   updateMapping: "/api/recon/UpdateMapping",
   deleteMapping: "/api/recon/DeleteMapping",
+  getCurrentReconUserAccess: "/api/recon/GetCurrentReconUserAccess",
+  getReconAccessTypes: "/api/recon/GetReconAccessTypes",
+  getReconUsers: "/api/recon/GetReconUsers",
+  getReconUserAccessByUserId: "/api/recon/GetReconUserAccessByUserId",
+  saveUserAccess: "/api/recon/SaveUserAccess",
 } as const;

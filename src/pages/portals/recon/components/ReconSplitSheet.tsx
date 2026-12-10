@@ -68,6 +68,7 @@ interface Props {
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   onAddType: (name: string) => Promise<AdjustmentType>;
   onClose: () => void;
+  access: { add: boolean; edit: boolean; remove: boolean };
 }
 
 const num = (value: unknown) => Number(value) || 0;
@@ -79,7 +80,8 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
-export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, stores, rowKeys, onSave, preview, onAddType, onClose }: Props) {
+export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, stores, rowKeys, onSave, preview, onAddType, onClose, access }: Props) {
+  const canOpen = (f: string) => (splits[f] ? access.edit || access.remove : access.add);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
   const [remarks, setRemarks] = useState("");
@@ -185,7 +187,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     <td className={cn("border px-2 py-1.5 text-right tabular-nums", c.adjustment && "font-medium text-amber-600 dark:text-amber-400")}>{money(c.adjustment)}</td>
                     <td className="border px-2 py-1.5 text-right font-semibold tabular-nums">{money(round2(c.uploaded + c.adjustment))}</td>
                     <td className="border px-1 text-center">
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(c.field)} title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+                      {canOpen(c.field) && <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(c.field)} title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>}
                     </td>
                   </tr>
                 ))}
@@ -213,7 +215,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             </div>
 
             <div className="mt-4 flex justify-end">
-              <Button onClick={() => startEdit(field)} disabled={!cell}><Pencil className="mr-1.5 h-4 w-4" /> Edit {cell?.label}</Button>
+              {canOpen(field) && <Button onClick={() => startEdit(field)} disabled={!cell}><Pencil className="mr-1.5 h-4 w-4" /> Edit {cell?.label}</Button>}
             </div>
       </SheetContent>
 
@@ -315,10 +317,10 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             <Textarea placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={4} className="text-sm" />
 
             <div className="flex justify-between gap-2">
-              {splits[field] ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => setConfirmRemove(true)}>Remove adjustment</Button> : <span />}
+              {splits[field] && access.remove ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => setConfirmRemove(true)}>Remove adjustment</Button> : <span />}
               <div className="flex gap-2">
                 <Button variant="outline" disabled={saving} onClick={() => setLines(null)}>Cancel</Button>
-                <Button onClick={save} disabled={!balanced || missingEmployee || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>
+                {(splits[field] ? access.edit : access.add) && <Button onClick={save} disabled={!balanced || missingEmployee || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>}
               </div>
             </div>
           </div>

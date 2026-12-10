@@ -28,6 +28,7 @@ import { reconAdminService } from "@/services/portals/recon";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ArrowRightLeft, Check, ChevronsUpDown, Download, Loader2, Pencil, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
+import { ReconPage, useReconAccess } from "./useReconAccess";
 
 type ColumnKind = "text" | "date" | "money";
 
@@ -174,6 +175,7 @@ function formatValue(value: unknown, kind: ColumnKind = "text"): string {
 }
 
 export default function SummaryReportPage() {
+  const access = useReconAccess(ReconPage.SummaryReport);
   const [viewKey, setViewKey] = useState<ReconViewKey>("recon");
   const view = RECON_VIEWS[viewKey];
   const [rows, setRows] = useState<ReconRow[]>([]);
@@ -265,7 +267,7 @@ export default function SummaryReportPage() {
         ),
       sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
     })),
-    ...(viewKey === "recon"
+    ...(viewKey === "recon" && access.edit
       ? [{
           key: "actions",
           header: "",
@@ -297,9 +299,9 @@ export default function SummaryReportPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleExport} disabled={filteredRows.length === 0}>
+          {access.export && <Button variant="outline" size="sm" onClick={handleExport} disabled={filteredRows.length === 0}>
             <Download className="mr-1.5 h-4 w-4" /> Export Excel
-          </Button>
+          </Button>}
           <Button variant="outline" size="sm" onClick={() => void loadRows()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>

@@ -1,6 +1,10 @@
 import { HttpClient, type ApiEnvelope } from "@/services/http";
 import { RECON_API_BASE_URL, RECON_API_PATHS } from "@/lib/config";
 import type {
+  ReconAccessItem,
+  ReconAccessTypes,
+  ReconUserAccess,
+  ReconUser,
   ReconAdjustmentDetail,
   ReconAdjustmentDetailRequest,
   ReconFileType,
@@ -162,6 +166,31 @@ export class ReconAdminService {
 
   async deleteMapping(id: number): Promise<void> {
     await this.http.delete(`${RECON_API_PATHS.deleteMapping}/${id}`);
+  }
+
+  async getCurrentReconUserAccess(): Promise<ReconUserAccess> {
+    const response = await this.http.get<ReconUserAccess>(RECON_API_PATHS.getCurrentReconUserAccess);
+    return response.data;
+  }
+
+  async getReconAccessTypes(): Promise<ReconAccessTypes> {
+    const response = await this.http.get<ReconAccessTypes>(RECON_API_PATHS.getReconAccessTypes);
+    return response.data;
+  }
+
+  async getReconUsers(): Promise<ReconUser[]> {
+    const response = await this.http.get<ReconUser[]>(RECON_API_PATHS.getReconUsers);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async getReconUserAccessByUserId(userId: number): Promise<ReconUserAccess> {
+    const response = await this.http.get<ReconUserAccess>(RECON_API_PATHS.getReconUserAccessByUserId, { userId });
+    return response.data;
+  }
+
+  async saveUserAccess(userId: number, access: ReconAccessItem[]): Promise<string> {
+    const response = await this.http.post(RECON_API_PATHS.saveUserAccess, { userId, access });
+    return response.message;
   }
 }
 
