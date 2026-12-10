@@ -68,7 +68,7 @@ interface Props {
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   onAddType: (name: string) => Promise<AdjustmentType>;
   onClose: () => void;
-  access: { add: boolean; edit: boolean; remove: boolean };
+  access: { canEdit: (field: string) => boolean };
 }
 
 const num = (value: unknown) => Number(value) || 0;
@@ -81,7 +81,7 @@ function money(value: number): string {
 }
 
 export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, stores, rowKeys, onSave, preview, onAddType, onClose, access }: Props) {
-  const canOpen = (f: string) => (splits[f] ? access.edit || access.remove : access.add);
+  const canOpen = (f: string) => access.canEdit(f);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
   const [remarks, setRemarks] = useState("");
@@ -89,9 +89,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [addingType, setAddingType] = useState<number | null>(null);
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [employeePicker, setEmployeePicker] = useState<number | null>(null);
   const [employees, setEmployees] = useState<BackendUser[] | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const cell = cells.find((c) => c.field === field);
   const typeName = (id: string) => types.find((t) => String(t.id) === id)?.name ?? "";
@@ -317,10 +317,10 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             <Textarea placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={4} className="text-sm" />
 
             <div className="flex justify-between gap-2">
-              {splits[field] && access.remove ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => setConfirmRemove(true)}>Remove adjustment</Button> : <span />}
+              {splits[field] ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => setConfirmRemove(true)}>Remove adjustment</Button> : <span />}
               <div className="flex gap-2">
                 <Button variant="outline" disabled={saving} onClick={() => setLines(null)}>Cancel</Button>
-                {(splits[field] ? access.edit : access.add) && <Button onClick={save} disabled={!balanced || missingEmployee || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>}
+                <Button onClick={save} disabled={!balanced || missingEmployee || saving}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {saving ? "Saving..." : "Save"}</Button>
               </div>
             </div>
           </div>

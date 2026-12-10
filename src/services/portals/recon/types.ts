@@ -292,6 +292,7 @@ export interface ReconAdjustmentDetail extends ReconAdjustmentDetailLine {
 export interface ReconAccessItem {
   pageTypeId: number;
   accessTypeId: number;
+  fieldTypeId?: number | null;
 }
 
 export interface ReconUserAccess {

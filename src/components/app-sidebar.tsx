@@ -75,7 +75,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
-import { RECON_PAGE_URLS, ReconAccess, useReconAccess } from "@/pages/portals/recon/useReconAccess";
+import { RECON_PAGE_URLS, useReconAccess } from "@/pages/portals/recon/useReconAccess";
 import { useTheme } from "@/lib/theme";
 import { hasOtpAccess, hasPortalAccess } from "@/lib/otp-access";
 import { LEASING_PAGE_PERMISSION_KEYS } from "@/lib/leasing-permissions";
@@ -731,7 +731,7 @@ export function AppSidebar() {
     if (key === "recon") {
       return {
         ...master,
-        items: master.items.filter((i) => (i.url === "/recon/access-management" ? reconAccess.isAdmin : !reconAccess.loaded || reconAccess.can(RECON_PAGE_URLS[i.url], ReconAccess.View))),
+        items: master.items.filter((i) => (i.url === "/recon/access-management" ? reconAccess.isAdmin : !reconAccess.loaded || reconAccess.canViewAny(RECON_PAGE_URLS[i.url]))),
       };
     }
 

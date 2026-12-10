@@ -299,9 +299,9 @@ export default function SummaryReportPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          {access.export && <Button variant="outline" size="sm" onClick={handleExport} disabled={filteredRows.length === 0}>
+          <Button variant="outline" size="sm" onClick={handleExport} disabled={filteredRows.length === 0}>
             <Download className="mr-1.5 h-4 w-4" /> Export Excel
-          </Button>}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void loadRows()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>

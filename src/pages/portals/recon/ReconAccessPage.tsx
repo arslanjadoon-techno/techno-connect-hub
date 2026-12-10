@@ -7,23 +7,24 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { reconAdminService, type ReconAccessTypes, type ReconUser } from "@/services/portals/recon";
 import { cn } from "@/lib/utils";
-import { Check, ChevronsUpDown, Loader2, RotateCcw, Save, ShieldCheck } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, RotateCcw, Save, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import { ReconAccess, ReconPage } from "./useReconAccess";
+import { ReconAccess, ReconPage, SALES_RECON_PAGE_IDS } from "./useReconAccess";
+import { FIELD_TYPE_IDS } from "./salesReconConfig";
+import { SalesReconAccessDialog, VIEWS, accessKey } from "./components/SalesReconAccessDialog";
+
+const SALES_ACTIONS: number[] = [ReconAccess.View, ReconAccess.Edit];
 
 const PAGE_ACTIONS: Record<number, number[]> = {
   [ReconPage.Uploader]: [ReconAccess.View, ReconAccess.Upload],
-  [ReconPage.VendorData]: [ReconAccess.View, ReconAccess.Delete, ReconAccess.Export],
+  [ReconPage.VendorData]: [ReconAccess.View, ReconAccess.Delete],
   [ReconPage.Mapping]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload],
   [ReconPage.ManualEntries]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload],
-  [ReconPage.SummaryReport]: [ReconAccess.View, ReconAccess.Edit, ReconAccess.Export],
-  [ReconPage.SalesRecon]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Export],
+  [ReconPage.SummaryReport]: [ReconAccess.View, ReconAccess.Edit],
   [ReconPage.SalesReport]: [ReconAccess.View],
   [ReconPage.CardPointReport]: [ReconAccess.View],
   [ReconPage.LoomisReport]: [ReconAccess.View],
 };
-
-const accessKey = (pageTypeId: number, accessTypeId: number) => `${pageTypeId}-${accessTypeId}`;
 
 export default function ReconAccessPage() {
   const [types, setTypes] = useState<ReconAccessTypes>({ pageTypes: [], accessTypes: [] });
@@ -34,6 +35,7 @@ export default function ReconAccessPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
 
   useEffect(() => {
     Promise.all([reconAdminService.getReconAccessTypes(), reconAdminService.getReconUsers()])
@@ -51,7 +53,7 @@ export default function ReconAccessPage() {
     setLoading(true);
     reconAdminService.getReconUserAccessByUserId(userId)
       .then((data) => {
-        const keys = new Set(data.access.map((x) => accessKey(x.pageTypeId, x.accessTypeId)));
+        const keys = new Set(data.access.map((x) => accessKey(x.pageTypeId, x.accessTypeId, x.fieldTypeId)));
         setSaved(keys);
         setSelected(new Set(keys));
       })
@@ -73,6 +75,21 @@ export default function ReconAccessPage() {
     });
   };
 
+  const applySalesAccess = (keys: Set<string>) => setSelected((prev) => new Set([...[...prev].filter((k) => !SALES_RECON_PAGE_IDS.includes(Number(k.split("-")[0]))), ...keys]));
+
+  const salesKeys = (accessTypeId: number) => VIEWS.flatMap((v) => (accessTypeId === ReconAccess.Edit ? v.fields.map(([field]) => accessKey(v.page, accessTypeId, FIELD_TYPE_IDS[field])) : [accessKey(v.page, accessTypeId)]));
+
+  const checkState = (keys: string[]) => (keys.every((k) => selected.has(k)) ? true : keys.some((k) => selected.has(k)) ? "indeterminate" : false);
+
+  const toggleSales = (accessTypeIds: number[], checked: boolean) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!checked && accessTypeIds.includes(ReconAccess.View)) [...next].filter((k) => SALES_RECON_PAGE_IDS.includes(Number(k.split("-")[0]))).forEach((k) => next.delete(k));
+      else accessTypeIds.flatMap(salesKeys).concat(checked ? salesKeys(ReconAccess.View) : []).forEach((k) => (checked ? next.add(k) : next.delete(k)));
+      return next;
+    });
+  };
+
   const toggleRow = (pageTypeId: number, checked: boolean) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -86,8 +103,8 @@ export default function ReconAccessPage() {
     try {
       setSaving(true);
       const access = [...selected].map((k) => {
-        const [pageTypeId, accessTypeId] = k.split("-").map(Number);
-        return { pageTypeId, accessTypeId };
+        const [pageTypeId, accessTypeId, fieldTypeId] = k.split("-");
+        return { pageTypeId: Number(pageTypeId), accessTypeId: Number(accessTypeId), fieldTypeId: fieldTypeId ? Number(fieldTypeId) : null };
       });
       toast.success(await reconAdminService.saveUserAccess(userId, access));
       setSaved(new Set(selected));
@@ -176,7 +193,34 @@ export default function ReconAccessPage() {
                 </tr>
               </thead>
               <tbody>
-                {types.pageTypes.map((p) => {
+                {types.pageTypes.filter((p) => !SALES_RECON_PAGE_IDS.includes(p.id) || p.id === ReconPage.SalesReconCashReconciled).map((p) => {
+                  if (p.id === ReconPage.SalesReconCashReconciled) {
+                    const salesAll = SALES_ACTIONS.flatMap(salesKeys);
+                    return (
+                      <tr key={p.id} className="border-t hover:bg-muted/30">
+                        <td className="px-4 py-2.5 font-medium">
+                          <span className="inline-flex items-center gap-1.5">
+                            Sales Recon
+                            <button type="button" title="Detailed access (Cash / Card, columns)" disabled={readOnly} onClick={() => setSalesOpen(true)} className="rounded p-1 text-muted-foreground hover:bg-primary/10 hover:text-primary disabled:pointer-events-none disabled:opacity-40">
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                            </button>
+                          </span>
+                        </td>
+                        {types.accessTypes.map((a) => (
+                          <td key={a.id} className="px-4 py-2.5 text-center">
+                            {SALES_ACTIONS.includes(a.id) ? (
+                              <Checkbox className="mx-auto" checked={user.isAdmin || checkState(salesKeys(a.id))} disabled={readOnly} onCheckedChange={(checked) => toggleSales([a.id], checked === true)} />
+                            ) : (
+                              <span className="text-muted-foreground/40">–</span>
+                            )}
+                          </td>
+                        ))}
+                        <td className="px-4 py-2.5 text-center">
+                          <Checkbox className="mx-auto" checked={user.isAdmin || checkState(salesAll)} disabled={readOnly} onCheckedChange={(checked) => toggleSales(SALES_ACTIONS, checked === true)} />
+                        </td>
+                      </tr>
+                    );
+                  }
                   const actions = PAGE_ACTIONS[p.id] ?? [ReconAccess.View];
                   const rowAll = actions.every((a) => selected.has(accessKey(p.id, a)));
                   return (
@@ -202,6 +246,8 @@ export default function ReconAccessPage() {
           </div>
         )}
       </Card>
+
+      <SalesReconAccessDialog open={salesOpen} userName={user?.fullName ?? ""} value={selected} onApply={applySalesAccess} onClose={() => setSalesOpen(false)} />
     </div>
   );
 }

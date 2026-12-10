@@ -118,7 +118,7 @@ import ReconMappingPage from "@/pages/portals/recon/ReconMappingPage";
 import ReconDataPage from "@/pages/portals/recon/ReconDataPage";
 import ReconManualEntryPage from "@/pages/portals/recon/ReconManualEntryPage";
 import ReconAccessPage from "@/pages/portals/recon/ReconAccessPage";
-import { ReconPage, ReconPageGuard } from "@/pages/portals/recon/useReconAccess";
+import { ReconPage, ReconPageGuard, SALES_RECON_PAGE_IDS } from "@/pages/portals/recon/useReconAccess";
 
 // ---------- User manager ---------- //
 import UsersPage from "@/pages/user-manager/UsersPage";
@@ -1097,7 +1097,7 @@ export function AppRoutes() {
           path="/recon/summary-report"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.SummaryReport}><SummaryReportPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.SummaryReport]}><SummaryReportPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1105,7 +1105,7 @@ export function AppRoutes() {
           path="/recon/sales-recon"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.SalesRecon}><SalesReconPage /></ReconPageGuard>
+              <ReconPageGuard pages={SALES_RECON_PAGE_IDS}><SalesReconPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1113,7 +1113,7 @@ export function AppRoutes() {
           path="/recon/loomis-report"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.LoomisReport}><LoomisReportPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.LoomisReport]}><LoomisReportPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1121,7 +1121,7 @@ export function AppRoutes() {
           path="/recon/sales-report"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.SalesReport}><SalesReportPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.SalesReport]}><SalesReportPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1129,7 +1129,7 @@ export function AppRoutes() {
           path="/recon/card-pointer"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.CardPointReport}><CardPointerPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.CardPointReport]}><CardPointerPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1137,7 +1137,7 @@ export function AppRoutes() {
           path="/recon/vendor-reports"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.VendorData}><ReconDataPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.VendorData]}><ReconDataPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1145,7 +1145,7 @@ export function AppRoutes() {
           path="/recon/manual-entries"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.ManualEntries}><ReconManualEntryPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.ManualEntries]}><ReconManualEntryPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1153,7 +1153,7 @@ export function AppRoutes() {
           path="/recon/uploader"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.Uploader}><ReconUploaderPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.Uploader]}><ReconUploaderPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
@@ -1161,7 +1161,7 @@ export function AppRoutes() {
           path="/recon/mapping"
           element={
             <PortalRouteGuard portalKey="recon">
-              <ReconPageGuard page={ReconPage.Mapping}><ReconMappingPage /></ReconPageGuard>
+              <ReconPageGuard pages={[ReconPage.Mapping]}><ReconMappingPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />

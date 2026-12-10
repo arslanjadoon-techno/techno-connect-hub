@@ -18,36 +18,12 @@ import { ReconColumnReport, type ReportRow } from "./components/ReconColumnRepor
 import { usersService } from "@/services/user-manager/users.service";
 import { BadgeCheck, Banknote, Check, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
-import { ReconPage, useReconAccess } from "./useReconAccess";
+import { ReconAccess, SALES_RECON_PAGES, useReconAccess } from "./useReconAccess";
+import { FIELD_TYPE_IDS, MANUAL_FIELDS, MODES, OTHER, salesReconFields, salesReconManualLabels, type ManualField, type Mode, type SalesReconView } from "./salesReconConfig";
 
 const TOLERANCE = 3;
 const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
-const MANUAL_FIELDS = ["chargeback", "expense", "short", "over", "cashInHand"] as const;
-const OTHER = "otherAdjustment";
 
-const MODES = {
-  Cash: {
-    salesParts: [["cashSales", "Cash Sale (RTPOS)"], ["batchClosing", "Batch Closing"]],
-    salesLabel: "Cash Sales",
-    sources: [["loomis", "Loomis", true], ["twg", "TWG", true], ["brinks", "Brinks", true], ["superior", "Tidel", false], ["envelope", "Envelope", false]],
-    handGroup: ["superior", "envelope"] as readonly string[],
-    expense: true,
-    banks: [["loomis", "loomisBank"], ["twg", "twgBank"], ["brinks", "brinksBank"], ["superior", "superior"]],
-    cashInHand: true,
-  },
-  Card: {
-    salesParts: [["cardSales", "Card Sales (RTPOS)"]],
-    salesLabel: "Card Sales",
-    sources: [["cardPoint", "CardPoint", true], ["pioneer", "Pioneer", false], ["clover", "Clover", true]],
-    handGroup: [] as readonly string[],
-    expense: true,
-    banks: [["cardPoint", "cardPointBank"], ["clover", "cloverBank"]],
-    cashInHand: true,
-  },
-} as const;
-
-type Mode = keyof typeof MODES;
-type ManualField = (typeof MANUAL_FIELDS)[number];
 type ManualValues = Record<ManualField, string>;
 type CashStatus = "Pending" | "Reconciled";
 type BankStatus = "Pending" | "Verified" | "-";
@@ -155,7 +131,7 @@ const th = "whitespace-nowrap border px-2 py-2 text-right text-xs font-semibold"
 const td = "whitespace-nowrap border px-2 py-1.5 text-right tabular-nums";
 
 export default function SalesReconPage() {
-  const access = useReconAccess(ReconPage.SalesRecon);
+  const access = useReconAccess();
   const [mode, setMode] = useState<Mode>("Cash");
   const config = MODES[mode];
   const [rows, setRows] = useState<ReconRow[]>([]);
@@ -175,7 +151,17 @@ export default function SalesReconPage() {
   const [showBankSource, setShowBankSource] = useState(false);
   const [showSourceHand, setShowSourceHand] = useState(false);
   const [showBanks, setShowBanks] = useState(false);
-  const [view, setView] = useState<"Reconciled" | "Verified">("Reconciled");
+  const [view, setView] = useState<SalesReconView>("Reconciled");
+  const pageId = SALES_RECON_PAGES[mode][view];
+  const canView = (m: Mode, v: SalesReconView) => access.can(SALES_RECON_PAGES[m][v], ReconAccess.View);
+  useEffect(() => {
+    if (!access.loaded || canView(mode, view)) return;
+    const next = (["Cash", "Card"] as Mode[]).flatMap((m) => (["Reconciled", "Verified"] as SalesReconView[]).map((v) => [m, v] as const)).find(([m, v]) => canView(m, v));
+    if (next) {
+      setMode(next[0]);
+      setView(next[1]);
+    }
+  }, [access.loaded, mode, view]);
   const [pageSize, setPageSize] = useState(100);
   const [adjustmentTypes, setAdjustmentTypes] = useState<ReconMappingType[]>([]);
   const [splits, setSplits] = useState<Record<string, Record<string, Split>>>({});
@@ -275,7 +261,7 @@ export default function SalesReconPage() {
       {open ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />} {label}
     </button>
   );
-  const manualLabels = [["CHARGEBACK", "chargeback"], ...(config.expense ? [["EXPENSE", "expense"]] : []), ["SHORT", "short"], ["OVER", "over"]] as [string, ManualField][];
+  const manualLabels = salesReconManualLabels(mode);
 
   const handleExport = () => {
     const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
@@ -302,9 +288,7 @@ export default function SalesReconPage() {
   const panelRow = panel ? displayRows.find((r) => r.key === panel.key) : undefined;
   const panelOriginal = panel ? rows.find((r) => r.key === panel.key) : undefined;
   const splitTypes = adjustmentTypes;
-  const panelFields: [string, string][] = view === "Verified"
-    ? [...config.sources.filter(([key]) => config.handGroup.includes(key)).map(([key, label]) => [key, label] as [string, string]), ...config.banks.filter(([key, bankKey]) => key !== bankKey).map(([key, bankKey]) => [bankKey, `${sourceLabel(key)} Bank`] as [string, string]), ...(config.cashInHand ? [["cashInHand", "Cash in Hand"] as [string, string]] : [])]
-    : [...config.salesParts.slice(1).map(([key, label]) => [key, label] as [string, string]), ...config.sources.map(([key, label]) => [key, label] as [string, string]), ...manualLabels.map(([label, field]) => [field, label.charAt(0) + label.slice(1).toLowerCase()] as [string, string]), [OTHER, "Other Adjustment"]];
+  const panelFields = salesReconFields(mode, view);
   const panelIncoming = panel ? Object.entries(splits).flatMap(([splitKey, fields]) => {
     const [splitMode, rowKey] = splitKey.split("#");
     if (splitMode !== mode || rowKey === panel.key) return [];
@@ -494,9 +478,9 @@ export default function SalesReconPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          {access.export && <Button variant="outline" size="sm" onClick={handleExport} disabled={visibleRows.length === 0}>
+          <Button variant="outline" size="sm" onClick={handleExport} disabled={visibleRows.length === 0}>
             <Download className="mr-1.5 h-4 w-4" /> Export Excel
-          </Button>}
+          </Button>
           <Button variant="outline" size="sm" onClick={() => void loadRows(true)} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
@@ -507,14 +491,14 @@ export default function SalesReconPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)}>
           <TabsList className={tabList}>
-            <TabsTrigger value="Cash" className={tabTrigger}><Banknote className="h-4 w-4" /> Cash</TabsTrigger>
-            <TabsTrigger value="Card" className={tabTrigger}><CreditCard className="h-4 w-4" /> Card</TabsTrigger>
+            {(canView("Cash", "Reconciled") || canView("Cash", "Verified")) && <TabsTrigger value="Cash" className={tabTrigger}><Banknote className="h-4 w-4" /> Cash</TabsTrigger>}
+            {(canView("Card", "Reconciled") || canView("Card", "Verified")) && <TabsTrigger value="Card" className={tabTrigger}><CreditCard className="h-4 w-4" /> Card</TabsTrigger>}
           </TabsList>
         </Tabs>
-        <Tabs value={view} onValueChange={(value) => setView(value as "Reconciled" | "Verified")}>
+        <Tabs value={view} onValueChange={(value) => setView(value as SalesReconView)}>
           <TabsList className={tabList}>
-            <TabsTrigger value="Reconciled" className={tabTrigger}><Scale className="h-4 w-4" /> Reconciled</TabsTrigger>
-            <TabsTrigger value="Verified" className={tabTrigger}><BadgeCheck className="h-4 w-4" /> Verified Report</TabsTrigger>
+            {canView(mode, "Reconciled") && <TabsTrigger value="Reconciled" className={tabTrigger}><Scale className="h-4 w-4" /> Reconciled</TabsTrigger>}
+            {canView(mode, "Verified") && <TabsTrigger value="Verified" className={tabTrigger}><BadgeCheck className="h-4 w-4" /> Verified Report</TabsTrigger>}
           </TabsList>
         </Tabs>
       </div>
@@ -693,7 +677,7 @@ export default function SalesReconPage() {
         preview={previewSplit}
         onAddType={addAdjustmentType}
         onClose={() => setPanel(null)}
-        access={access}
+        access={{ canEdit: (field) => access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) }}
       />
     </div>
   );
