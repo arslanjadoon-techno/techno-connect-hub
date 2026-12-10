@@ -28,6 +28,7 @@ import { reconAdminService } from "@/services/portals/recon";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ArrowRightLeft, Check, ChevronsUpDown, Download, Loader2, Pencil, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
+import { ReconPage, useReconAccess } from "./useReconAccess";
 
 type ColumnKind = "text" | "date" | "money";
 
@@ -174,6 +175,7 @@ function formatValue(value: unknown, kind: ColumnKind = "text"): string {
 }
 
 export default function SummaryReportPage() {
+  const access = useReconAccess(ReconPage.SummaryReport);
   const [viewKey, setViewKey] = useState<ReconViewKey>("recon");
   const view = RECON_VIEWS[viewKey];
   const [rows, setRows] = useState<ReconRow[]>([]);
@@ -265,7 +267,7 @@ export default function SummaryReportPage() {
         ),
       sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
     })),
-    ...(viewKey === "recon"
+    ...(viewKey === "recon" && access.edit
       ? [{
           key: "actions",
           header: "",

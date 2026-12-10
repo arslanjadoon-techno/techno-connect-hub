@@ -21,6 +21,7 @@ import { ReconDateFilter } from "./components/ReconDateFilter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 type ColumnKind = "text" | "date" | "datetime" | "money";
 
@@ -245,6 +246,8 @@ const FILE_TYPE_IDS: Record<ReconVendorKey, number> = { loomis: 1, cardPoint: 2,
 
 export default function ReconDataPage() {
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");
+  const access = useReconAccess(ReconPage.VendorData, vendorKey);
+  const vendorKeys = (Object.keys(RECON_DATA_PAGES) as ReconVendorKey[]).filter((key) => access.canItem(ReconPage.VendorData, ReconAccess.View, key));
   const config: ReconDataPageConfig = RECON_DATA_PAGES[vendorKey];
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [loading, setLoading] = useState(true);
@@ -270,6 +273,10 @@ export default function ReconDataPage() {
       setLoading(false);
     }
   }, [config, dateRange]);
+
+  useEffect(() => {
+    if (access.loaded && vendorKeys.length && !vendorKeys.includes(vendorKey)) setVendorKey(vendorKeys[0]);
+  }, [access.loaded, vendorKeys.join(), vendorKey]);
 
   useEffect(() => {
     setSearch("");
@@ -360,9 +367,9 @@ export default function ReconDataPage() {
           <Button variant="outline" size="sm" onClick={() => void loadRecords()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
-          <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
+          {access.remove && <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
             {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -372,9 +379,9 @@ export default function ReconDataPage() {
             <SelectValue placeholder="Vendor" />
           </SelectTrigger>
           <SelectContent>
-            {Object.entries(RECON_DATA_PAGES).map(([key, page]) => (
+            {vendorKeys.map((key) => (
               <SelectItem key={key} value={key}>
-                {page.title}
+                {RECON_DATA_PAGES[key].title}
               </SelectItem>
             ))}
           </SelectContent>

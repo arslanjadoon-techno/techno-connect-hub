@@ -37,6 +37,7 @@ import {
 } from "@/services/portals/recon";
 import { Download, Link2, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 const MAPPING_KEY_LABELS: Record<string, string> = {
   Loomis: "Serial",
@@ -69,6 +70,8 @@ const EMPTY_FORM: ReconMappingRequest = {
 export default function ReconMappingPage() {
   const [mappingTypes, setMappingTypes] = useState<ReconMappingType[]>([]);
   const [mappingTypeId, setMappingTypeId] = useState<string>("");
+  const access = useReconAccess(ReconPage.Mapping, mappingTypeId);
+  const allowedTypes = mappingTypes.filter((type) => access.canItem(ReconPage.Mapping, ReconAccess.View, String(type.id)));
   const [mappings, setMappings] = useState<ReconMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -88,6 +91,10 @@ export default function ReconMappingPage() {
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Failed to load mapping types."));
   }, []);
+
+  useEffect(() => {
+    if (access.loaded && allowedTypes.length && !allowedTypes.some((type) => String(type.id) === mappingTypeId)) setMappingTypeId(String(allowedTypes[0].id));
+  }, [access.loaded, allowedTypes.map((type) => type.id).join(), mappingTypeId]);
 
   const loadMappings = useCallback(async () => {
     if (!mappingTypeId) return;
@@ -217,16 +224,16 @@ export default function ReconMappingPage() {
       className: "whitespace-nowrap text-right",
       accessor: (r) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
+          {access.edit && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
             <Pencil className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)}>
+          </Button>}
+          {access.remove && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)}>
             <Trash2 className="h-4 w-4" />
-          </Button>
+          </Button>}
         </div>
       ),
     },
-  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key)), [keyLabel, storeNameLabel, selectedType?.name]);
+  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove]);
 
   const mappingTable = useMemo(() => (
     <DataTable<ReconMapping>
@@ -265,12 +272,12 @@ export default function ReconMappingPage() {
           <Button variant="outline" size="sm" onClick={handleDownloadTemplate} disabled={!selectedType}>
             <Download className="mr-1.5 h-4 w-4" /> Download Template
           </Button>
-          <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
+          {access.upload && <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
             {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} Upload Excel
-          </Button>
-          <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
+          </Button>}
+          {access.add && <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Mapping
-          </Button>
+          </Button>}
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0])} />
         </div>
       </div>
@@ -281,7 +288,7 @@ export default function ReconMappingPage() {
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
           <SelectContent>
-            {mappingTypes.map((type) => (
+            {allowedTypes.map((type) => (
               <SelectItem key={type.id} value={String(type.id)}>
                 {type.name}
               </SelectItem>

@@ -68,6 +68,7 @@ interface Props {
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   onAddType: (name: string) => Promise<AdjustmentType>;
   onClose: () => void;
+  access: { canEdit: (field: string) => boolean };
 }
 
 const num = (value: unknown) => Number(value) || 0;
@@ -79,7 +80,8 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
-export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, stores, rowKeys, onSave, preview, onAddType, onClose }: Props) {
+export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, stores, rowKeys, onSave, preview, onAddType, onClose, access }: Props) {
+  const canOpen = (f: string) => access.canEdit(f);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
   const [remarks, setRemarks] = useState("");
@@ -87,9 +89,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [addingType, setAddingType] = useState<number | null>(null);
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
   const [employeePicker, setEmployeePicker] = useState<number | null>(null);
   const [employees, setEmployees] = useState<BackendUser[] | null>(null);
-  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const cell = cells.find((c) => c.field === field);
   const typeName = (id: string) => types.find((t) => String(t.id) === id)?.name ?? "";
@@ -185,7 +187,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     <td className={cn("border px-2 py-1.5 text-right tabular-nums", c.adjustment && "font-medium text-amber-600 dark:text-amber-400")}>{money(c.adjustment)}</td>
                     <td className="border px-2 py-1.5 text-right font-semibold tabular-nums">{money(round2(c.uploaded + c.adjustment))}</td>
                     <td className="border px-1 text-center">
-                      <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(c.field)} title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>
+                      {canOpen(c.field) && <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(c.field)} title="Edit"><Pencil className="h-3.5 w-3.5" /></Button>}
                     </td>
                   </tr>
                 ))}
@@ -213,7 +215,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             </div>
 
             <div className="mt-4 flex justify-end">
-              <Button onClick={() => startEdit(field)} disabled={!cell}><Pencil className="mr-1.5 h-4 w-4" /> Edit {cell?.label}</Button>
+              {canOpen(field) && <Button onClick={() => startEdit(field)} disabled={!cell}><Pencil className="mr-1.5 h-4 w-4" /> Edit {cell?.label}</Button>}
             </div>
       </SheetContent>
 

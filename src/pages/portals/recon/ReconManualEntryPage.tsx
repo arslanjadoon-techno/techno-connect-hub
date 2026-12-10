@@ -39,6 +39,7 @@ import {
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
 import { ClipboardList, Download, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 type FieldKey = Exclude<keyof ReconManualEntryRequest, "entryType">;
 type FieldKind = "text" | "date" | "number" | "money";
@@ -95,6 +96,8 @@ export default function ReconManualEntryPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [entryTypes, setEntryTypes] = useState<ReconMappingType[]>([]);
   const [entryTypeId, setEntryTypeId] = useState("");
+  const access = useReconAccess(ReconPage.ManualEntries, entryTypeId);
+  const allowedTypes = entryTypes.filter((type) => access.canItem(ReconPage.ManualEntries, ReconAccess.View, String(type.id)));
   const [rows, setRows] = useState<ReconManualEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -114,6 +117,10 @@ export default function ReconManualEntryPage() {
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Failed to load entry types."));
   }, []);
+
+  useEffect(() => {
+    if (access.loaded && allowedTypes.length && !allowedTypes.some((type) => String(type.id) === entryTypeId)) setEntryTypeId(String(allowedTypes[0].id));
+  }, [access.loaded, allowedTypes.map((type) => type.id).join(), entryTypeId]);
 
   const selectedType = entryTypes.find((x) => String(x.id) === entryTypeId);
   const fields = (selectedType && TYPE_FIELDS[selectedType.name]) || [];
@@ -226,21 +233,21 @@ export default function ReconManualEntryPage() {
       accessor: (r: ReconManualEntry) => formatValue(r[f], FIELDS[f].kind) || "—",
       sum: FIELDS[f].kind === "money" || FIELDS[f].kind === "number" ? (total: number) => formatValue(total, FIELDS[f].kind) : undefined,
     })),
-    {
+    ...(access.edit || access.remove ? [{
       key: "actions",
       header: "",
       className: "whitespace-nowrap text-right",
-      accessor: (r) => (
+      accessor: (r: ReconManualEntry) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
+          {access.edit && <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
             <Pencil className="h-4 w-4" />
-          </Button>
-          <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)}>
+          </Button>}
+          {access.remove && <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive" onClick={() => setDeleteTarget(r)}>
             <Trash2 className="h-4 w-4" />
-          </Button>
+          </Button>}
         </div>
       ),
-    },
+    }] : []),
   ];
 
   return (
@@ -259,12 +266,12 @@ export default function ReconManualEntryPage() {
           <Button variant="outline" size="sm" onClick={handleDownloadTemplate} disabled={!selectedType}>
             <Download className="mr-1.5 h-4 w-4" /> Download Template
           </Button>
-          <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
+          {access.upload && <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
             {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} Upload Excel
-          </Button>
-          <Button size="sm" onClick={openAdd} disabled={!selectedType}>
+          </Button>}
+          {access.add && <Button size="sm" onClick={openAdd} disabled={!selectedType}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Entry
-          </Button>
+          </Button>}
           <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" onChange={(e) => void handleUpload(e.target.files?.[0])} />
         </div>
       </div>
@@ -275,7 +282,7 @@ export default function ReconManualEntryPage() {
             <SelectValue placeholder="Select type" />
           </SelectTrigger>
           <SelectContent>
-            {entryTypes.map((type) => (
+            {allowedTypes.map((type) => (
               <SelectItem key={type.id} value={String(type.id)}>
                 {type.name}
               </SelectItem>

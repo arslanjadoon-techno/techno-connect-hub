@@ -14,6 +14,7 @@ import { reconAdminService, type ReconFileType, type ReconUploadResult } from "@
 import { exportToExcel } from "@/lib/excel-export";
 import { CheckCircle2, Download, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 
 const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
@@ -53,6 +54,8 @@ export default function ReconUploaderPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileTypes, setFileTypes] = useState<ReconFileType[]>([]);
   const [fileTypeId, setFileTypeId] = useState<string>("");
+  const access = useReconAccess(ReconPage.Uploader, fileTypeId);
+  const allowedTypes = fileTypes.filter((type) => access.canItem(ReconPage.Uploader, ReconAccess.View, String(type.id)));
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<{ message: string; data: ReconUploadResult } | null>(null);
@@ -112,7 +115,7 @@ export default function ReconUploaderPage() {
               <SelectValue placeholder="Select vendor" />
             </SelectTrigger>
             <SelectContent>
-              {fileTypes.map((fileType) => (
+              {allowedTypes.map((fileType) => (
                 <SelectItem key={fileType.id} value={String(fileType.id)}>
                   {fileType.description}
                 </SelectItem>
@@ -150,10 +153,10 @@ export default function ReconUploaderPage() {
           />
         </div>
 
-        <Button onClick={() => void handleUpload()} disabled={!canUpload}>
+        {access.upload && <Button onClick={() => void handleUpload()} disabled={!canUpload}>
           {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
           {uploading ? "Uploading..." : "Upload"}
-        </Button>
+        </Button>}
       </Card>
 
       {result && (

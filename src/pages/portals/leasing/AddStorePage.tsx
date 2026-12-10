@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/select";
 import { Loader2, Search, Store as StoreIcon } from "lucide-react";
 import { toast } from "sonner";
-import { storesService, statesService, marketsService, districtsService } from "@/services";
+import { statesService, marketsService, districtsService } from "@/services";
 import { useCanWrite } from "@/lib/leasing-permissions";
 import { leasingService } from "@/services/portals/leasing/leasing.service";
 
@@ -145,6 +145,7 @@ export default function AddStorePage() {
   );
 
   const isFormValid =
+    Boolean(techId.trim()) &&
     Boolean(name.trim()) &&
     Boolean(address.trim()) &&
     Boolean(email.trim()) &&
@@ -173,38 +174,10 @@ export default function AddStorePage() {
     if (!isFormValid) return;
     try {
       setSaving(true);
-      const res = await storesService.add({
-        techId: techId.trim() || undefined,
-        name: name.trim(),
-        address: address.trim(),
-        email: email.trim(),
-        phone: phone.trim(),
-        doorCode: doorCode.trim(),
-        stateId: Number(stateId),
-        marketId: Number(marketId),
-        districtId: Number(districtId),
-      });
-      if (res.success) {
-        const created = res.data;
-        if (created?.techId) {
-          try {
-            await leasingService.addStoreInLeasingDB({
-              techId: created.techId,
-              storeName: created.name,
-              marketName: created.market?.name,
-            });
-          } catch (leaseErr) {
-            console.error("Store created, but failed to seed its lease record:", leaseErr);
-            toast.error(
-              "Store added, but it could not be added to Manage Leasing automatically - add it there manually.",
-            );
-          }
-        }
-        toast.success(res.message || "Store added successfully");
-        resetForm();
-      } else {
-        toast.error(res.message || "Failed to create store");
-      }
+      const marketName = markets.find((m) => m.id.toString() === marketId)?.name;
+      await leasingService.addStoreInLeasingDB({ techId: techId.trim(), storeName: name.trim(), marketName });
+      toast.success("Store added successfully");
+      resetForm();
     } catch (err: any) {
       toast.error(err?.message || "Operation failed");
     } finally {
@@ -234,12 +207,14 @@ export default function AddStorePage() {
         )}
 
         <div className="space-y-1.5">
-          <Label>Tech ID (Optional)</Label>
+          <Label>
+            Tech ID <span className="text-destructive font-semibold">*</span>
+          </Label>
           <Input
             value={techId}
             disabled={saving || !canWrite}
             onChange={(e) => setTechId(e.target.value)}
-            placeholder="e.g. TECH1234 (leave blank to auto-generate)"
+            placeholder="e.g. TECH1234"
           />
         </div>
 
