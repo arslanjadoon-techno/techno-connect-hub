@@ -267,18 +267,6 @@ export default function SummaryReportPage() {
         ),
       sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
     })),
-    ...(viewKey === "recon" && access.edit
-      ? [{
-          key: "actions",
-          header: "",
-          className: "whitespace-nowrap text-right",
-          accessor: (r: ReconRow) => (
-            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEdit(r)}>
-              <Pencil className="h-4 w-4" />
-            </Button>
-          ),
-        }]
-      : []),
   ];
 
   const handleExport = () => {

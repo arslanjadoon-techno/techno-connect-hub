@@ -12,11 +12,12 @@ import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
 import type { ReconManualAdjustment, ReconMappingType } from "@/services/portals/recon/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
 import { usersService } from "@/services/user-manager/users.service";
-import { BadgeCheck, Banknote, Check, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
+import { BadgeCheck, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, SALES_RECON_PAGES, useReconAccess } from "./useReconAccess";
 import { FIELD_TYPE_IDS, MANUAL_FIELDS, MODES, OTHER, salesReconFields, salesReconManualLabels, type ManualField, type Mode, type SalesReconView } from "./salesReconConfig";
@@ -274,13 +275,18 @@ export default function SalesReconPage() {
     exportToExcel(exportRows, columns, names, { sheetName: `${mode} Recon`, fileName: `Sales_Recon_${mode}` });
   };
 
+  const openPanel = (key: string, field: string) => {
+    if (window.getSelection()?.toString()) return;
+    setPanel({ key, field });
+  };
+
   const isManual = (field: string) => (MANUAL_FIELDS as readonly string[]).includes(field);
   const cellValue = (r: ReconRow, field: string) => (isManual(field) ? num(r.manual[field as ManualField]) : r.values[field] ?? 0);
 
   const adjCell = (r: ReconRow, field: string, className?: string) => {
     const adjustment = r.adj?.[field] ?? 0;
     return (
-      <td className={cn(td, "cursor-pointer hover:bg-primary/10", className)} onClick={(e) => { e.stopPropagation(); setPanel({ key: r.key, field }); }}>
+      <td className={cn(td, "cursor-pointer hover:bg-primary/10", className)} onClick={(e) => { e.stopPropagation(); openPanel(r.key, field); }}>
         <div className={cn(adjustment && "font-semibold text-amber-700 dark:text-amber-400")}>{money(cellValue(r, field))}</div>
         {adjustment ? <div className="text-[10px] font-normal text-muted-foreground">Upl {money(round2(cellValue(r, field) - adjustment))} · Adj {money(adjustment)}</div> : null}
       </td>
@@ -533,12 +539,12 @@ export default function SalesReconPage() {
                 <CommandEmpty>No market found.</CommandEmpty>
                 <CommandGroup>
                   <CommandItem value="All markets" onSelect={() => { setMarketFilter([]); setStoreFilter([]); }}>
-                    <Check className={cn("mr-2 h-4 w-4 shrink-0", marketFilter.length === 0 ? "opacity-100" : "opacity-0")} />
+                    <Checkbox checked={marketFilter.length === 0} className="pointer-events-none mr-2" />
                     All markets
                   </CommandItem>
-                  {marketOptions.map((market) => (
+                  {[...marketOptions].sort((a, b) => Number(marketFilter.includes(b)) - Number(marketFilter.includes(a))).map((market) => (
                     <CommandItem key={market} value={market} onSelect={() => { setMarketFilter((prev) => (prev.includes(market) ? prev.filter((m) => m !== market) : [...prev, market])); setStoreFilter([]); }}>
-                      <Check className={cn("mr-2 h-4 w-4 shrink-0", marketFilter.includes(market) ? "opacity-100" : "opacity-0")} />
+                      <Checkbox checked={marketFilter.includes(market)} className="pointer-events-none mr-2" />
                       {market}
                     </CommandItem>
                   ))}
@@ -561,12 +567,12 @@ export default function SalesReconPage() {
                 <CommandEmpty>No store found.</CommandEmpty>
                 <CommandGroup>
                   <CommandItem value="All stores" onSelect={() => setStoreFilter([])}>
-                    <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter.length === 0 ? "opacity-100" : "opacity-0")} />
+                    <Checkbox checked={storeFilter.length === 0} className="pointer-events-none mr-2" />
                     All stores
                   </CommandItem>
-                  {storeOptions.map(([store, label]) => (
+                  {[...storeOptions].sort((a, b) => Number(storeFilter.includes(b[0])) - Number(storeFilter.includes(a[0]))).map(([store, label]) => (
                     <CommandItem key={store} value={label} onSelect={() => setStoreFilter((prev) => (prev.includes(store) ? prev.filter((s) => s !== store) : [...prev, store]))}>
-                      <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter.includes(store) ? "opacity-100" : "opacity-0")} />
+                      <Checkbox checked={storeFilter.includes(store)} className="pointer-events-none mr-2" />
                       <span className="truncate">{label}</span>
                     </CommandItem>
                   ))}
@@ -634,14 +640,14 @@ export default function SalesReconPage() {
                   </tr>
                 )}
                 {view === "Verified" ? pageRows.map((r) => (
-                  <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => setPanel({ key: r.key, field: "" })}>
+                  <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => openPanel(r.key, "")}>
                     <td className={cn(td, fixDate, "text-left")}>{r.salesDate}</td>
                     <td className={cn(td, fixStore, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
                     <td className={cn(td, fixMarket, "text-left")} title={r.market}>{r.market || "-"}</td>
                     {verifiedCells(r)}
                   </tr>
                 )) : pageRows.map((r) => (
-                    <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => setPanel({ key: r.key, field: "" })}>
+                    <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => openPanel(r.key, "")}>
                       <td className={cn(td, fixDate, "text-left")}>{r.salesDate}</td>
                       <td className={cn(td, fixStore, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
                       <td className={cn(td, fixMarket, "text-left")} title={r.market}>{r.market || "-"}</td>
