@@ -264,6 +264,8 @@ export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {
 export interface ReconAdjustmentDetailLine {
   targetStoreCode: string;
   targetDate: string;
+  targetReconTypeId: number | null;
+  targetFieldTypeId: number | null;
   amount: number;
   adjustmentTypeId: number | null;
   ntid: string | null;
