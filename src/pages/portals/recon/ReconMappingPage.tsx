@@ -37,7 +37,7 @@ import {
 } from "@/services/portals/recon";
 import { Download, Link2, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { ReconPage, useReconAccess } from "./useReconAccess";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 const MAPPING_KEY_LABELS: Record<string, string> = {
   Loomis: "Serial",
@@ -68,9 +68,10 @@ const EMPTY_FORM: ReconMappingRequest = {
 };
 
 export default function ReconMappingPage() {
-  const access = useReconAccess(ReconPage.Mapping);
   const [mappingTypes, setMappingTypes] = useState<ReconMappingType[]>([]);
   const [mappingTypeId, setMappingTypeId] = useState<string>("");
+  const access = useReconAccess(ReconPage.Mapping, mappingTypeId);
+  const allowedTypes = mappingTypes.filter((type) => access.canItem(ReconPage.Mapping, ReconAccess.View, String(type.id)));
   const [mappings, setMappings] = useState<ReconMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -90,6 +91,10 @@ export default function ReconMappingPage() {
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Failed to load mapping types."));
   }, []);
+
+  useEffect(() => {
+    if (access.loaded && allowedTypes.length && !allowedTypes.some((type) => String(type.id) === mappingTypeId)) setMappingTypeId(String(allowedTypes[0].id));
+  }, [access.loaded, allowedTypes.map((type) => type.id).join(), mappingTypeId]);
 
   const loadMappings = useCallback(async () => {
     if (!mappingTypeId) return;
@@ -283,7 +288,7 @@ export default function ReconMappingPage() {
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
           <SelectContent>
-            {mappingTypes.map((type) => (
+            {allowedTypes.map((type) => (
               <SelectItem key={type.id} value={String(type.id)}>
                 {type.name}
               </SelectItem>

@@ -8,11 +8,17 @@ export const ReconPage = { Uploader: 1, VendorData: 2, Mapping: 3, ManualEntries
 export const ReconAccess = { View: 1, Add: 2, Edit: 3, Delete: 4, Upload: 5 } as const;
 export const SALES_RECON_PAGES = { Cash: { Reconciled: ReconPage.SalesReconCashReconciled, Verified: ReconPage.SalesReconCashVerified }, Card: { Reconciled: ReconPage.SalesReconCardReconciled, Verified: ReconPage.SalesReconCardVerified } } as const;
 export const SALES_RECON_PAGE_IDS: number[] = [ReconPage.SalesReconCashReconciled, ReconPage.SalesReconCashVerified, ReconPage.SalesReconCardReconciled, ReconPage.SalesReconCardVerified];
+export const PAGE_ITEMS: Record<number, { title: string; label: string; actions: number[]; items: [string, string, number][] }> = {
+  [ReconPage.Uploader]: { title: "Uploader Access", label: "File type", actions: [ReconAccess.View, ReconAccess.Upload], items: [["1", "Loomis", 2], ["2", "CardPoint", 16], ["3", "Sales Report", 21], ["4", "Superior", 5], ["5", "Brinks", 4], ["6", "TWG", 3], ["7", "Bank Statement", 22], ["8", "Clover", 18], ["9", "Pioneer", 17], ["10", "Batch Closing", 1]] },
+  [ReconPage.VendorData]: { title: "Vendor Report Access", label: "Vendor", actions: [ReconAccess.View, ReconAccess.Delete], items: [["loomis", "Loomis", 2], ["cardPoint", "CardPoint", 16], ["salesReport", "Sales Report", 21], ["superior", "Superior", 5], ["brinks", "Brinks", 4], ["twg", "TWG", 3], ["bank", "Bank Statement", 22], ["clover", "Clover", 18], ["pioneer", "Pioneer", 17], ["batchClosing", "Batch Closing", 1]] },
+  [ReconPage.Mapping]: { title: "Mapping Access", label: "Mapping type", actions: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload], items: [["1", "Loomis", 2], ["2", "CardPoint", 16], ["3", "Superior", 5], ["4", "TWG", 3], ["5", "Brinks", 4], ["6", "Responsible", 23], ["7", "Bank", 22]] },
+  [ReconPage.ManualEntries]: { title: "Manual Entries Access", label: "Entry type", actions: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload], items: [["1", "DSI Sales", 24], ["2", "Envelope", 6], ["3", "Expenses", 8], ["4", "Others", 25], ["5", "Emp Deductions", 26]] },
+};
 export const RECON_PAGE_URLS: Record<string, number[]> = { "/recon/summary-report": [ReconPage.SummaryReport], "/recon/sales-recon": SALES_RECON_PAGE_IDS, "/recon/vendor-reports": [ReconPage.VendorData], "/recon/manual-entries": [ReconPage.ManualEntries], "/recon/uploader": [ReconPage.Uploader], "/recon/mapping": [ReconPage.Mapping] };
 
 let cache: { userId: string; request: Promise<ReconUserAccess> } | null = null;
 
-export function useReconAccess(page?: number) {
+export function useReconAccess(page?: number, itemKey?: string) {
   const { user } = useAuth();
   const userId = user?.id ?? "";
   const [userAccess, setUserAccess] = useState<ReconUserAccess | null>(null);
@@ -34,10 +40,16 @@ export function useReconAccess(page?: number) {
   }, [userId]);
 
   const isAdmin = !!userAccess?.isAdmin;
-  const can = (pageTypeId: number, accessTypeId: number, fieldTypeId?: number) => isAdmin || !!userAccess?.access.some((x) => x.pageTypeId === pageTypeId && x.accessTypeId === accessTypeId && (x.fieldTypeId ?? null) === (fieldTypeId ?? null));
+  const rows = (pageTypeId: number, accessTypeId: number) => userAccess?.access.filter((x) => x.pageTypeId === pageTypeId && x.accessTypeId === accessTypeId) ?? [];
+  const can = (pageTypeId: number, accessTypeId: number, fieldTypeId?: number) => {
+    const found = rows(pageTypeId, accessTypeId);
+    const fieldRows = found.filter((x) => x.fieldTypeId != null);
+    return isAdmin || (fieldTypeId == null ? found.some((x) => x.fieldTypeId == null) : fieldRows.some((x) => x.fieldTypeId === fieldTypeId) || (fieldRows.length === 0 && found.length > 0));
+  };
+  const canItem = (pageTypeId: number, accessTypeId: number, itemKey: string) => can(pageTypeId, accessTypeId, PAGE_ITEMS[pageTypeId]?.items.find(([key]) => key === itemKey)?.[2] ?? 0);
   const canViewAny = (pages: number[]) => pages.some((p) => can(p, ReconAccess.View));
-  const has = (accessTypeId: number) => page !== undefined && can(page, accessTypeId);
-  return { loaded: userAccess !== null, isAdmin, can, canViewAny, view: has(ReconAccess.View), add: has(ReconAccess.Add), edit: has(ReconAccess.Edit), remove: has(ReconAccess.Delete), upload: has(ReconAccess.Upload) };
+  const has = (accessTypeId: number) => page !== undefined && (itemKey ? canItem(page, accessTypeId, itemKey) : can(page, accessTypeId));
+  return { loaded: userAccess !== null, isAdmin, can, canViewAny, canItem, view: has(ReconAccess.View), add: has(ReconAccess.Add), edit: has(ReconAccess.Edit), remove: has(ReconAccess.Delete), upload: has(ReconAccess.Upload) };
 }
 
 export function ReconPageGuard({ pages, adminOnly, children }: { pages?: number[]; adminOnly?: boolean; children: ReactNode }) {

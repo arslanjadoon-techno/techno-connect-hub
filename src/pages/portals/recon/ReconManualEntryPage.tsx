@@ -39,7 +39,7 @@ import {
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
 import { ClipboardList, Download, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
-import { ReconPage, useReconAccess } from "./useReconAccess";
+import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 type FieldKey = Exclude<keyof ReconManualEntryRequest, "entryType">;
 type FieldKind = "text" | "date" | "number" | "money";
@@ -93,10 +93,11 @@ function formatValue(value: unknown, kind: FieldKind = "text"): string {
 }
 
 export default function ReconManualEntryPage() {
-  const access = useReconAccess(ReconPage.ManualEntries);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [entryTypes, setEntryTypes] = useState<ReconMappingType[]>([]);
   const [entryTypeId, setEntryTypeId] = useState("");
+  const access = useReconAccess(ReconPage.ManualEntries, entryTypeId);
+  const allowedTypes = entryTypes.filter((type) => access.canItem(ReconPage.ManualEntries, ReconAccess.View, String(type.id)));
   const [rows, setRows] = useState<ReconManualEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -116,6 +117,10 @@ export default function ReconManualEntryPage() {
       })
       .catch((error) => toast.error(error instanceof Error ? error.message : "Failed to load entry types."));
   }, []);
+
+  useEffect(() => {
+    if (access.loaded && allowedTypes.length && !allowedTypes.some((type) => String(type.id) === entryTypeId)) setEntryTypeId(String(allowedTypes[0].id));
+  }, [access.loaded, allowedTypes.map((type) => type.id).join(), entryTypeId]);
 
   const selectedType = entryTypes.find((x) => String(x.id) === entryTypeId);
   const fields = (selectedType && TYPE_FIELDS[selectedType.name]) || [];
@@ -277,7 +282,7 @@ export default function ReconManualEntryPage() {
             <SelectValue placeholder="Select type" />
           </SelectTrigger>
           <SelectContent>
-            {entryTypes.map((type) => (
+            {allowedTypes.map((type) => (
               <SelectItem key={type.id} value={String(type.id)}>
                 {type.name}
               </SelectItem>
