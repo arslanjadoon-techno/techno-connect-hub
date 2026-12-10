@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { Check, ChevronsUpDown, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, ChevronsUpDown, Copy, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { usersService } from "@/services/user-manager/users.service";
 import type { BackendUser } from "@/lib/api/client";
@@ -62,8 +62,8 @@ interface Props {
   splits: Record<string, Split>;
   incoming: IncomingLine[];
   types: AdjustmentType[];
-  stores: [string, string][];
   rowKeys: Set<string>;
+  storesOn: (date: string) => Promise<[string, string][]>;
   onSave: (field: string, split: Split | null) => Promise<boolean>;
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   onAddType: (name: string) => Promise<AdjustmentType>;
@@ -80,7 +80,7 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
-export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, stores, rowKeys, onSave, preview, onAddType, onClose, access }: Props) {
+export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, onSave, preview, onAddType, onClose, access }: Props) {
   const canOpen = (f: string) => access.canEdit(f);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
@@ -92,6 +92,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [employeePicker, setEmployeePicker] = useState<number | null>(null);
   const [employees, setEmployees] = useState<BackendUser[] | null>(null);
+  const [dateStores, setDateStores] = useState<Record<string, [string, string][]>>({});
 
   const cell = cells.find((c) => c.field === field);
   const typeName = (id: string) => types.find((t) => String(t.id) === id)?.name ?? "";
@@ -103,6 +104,12 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
     if (employeePicker === null || employees) return;
     usersService.getAll().then((res) => setEmployees(res.data ?? [])).catch(() => { setEmployees([]); toast.error("Failed to load employees."); });
   }, [employeePicker, employees]);
+
+  useEffect(() => {
+    [...new Set((lines ?? []).map((l) => l.date))].filter((d) => d && !dateStores[d]).forEach((d) => storesOn(d).then((list) => setDateStores((prev) => ({ ...prev, [d]: list }))).catch(() => setDateStores((prev) => ({ ...prev, [d]: [] }))));
+  }, [lines]);
+
+  const hasData = (l: SplitLine) => rowKeys.has(`${l.storeCode}|${l.date}`) || !!dateStores[l.date]?.some(([store]) => store === l.storeCode);
 
   const startEdit = (nextField: string) => {
     const target = cells.find((c) => c.field === nextField);
@@ -121,7 +128,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
 
   const linesTotal = round2((lines ?? []).reduce((s, l) => s + num(l.amount), 0));
   const balanced = !cell || cell.manual || cell.free ||linesTotal === round2(cell.uploaded);
-  const missingTarget = (lines ?? []).some((l) => !rowKeys.has(`${l.storeCode}|${l.date}`));
+  const missingTarget = (lines ?? []).some((l) => !hasData(l));
   const missingEmployee = (lines ?? []).some((l) => num(l.amount) && needsEmployee(l.typeId) && !l.ntid);
   const changes = lines ? preview(field, lines.filter((l) => num(l.amount))) : [];
   const updateLine =(index: number, patch: Partial<SplitLine>) => setLines((prev) => prev?.map((l, i) => (i === index ? { ...l, ...patch } : l)) ?? null);
@@ -208,7 +215,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
               ))}
               {incoming.map((l, i) => (
                 <div key={i} className="rounded-md border border-emerald-300 p-2 text-sm">
-                  <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: +{money(l.amount)} received</p>
+                  <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: {money(l.amount)} received</p>
                   <p className="text-muted-foreground">from {l.from}{l.type && ` · ${l.type}`}</p>
                 </div>
               ))}
@@ -227,6 +234,12 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
           </DialogHeader>
           {lines && (
           <div className="space-y-4">
+            {incoming.filter((l) => l.label === cell?.label).map((l, i) => (
+              <div key={i} className="rounded-md border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm dark:bg-emerald-950/20">
+                <span className="font-medium text-emerald-700 dark:text-emerald-400">{money(l.amount)} received</span>
+                <span className="text-muted-foreground"> from {l.from}{l.type && ` · ${l.type}`}</span>
+              </div>
+            ))}
             <div className="space-y-2">
               {lines.map((l, i) => (
                 <Fragment key={i}>
@@ -234,7 +247,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                   <Input type="number" step="0.01" placeholder="Amount" value={l.amount} onChange={(e) => updateLine(i, { amount: e.target.value })} className="h-9 px-2 text-sm" />
                   <Popover open={storePicker === i} onOpenChange={(value) => setStorePicker(value ? i : null)}>
                     <PopoverTrigger asChild>
-                      <button type="button" className={cn("flex h-9 items-center justify-between rounded-md border bg-background px-2 text-sm", !rowKeys.has(`${l.storeCode}|${l.date}`) && "border-rose-400")}>
+                      <button type="button" className={cn("flex h-9 items-center justify-between rounded-md border bg-background px-2 text-sm", !hasData(l) && "border-rose-400")}>
                         <span className="truncate">{l.storeCode || "Tech ID"}</span>
                         <ChevronsUpDown className="ml-1 h-3.5 w-3.5 shrink-0 opacity-50" />
                       </button>
@@ -243,9 +256,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                       <Command filter={(value, q) => (value.toLowerCase().includes(q.toLowerCase()) ? 1 : 0)}>
                         <CommandInput placeholder="Search Tech ID or address..." />
                         <CommandList className="max-h-64">
-                          <CommandEmpty>No store found.</CommandEmpty>
+                          <CommandEmpty>{dateStores[l.date] ? "No store has data on this date." : "Loading..."}</CommandEmpty>
                           <CommandGroup>
-                            {stores.map(([store, label]) => (
+                            {(dateStores[l.date] ?? []).map(([store, label]) => (
                               <CommandItem key={store} value={label} onSelect={() => { updateLine(i, { storeCode: store }); setStorePicker(null); }}>
                                 <Check className={cn("mr-2 h-4 w-4 shrink-0", l.storeCode === store ? "opacity-100" : "opacity-0")} />
                                 <span className="truncate">{label}</span>
@@ -264,7 +277,10 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     ))}
                     <option value="new">+ New type</option>
                   </select>
-                  <Button variant="ghost" size="icon" className="h-9 w-9" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={lines.length === 1}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  <div className="flex">
+                    <Button variant="ghost" size="icon" className="h-9 w-9" title="Copy line" onClick={() => setLines([...lines.slice(0, i + 1), { ...l }, ...lines.slice(i + 1)])}><Copy className="h-3.5 w-3.5" /></Button>
+                    <Button variant="ghost" size="icon" className="h-9 w-9" title="Delete line" onClick={() => setLines(lines.filter((_, j) => j !== i))} disabled={lines.length === 1}><Trash2 className="h-3.5 w-3.5" /></Button>
+                  </div>
                 </div>
                 {needsEmployee(l.typeId) && (
                   <Popover open={employeePicker === i} onOpenChange={(value) => setEmployeePicker(value ? i : null)}>

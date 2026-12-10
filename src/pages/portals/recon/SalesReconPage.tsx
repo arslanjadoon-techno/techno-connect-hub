@@ -4,7 +4,6 @@ import type { DateRange } from "react-day-picker";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { cn } from "@/lib/utils";
@@ -12,6 +11,7 @@ import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
 import type { ReconManualAdjustment, ReconMappingType } from "@/services/portals/recon/types";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
@@ -96,17 +96,16 @@ function calculate(row: BaseRow, mode: Mode): ReconRow {
 function adjustRows(rows: ReconRow[], splits: Record<string, Record<string, Split>>, mode: Mode, transfers: Transfer[]): ReconRow[] {
   const adj = new Map<string, Record<string, number>>();
   const add = (key: string, field: string, amount: number) => adj.set(key, { ...adj.get(key), [field]: round2((adj.get(key)?.[field] ?? 0) + amount) });
-  const sign = mode === "Card" ? -1 : 1;
   Object.entries(splits).forEach(([splitKey, fields]) => {
     const [splitMode, rowKey] = splitKey.split("#");
     if (splitMode !== mode) return;
     Object.entries(fields).forEach(([field, split]) => {
-      if (field === OTHER) return add(rowKey, field, sign * split.lines.reduce((s, l) => s + num(l.amount), 0));
+      if (field === OTHER) return add(rowKey, field, -split.lines.reduce((s, l) => s + num(l.amount), 0));
       add(rowKey, field, -split.base);
       split.lines.forEach((l) => add(`${l.storeCode}|${l.date}`, field, num(l.amount)));
     });
   });
-  transfers.forEach((t) => add(t.key, OTHER, sign * t.amount));
+  transfers.forEach((t) => add(t.key, OTHER, t.amount));
   if (!adj.size) return rows;
   return rows.map((r) => {
     const a = adj.get(r.key);
@@ -129,6 +128,9 @@ const tabList = "h-11 gap-1 border bg-muted p-1";
 const tabTrigger = "h-9 gap-2 px-5 text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:shadow";
 const th = "whitespace-nowrap border px-2 py-2 text-right text-xs font-semibold";
 const td = "whitespace-nowrap border px-2 py-1.5 text-right tabular-nums";
+const fixDate = "sticky left-0 z-[2] w-[96px] min-w-[96px] max-w-[96px] bg-background";
+const fixStore = "sticky left-[96px] z-[2] w-[96px] min-w-[96px] max-w-[96px] bg-background";
+const fixMarket = "sticky left-[192px] z-[2] w-[120px] min-w-[120px] max-w-[120px] truncate bg-background shadow-[2px_0_0_hsl(var(--border))]";
 
 export default function SalesReconPage() {
   const access = useReconAccess();
@@ -140,8 +142,9 @@ export default function SalesReconPage() {
     const now = new Date();
     return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6), to: new Date(now.getFullYear(), now.getMonth(), now.getDate()) };
   });
-  const [marketFilter, setMarketFilter] = useState("all");
-  const [storeFilter, setStoreFilter] = useState("all");
+  const [marketFilter, setMarketFilter] = useState<string[]>([]);
+  const [marketPickerOpen, setMarketPickerOpen] = useState(false);
+  const [storeFilter, setStoreFilter] = useState<string[]>([]);
   const [storePickerOpen, setStorePickerOpen] = useState(false);
   const [cashFilter, setCashFilter] = useState("all");
   const [bankFilter, setBankFilter] = useState("all");
@@ -229,10 +232,11 @@ export default function SalesReconPage() {
   }, [marketFilter, storeFilter, cashFilter, bankFilter, dateRange, mode]);
 
   const marketOptions = useMemo(() => Array.from(new Set(rows.map((r) => r.market).filter(Boolean))).sort(), [rows]);
-  const storeOptions = useMemo(() => Array.from(new Map(rows.filter((r) => marketFilter === "all" || r.market === marketFilter).map((r) => [r.storeCode, r.address ? `${r.storeCode} - ${r.address}` : r.storeCode])).entries()).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })), [rows, marketFilter]);
+  const inMarket = (market: string) => marketFilter.length === 0 || marketFilter.includes(market);
+  const storeOptions = useMemo(() => Array.from(new Map(rows.filter((r) => inMarket(r.market)).map((r) => [r.storeCode, r.address ? `${r.storeCode} - ${r.address}` : r.storeCode])).entries()).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })), [rows, marketFilter]);
   const displayRows = useMemo(() => adjustRows(rows, splits, mode, transfers), [rows, splits, mode, transfers]);
 
-  const scopedRows = useMemo(() => displayRows.filter((r) => (marketFilter === "all" || r.market === marketFilter) && (storeFilter === "all" || r.storeCode === storeFilter)), [displayRows, marketFilter, storeFilter]);
+  const scopedRows = useMemo(() => displayRows.filter((r) => inMarket(r.market) && (storeFilter.length === 0 || storeFilter.includes(r.storeCode))),[displayRows, marketFilter, storeFilter]);
 
   const visibleRows = useMemo(() => scopedRows.filter((r) => (cashFilter === "all" || r.cashStatus === cashFilter) && (bankFilter === "all" || r.bankStatus === bankFilter)).sort((a, b) => a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })), [scopedRows, cashFilter, bankFilter]);
 
@@ -241,7 +245,7 @@ export default function SalesReconPage() {
   useStickyThead(tableRef, !loading && visibleRows.length > 0);
 
   const statusFilter = (label: string, value: string, onChange: (value: string) => void, statuses: string[], field: "cashStatus" | "bankStatus") => (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className="cursor-pointer bg-transparent text-xs font-semibold outline-none">
+    <select value={value} onChange={(e) => { onChange(e.target.value); e.target.blur(); }} onWheel={(e) => e.currentTarget.blur()} className="cursor-pointer bg-transparent text-xs font-semibold outline-none">
       <option value="all">{label}: All ({scopedRows.length})</option>
       {statuses.map((s) => (
         <option key={s} value={s}>{label}: {s} ({scopedRows.filter((r) => r[field] === s).length})</option>
@@ -264,8 +268,8 @@ export default function SalesReconPage() {
   const manualLabels = salesReconManualLabels(mode);
 
   const handleExport = () => {
-    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, sales: r.sales, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
-    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", ...Object.fromEntries(config.salesParts.slice(1).map(([key, label]) => [key, label])), sales: config.salesParts[0][1], ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", otherAdjustment: "OTHER ADJ", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", handBank: "Tidel Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
+    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, market: r.market, sales: r.sales, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
+    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", market: "Market",...Object.fromEntries(config.salesParts.slice(1).map(([key, label]) => [key, label])), sales: config.salesParts[0][1], ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", otherAdjustment: "OTHER ADJ", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", handBank: "Tidel Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
     const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && (k !== "handBank" || handBanks.length > 0) && (k !== "cashInHand" || config.cashInHand));
     exportToExcel(exportRows, columns, names, { sheetName: `${mode} Recon`, fileName: `Sales_Recon_${mode}` });
   };
@@ -307,6 +311,16 @@ export default function SalesReconPage() {
     });
   };
 
+  const storesOn = async (date: string): Promise<[string, string][]> => {
+    const [year, month] = date.split("-").map(Number);
+    const from = `${date.slice(0, 7)}-01`;
+    const to = formatApiDate(new Date(year, month, 0));
+    const cacheKey = `${from}|${to}`;
+    if (!reconCache.current.has(cacheKey)) reconCache.current.set(cacheKey, reconAdminService.getRecords(RECON_API_PATHS.getRecon, from, to));
+    const records = await reconCache.current.get(cacheKey)!;
+    return records.filter((r) => String(r.salesDate).slice(0, 10) === date).map((r) => [String(r.storeCode), r.address ? `${r.storeCode} - ${r.address}` : String(r.storeCode)] as [string, string]).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+  };
+
   const saveSplit = async (field: string, split: Split | null) => {
     if (!panel || !panelRow) return false;
     const splitKey = `${mode}#${panel.key}`;
@@ -336,7 +350,7 @@ export default function SalesReconPage() {
   const handBanks = config.banks.filter(([key]) => config.handGroup.includes(key));
   const sumOf = (value: (r: ReconRow) => number) => money(round2(visibleRows.reduce((s, r) => s + value(r), 0)));
   const sumTd = cn(td, "bg-muted font-semibold");
-  const sumLabel = <td colSpan={2} className={cn(sumTd, "text-left")}>Total ({visibleRows.length})</td>;
+  const sumLabel = <td colSpan={3} className={cn(sumTd, "sticky left-0 z-[2] text-left shadow-[2px_0_0_hsl(var(--border))]")}>Total ({visibleRows.length})</td>;
 
   const verifiedSum = (
     <tr>
@@ -406,10 +420,10 @@ export default function SalesReconPage() {
         const target = `${l.storeCode}|${l.date}`;
         const key = report === OTHER ? rowKey : target;
         const moved = report === OTHER ? `${otherMode} ${target.replace("|", " · ")}` : target === rowKey ? "" : `from ${rowKey.replace("|", " · ")}`;
-        return { key, salesDate: key.split("|")[1], storeCode: key.split("|")[0], amount: report === OTHER && mode === "Card" ? -num(l.amount) : num(l.amount), type: typeName(l.typeId), ntid: l.ntid, employee: employees?.get(l.ntid.toLowerCase()) ?? "", moved, remarks: split.remarks };
+        return { key, salesDate: key.split("|")[1], storeCode: key.split("|")[0], amount: report === OTHER ? -num(l.amount) : num(l.amount), type: typeName(l.typeId), ntid: l.ntid, employee: employees?.get(l.ntid.toLowerCase()) ?? "", moved, remarks: split.remarks };
       });
     }),
-    ...(report === OTHER ? transfers.map((t) => ({ key: t.key, salesDate: t.key.split("|")[1], storeCode: t.key.split("|")[0], amount: mode === "Card" ? -t.amount : t.amount, type: typeName(t.typeId), ntid: "", employee: "", moved: `${otherMode} ${t.from}`, remarks: "" })) : []),
+    ...(report === OTHER ? transfers.map((t) => ({ key: t.key, salesDate: t.key.split("|")[1], storeCode: t.key.split("|")[0], amount: t.amount, type: typeName(t.typeId), ntid: "", employee: "", moved: `${otherMode} ${t.from}`, remarks: "" })) : []),
   ].filter((r) => scopedKeys.has(r.key)).map(({ key: _key, ...r }) => r).sort((a, b) => a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })) : [];
 
   useEffect(() => {
@@ -504,22 +518,39 @@ export default function SalesReconPage() {
       </div>
 
       <Card className="flex flex-wrap items-end gap-3 p-4">
-        <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
-        <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
-          <SelectTrigger className="h-9 w-44">
-            <SelectValue placeholder="Market" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All markets</SelectItem>
-            {marketOptions.map((market) => (
-              <SelectItem key={market} value={market}>{market}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ReconDateFilter value={dateRange} onSubmit={(range) => { reconCache.current.clear(); setDateRange(range); }} loading={loading} />
+        <Popover open={marketPickerOpen} onOpenChange={setMarketPickerOpen}>
+          <PopoverTrigger asChild>
+            <button type="button" role="combobox" className="flex h-9 w-52 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
+              <span className={cn("truncate", marketFilter.length === 0 && "text-muted-foreground")}>{marketFilter.length === 0 ? "All markets" : marketFilter.length <= 2 ? marketFilter.join(", ") : `${marketFilter.length} markets`}</span>
+              <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent className="w-60 p-0" align="start">
+            <Command>
+              <CommandInput placeholder="Search market..." />
+              <CommandList className="max-h-72">
+                <CommandEmpty>No market found.</CommandEmpty>
+                <CommandGroup>
+                  <CommandItem value="All markets" onSelect={() => { setMarketFilter([]); setStoreFilter([]); }}>
+                    <Check className={cn("mr-2 h-4 w-4 shrink-0", marketFilter.length === 0 ? "opacity-100" : "opacity-0")} />
+                    All markets
+                  </CommandItem>
+                  {marketOptions.map((market) => (
+                    <CommandItem key={market} value={market} onSelect={() => { setMarketFilter((prev) => (prev.includes(market) ? prev.filter((m) => m !== market) : [...prev, market])); setStoreFilter([]); }}>
+                      <Check className={cn("mr-2 h-4 w-4 shrink-0", marketFilter.includes(market) ? "opacity-100" : "opacity-0")} />
+                      {market}
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              </CommandList>
+            </Command>
+          </PopoverContent>
+        </Popover>
         <Popover open={storePickerOpen} onOpenChange={setStorePickerOpen}>
           <PopoverTrigger asChild>
             <button type="button" role="combobox" className="flex h-9 w-64 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">
-              <span className={cn("truncate", storeFilter === "all" && "text-muted-foreground")}>{storeOptions.find(([store]) => store === storeFilter)?.[1] ?? "All stores"}</span>
+              <span className={cn("truncate", storeFilter.length === 0 && "text-muted-foreground")}>{storeFilter.length === 0 ? "All stores" : storeFilter.length === 1 ? storeOptions.find(([store]) => store === storeFilter[0])?.[1] ?? storeFilter[0] : `${storeFilter.length} stores`}</span>
               <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
             </button>
           </PopoverTrigger>
@@ -529,13 +560,13 @@ export default function SalesReconPage() {
               <CommandList className="max-h-72">
                 <CommandEmpty>No store found.</CommandEmpty>
                 <CommandGroup>
-                  <CommandItem value="All stores" onSelect={() => { setStoreFilter("all"); setStorePickerOpen(false); }}>
-                    <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter === "all" ? "opacity-100" : "opacity-0")} />
+                  <CommandItem value="All stores" onSelect={() => setStoreFilter([])}>
+                    <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter.length === 0 ? "opacity-100" : "opacity-0")} />
                     All stores
                   </CommandItem>
                   {storeOptions.map(([store, label]) => (
-                    <CommandItem key={store} value={label} onSelect={() => { setStoreFilter(store); setStorePickerOpen(false); }}>
-                      <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter === store ? "opacity-100" : "opacity-0")} />
+                    <CommandItem key={store} value={label} onSelect={() => setStoreFilter((prev) => (prev.includes(store) ? prev.filter((s) => s !== store) : [...prev, store]))}>
+                      <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter.includes(store) ? "opacity-100" : "opacity-0")} />
                       <span className="truncate">{label}</span>
                     </CommandItem>
                   ))}
@@ -562,14 +593,16 @@ export default function SalesReconPage() {
                 {view === "Verified" ? verifiedSum : reconciledSum}
                 {view === "Verified" ? (
                 <tr>
-                  <th className={cn(th, "text-left")}>Date</th>
-                  <th className={cn(th, "text-left")}>Store</th>
+                  <th className={cn(th, fixDate, "text-left")}>Date</th>
+                  <th className={cn(th, fixStore, "text-left")}>Store</th>
+                  <th className={cn(th, fixMarket, "text-left")}>Market</th>
                   {verifiedHead}
                 </tr>
                 ) : (
                 <tr>
-                  <th className={cn(th, "text-left")}>Date</th>
-                  <th className={cn(th, "text-left")}>Store</th>
+                  <th className={cn(th, fixDate, "text-left")}>Date</th>
+                  <th className={cn(th, fixStore, "text-left")}>Store</th>
+                  <th className={cn(th, fixMarket, "text-left")}>Market</th>
                   {config.salesParts.slice(1).map(([key, label]) => (
                     <th key={key} className={cn(th, salmon)}>{label}</th>
                   ))}
@@ -586,7 +619,7 @@ export default function SalesReconPage() {
                   {manualLabels.map(([label, field]) => (
                     <th key={label} className={cn(th, salmon, "text-center")}>{label}{reportIcon(field)}</th>
                   ))}
-                  <th className={cn(th, salmon, "text-center")} title="Card → Cash">OTHER ADJ{reportIcon(OTHER)}</th>
+                  <th className={cn(th, salmon, "text-center")} title={`${mode} → ${otherMode}`}>OTHER ADJ{reportIcon(OTHER)}</th>
                   <th className={cn(th, "border-2 border-foreground/70")}>TOTAL</th>
                   <th className={th}>Difference</th>
                   <th className={cn(th, "text-center")}>{statusFilter(`${mode} Status`, cashFilter, setCashFilter, CASH_STATUSES, "cashStatus")}</th>
@@ -602,14 +635,16 @@ export default function SalesReconPage() {
                 )}
                 {view === "Verified" ? pageRows.map((r) => (
                   <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => setPanel({ key: r.key, field: "" })}>
-                    <td className={cn(td, "text-left")}>{r.salesDate}</td>
-                    <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
+                    <td className={cn(td, fixDate, "text-left")}>{r.salesDate}</td>
+                    <td className={cn(td, fixStore, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
+                    <td className={cn(td, fixMarket, "text-left")} title={r.market}>{r.market || "-"}</td>
                     {verifiedCells(r)}
                   </tr>
                 )) : pageRows.map((r) => (
                     <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => setPanel({ key: r.key, field: "" })}>
-                      <td className={cn(td, "text-left")}>{r.salesDate}</td>
-                      <td className={cn(td, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
+                      <td className={cn(td, fixDate, "text-left")}>{r.salesDate}</td>
+                      <td className={cn(td, fixStore, "text-left font-medium")} title={r.address}>{r.storeCode}</td>
+                      <td className={cn(td, fixMarket, "text-left")} title={r.market}>{r.market || "-"}</td>
                       {config.salesParts.slice(1).map(([key]) => (
                         <Fragment key={key}>{adjCell(r, key, "font-medium")}</Fragment>
                       ))}
@@ -671,8 +706,8 @@ export default function SalesReconPage() {
         splits={panel ? splits[`${mode}#${panel.key}`] ?? {} : {}}
         incoming={panelIncoming}
         types={splitTypes}
-        stores={Array.from(new Map(rows.map((r) => [r.storeCode, r.address ? `${r.storeCode} - ${r.address}` : r.storeCode])).entries()).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))}
         rowKeys={new Set(rows.map((r) => r.key))}
+        storesOn={storesOn}
         onSave={saveSplit}
         preview={previewSplit}
         onAddType={addAdjustmentType}
