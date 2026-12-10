@@ -76,6 +76,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
+import { RECON_PAGE_URLS, useReconAccess } from "@/pages/portals/recon/useReconAccess";
 import { useTheme } from "@/lib/theme";
 import { hasOtpAccess, hasPortalAccess } from "@/lib/otp-access";
 import { LEASING_PAGE_PERMISSION_KEYS } from "@/lib/leasing-permissions";
@@ -319,6 +320,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
       { title: "Manual Entries", url: "/recon/manual-entries", icon: ClipboardList },
       { title: "Uploader", url: "/recon/uploader", icon: Upload },
       { title: "Mapping", url: "/recon/mapping", icon: Link2 },
+      { title: "Access Management", url: "/recon/access-management", icon: ShieldCheck },
     ],
   },
 };
@@ -568,6 +570,7 @@ export function AppSidebar() {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
   const { user: authUser, logout, permissions } = useAuth();
+  const reconAccess = useReconAccess();
   const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const location = useLocation();
@@ -731,6 +734,13 @@ export function AppSidebar() {
         })
         .filter((i): i is Item => i !== null);
       return { ...master, items };
+    }
+
+    if (key === "recon") {
+      return {
+        ...master,
+        items: master.items.filter((i) => (i.url === "/recon/access-management" ? reconAccess.isAdmin : !reconAccess.loaded || reconAccess.canViewAny(RECON_PAGE_URLS[i.url]))),
+      };
     }
 
     // Commission Dashboard only visible to admin role in commission portal

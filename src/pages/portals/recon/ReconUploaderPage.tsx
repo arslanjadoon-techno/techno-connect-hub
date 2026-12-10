@@ -14,6 +14,7 @@ import { reconAdminService, type ReconFileType, type ReconUploadResult } from "@
 import { exportToExcel } from "@/lib/excel-export";
 import { CheckCircle2, Download, Loader2, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { ReconPage, useReconAccess } from "./useReconAccess";
 
 
 const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
@@ -50,6 +51,7 @@ const UPLOAD_TEMPLATES: Record<string, Record<string, string | number>> = {
 };
 
 export default function ReconUploaderPage() {
+  const access = useReconAccess(ReconPage.Uploader);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [fileTypes, setFileTypes] = useState<ReconFileType[]>([]);
   const [fileTypeId, setFileTypeId] = useState<string>("");
@@ -150,10 +152,10 @@ export default function ReconUploaderPage() {
           />
         </div>
 
-        <Button onClick={() => void handleUpload()} disabled={!canUpload}>
+        {access.upload && <Button onClick={() => void handleUpload()} disabled={!canUpload}>
           {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
           {uploading ? "Uploading..." : "Upload"}
-        </Button>
+        </Button>}
       </Card>
 
       {result && (

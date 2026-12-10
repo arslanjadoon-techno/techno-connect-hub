@@ -21,6 +21,7 @@ import { ReconDateFilter } from "./components/ReconDateFilter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ReconPage, useReconAccess } from "./useReconAccess";
 
 type ColumnKind = "text" | "date" | "datetime" | "money";
 
@@ -244,6 +245,7 @@ type ReconVendorKey = keyof typeof RECON_DATA_PAGES;
 const FILE_TYPE_IDS: Record<ReconVendorKey, number> = { loomis: 1, cardPoint: 2, salesReport: 3, superior: 4, brinks: 5, twg: 6, bank: 7, clover: 8, pioneer: 9, batchClosing: 10 };
 
 export default function ReconDataPage() {
+  const access = useReconAccess(ReconPage.VendorData);
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");
   const config: ReconDataPageConfig = RECON_DATA_PAGES[vendorKey];
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
@@ -360,9 +362,9 @@ export default function ReconDataPage() {
           <Button variant="outline" size="sm" onClick={() => void loadRecords()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
-          <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
+          {access.remove && <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
             {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
-          </Button>
+          </Button>}
         </div>
       </div>
 
