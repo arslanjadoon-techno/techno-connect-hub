@@ -203,7 +203,7 @@ export default function SalesReconPage() {
   const [panel, setPanel] = useState<{ key: string; field: string } | null>(null);
   const [transfers, setTransfers] = useState<Transfer[]>([]);
   const [other, setOther] = useState<{ rows: ReconRow[]; splits: Splits }>({ rows: [], splits: {} });
-  const [months, setMonths] = useState<Record<string, { rows: ReconRow[]; splits: Splits; transfers: Transfer[] }>>({});
+  const [months, setMonths] = useState<Record<string, { rows: ReconRow[]; splits: Splits; transfers: Transfer[]; otherRows: ReconRow[]; otherSplits: Splits }>>({});
   const monthLoads = useRef(new Set<string>());
   const [monthsLoading, setMonthsLoading] = useState(0);
   const [report, setReport] = useState<string | null>(null);
@@ -347,9 +347,15 @@ export default function SalesReconPage() {
       return adjustRows(monthRows, nextSplits, mode, data.transfers).map((after, i) => ({ label: `${after.storeCode} · ${after.salesDate}`, before: pick(before[i]), after: pick(after) }));
     });
     const otherKeys = new Set([...lines, ...(splits[splitKey]?.[field]?.lines ?? [])].filter((l) => l.mode).map((l) => `${l.storeCode}|${l.date}`));
-    const otherRows = other.rows.filter((r) => otherKeys.has(r.key));
-    const otherBefore = adjustRows(otherRows, other.splits, otherModeOf(mode), splitTransfers(splits));
-    return [...current, ...outside, ...adjustRows(otherRows, other.splits, otherModeOf(mode), splitTransfers(next)).map((after, i) => ({ label: `${otherModeOf(mode)} · ${after.storeCode} · ${after.salesDate}`, before: pick(otherBefore[i]), after: pick(after) }))];
+    const otherLoaded = new Set(other.rows.map((r) => r.key));
+    const otherPreview = (otherRows: ReconRow[], otherSplits: Splits, beforeSplits: Splits) => {
+      const afterSplits = { ...beforeSplits, [splitKey]: { ...beforeSplits[splitKey], [field]: next[splitKey][field] } };
+      const before = adjustRows(otherRows, otherSplits, otherModeOf(mode), splitTransfers(beforeSplits));
+      return adjustRows(otherRows, otherSplits, otherModeOf(mode), splitTransfers(afterSplits)).map((after, i) => ({ label: `${otherModeOf(mode)} · ${after.storeCode} · ${after.salesDate}`, before: pick(before[i]), after: pick(after) }));
+    };
+    const otherInRange = otherPreview(other.rows.filter((r) => otherKeys.has(r.key)), other.splits, splits);
+    const otherOutside = Object.values(months).flatMap((data) => otherPreview(data.otherRows.filter((r) => otherKeys.has(r.key) && !otherLoaded.has(r.key)), data.otherSplits, data.splits));
+    return [...current, ...outside, ...otherInRange, ...otherOutside];
   };
 
   const storesOn = async (date: string): Promise<[string, string][]> => {
@@ -361,8 +367,8 @@ export default function SalesReconPage() {
     if (!rows.some((r) => r.salesDate === date) && !monthLoads.current.has(cacheKey)) {
       monthLoads.current.add(cacheKey);
       setMonthsLoading((n) => n + 1);
-      Promise.all([reconCache.current.get(cacheKey)!, reconAdminService.getReconManualAdjustments(mode, from, to), reconAdminService.getReconAdjustmentDetails(mode, from, to), reconAdminService.getReconAdjustmentDetails(otherModeOf(mode), from, to)])
-        .then(([monthRecords, adjustments, details, otherDetails]) => setMonths((prev) => ({ ...prev, [cacheKey]: { rows: baseRows(monthRecords, adjustments, mode), splits: toSplits(details, mode), transfers: toTransfers(otherDetails, mode) } })))
+      Promise.all([reconCache.current.get(cacheKey)!, reconAdminService.getReconManualAdjustments(mode, from, to), reconAdminService.getReconAdjustmentDetails(mode, from, to), reconAdminService.getReconAdjustmentDetails(otherModeOf(mode), from, to), reconAdminService.getReconManualAdjustments(otherModeOf(mode), from, to)])
+        .then(([monthRecords, adjustments, details, otherDetails, otherAdjustments]) => setMonths((prev) => ({ ...prev, [cacheKey]: { rows: baseRows(monthRecords, adjustments, mode), splits: toSplits(details, mode), transfers: toTransfers(otherDetails, mode), otherRows: baseRows(monthRecords, otherAdjustments, otherModeOf(mode)), otherSplits: toSplits(otherDetails, otherModeOf(mode)) } })))
         .catch(() => monthLoads.current.delete(cacheKey))
         .finally(() => setMonthsLoading((n) => n - 1));
     }

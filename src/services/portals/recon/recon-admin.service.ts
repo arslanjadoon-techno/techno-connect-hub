@@ -120,6 +120,10 @@ export class ReconAdminService {
     await this.http.delete(`${RECON_API_PATHS.deleteManualEntry}/${id}`);
   }
 
+  async deleteManualEntries(ids: number[]): Promise<void> {
+    await this.http.post(RECON_API_PATHS.deleteManualEntries, ids);
+  }
+
   private async postForm(path: string, formData: FormData): Promise<ApiEnvelope<ReconUploadResult>> {
     const headers: Record<string, string> = {};
     const token = this.http.getToken();
@@ -166,6 +170,10 @@ export class ReconAdminService {
 
   async deleteMapping(id: number): Promise<void> {
     await this.http.delete(`${RECON_API_PATHS.deleteMapping}/${id}`);
+  }
+
+  async deleteMappings(ids: number[]): Promise<void> {
+    await this.http.post(RECON_API_PATHS.deleteMappings, ids);
   }
 
   async getCurrentReconUserAccess(): Promise<ReconUserAccess> {
