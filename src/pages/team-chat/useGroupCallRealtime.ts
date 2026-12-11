@@ -138,12 +138,26 @@ export function useGroupCallRealtime({
     handlers.forEach(([event, handler]) => connection.on(event, handler));
 
     const loadActiveCalls = async () => {
+      const previous = stateRef.current;
       try {
         const calls = await listActiveGroupCalls();
         if (disposed) return;
         const current = stateRef.current;
         const ownCall = calls.find((call) => participantForCurrentUser(call));
-        if (!ownCall) return;
+        if (!ownCall) {
+          const staleCallIds = new Set(
+            [previous.activeCall?.id, previous.incomingCall?.id]
+              .filter((id) => id != null)
+              .map(String),
+          );
+          callbacksRef.current.setActiveCall((call) =>
+            call?.id != null && staleCallIds.has(String(call.id)) ? null : call,
+          );
+          callbacksRef.current.setIncomingCall((call) =>
+            call?.id != null && staleCallIds.has(String(call.id)) ? null : call,
+          );
+          return;
+        }
         const normalized = normalizeGroupCall(ownCall);
         if (!normalized) return;
         const participant = participantForCurrentUser(normalized);

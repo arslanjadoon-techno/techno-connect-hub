@@ -242,6 +242,7 @@ export function useDirectCallRealtime({
     socketRef.current = socket;
 
     const loadActiveCalls = async () => {
+      const previous = stateRef.current;
       try {
         const calls = await listActiveDirectCalls();
         if (disposed) return;
@@ -249,7 +250,20 @@ export function useDirectCallRealtime({
         const ownCall = calls.find((call) =>
           call.participants?.some((participant) => String(participant.userId) === current.currentUserId),
         );
-        if (!ownCall) return;
+        if (!ownCall) {
+          const staleCallIds = new Set(
+            [previous.activeCall?.id, previous.incomingCall?.id]
+              .filter((id) => id != null)
+              .map(String),
+          );
+          callbacksRef.current.setActiveCall((call: ChatRecord | null) =>
+            call?.id != null && staleCallIds.has(String(call.id)) ? null : call,
+          );
+          callbacksRef.current.setIncomingCall((call: ChatRecord | null) =>
+            call?.id != null && staleCallIds.has(String(call.id)) ? null : call,
+          );
+          return;
+        }
         const normalized = normalizeCall(ownCall);
         if (!normalized) return;
         if (normalized.status === "accepted") callbacksRef.current.setActiveCall(normalized);

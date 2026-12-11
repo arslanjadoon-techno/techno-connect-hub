@@ -83,7 +83,7 @@ export function DirectCallProvider({ children }: { children: ReactNode }) {
       setCallNotice("");
       try {
         const call = await startDirectCall({ type, ...target });
-        setActiveCall(call);
+        setActiveCall((current) => (current?.id === call.id ? current : call));
       } catch (error) {
         setCallNotice(normalizeChatError(error));
       } finally {

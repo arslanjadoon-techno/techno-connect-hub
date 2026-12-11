@@ -82,6 +82,8 @@ export class GroupCallMediaSession {
   private readonly producers = new Map<string, Producer>();
   private readonly consumers = new Map<string, Consumer>();
   private readonly consumingProducerIds = new Set<string>();
+  private readonly consumerRetryAttempts = new Map<string, number>();
+  private readonly consumerRetryTimers = new Map<string, number>();
   private readonly pendingProducers = new Map<string, RemoteProducer>();
   private readonly pendingResponses = new Map<string, PendingResponse>();
   private pendingJoin: PendingJoin | null = null;
@@ -133,11 +135,7 @@ export class GroupCallMediaSession {
     if (this.closed) return;
     this.closed = true;
 
-    for (const pending of this.pendingResponses.values()) {
-      window.clearTimeout(pending.timeout);
-      pending.reject(new Error("The group-call media session was closed."));
-    }
-    this.pendingResponses.clear();
+    this.rejectPendingResponses(new Error("The group-call media session was closed."));
     this.pendingJoin?.reject(new Error("The group-call media session was closed."));
     this.pendingJoin = null;
 
@@ -149,6 +147,9 @@ export class GroupCallMediaSession {
     this.receiveTransport?.close();
     this.sendTransport = null;
     this.receiveTransport = null;
+    for (const timer of this.consumerRetryTimers.values()) window.clearTimeout(timer);
+    this.consumerRetryTimers.clear();
+    this.consumerRetryAttempts.clear();
     this.pendingProducers.clear();
     this.consumingProducerIds.clear();
 
@@ -177,14 +178,29 @@ export class GroupCallMediaSession {
         this.pendingJoin?.reject(error);
         this.handlers.onError(error);
       };
-      socket.onclose = () => {
+      socket.onclose = (event: CloseEvent) => {
         if (this.socket !== socket || this.closed) return;
         this.socket = null;
-        const error = new Error("The group-call media connection was closed.");
+        const reason = Array.from(event.reason, (character) => {
+          const code = character.charCodeAt(0);
+          return code < 32 || code === 127 ? " " : character;
+        })
+          .join("")
+          .trim()
+          .slice(0, 120);
+        const details = [
+          "code " + event.code,
+          event.wasClean ? "clean close" : "unclean close",
+          reason ? "reason: " + reason : "",
+        ]
+          .filter(Boolean)
+          .join(", ");
+        const error = new Error("The group-call media connection closed (" + details + ").");
+        this.rejectPendingResponses(error);
         this.pendingJoin?.reject(error);
         this.pendingJoin = null;
-        this.handlers.onError(error);
         this.handlers.onStatus("Disconnected");
+        this.handlers.onError(error);
       };
     });
   }
@@ -296,11 +312,21 @@ export class GroupCallMediaSession {
       if (this.consumingProducerIds.has(producer.producerId)) continue;
       if (producer.kind === "video" && this.remoteVideoCount >= MAX_REMOTE_VIDEO_CONSUMERS)
         continue;
+      this.clearConsumerRetry(producer.producerId);
       this.consumingProducerIds.add(producer.producerId);
       try {
         await this.consumeProducer(producer);
+        if (this.consumers.has(producer.producerId)) {
+          this.pendingProducers.delete(producer.producerId);
+          this.consumerRetryAttempts.delete(producer.producerId);
+        }
       } catch (error) {
-        this.handlers.onError(toError(error));
+        if (this.pendingProducers.has(producer.producerId)) {
+          const consumer = this.consumers.get(producer.producerId);
+          if (consumer) this.removeConsumer(producer.producerId, consumer);
+          this.handlers.onError(toError(error));
+          this.scheduleConsumerRetry(producer);
+        }
       } finally {
         this.consumingProducerIds.delete(producer.producerId);
       }
@@ -308,25 +334,38 @@ export class GroupCallMediaSession {
   }
 
   private async consumeProducer(producer: RemoteProducer): Promise<void> {
-    if (!this.receiveTransport || !this.device) return;
-    this.pendingProducers.delete(producer.producerId);
+    const receiveTransport = this.receiveTransport;
+    const device = this.device;
+    if (!receiveTransport || !device) return;
 
     const parameters = await this.request<ServerConsumerParameters>("consume", {
-      transportId: this.receiveTransport.id,
+      transportId: receiveTransport.id,
       producerId: producer.producerId,
-      rtpCapabilities: this.device.rtpCapabilities,
+      rtpCapabilities: device.rtpCapabilities,
     });
-    const consumer = await this.receiveTransport.consume({
+    if (!this.pendingProducers.has(producer.producerId)) return;
+
+    const consumer = await receiveTransport.consume({
       id: parameters.id,
       producerId: parameters.producerId,
       kind: parameters.kind,
       rtpParameters: parameters.rtpParameters,
     });
+    if (!this.pendingProducers.has(producer.producerId)) {
+      consumer.close();
+      return;
+    }
 
     this.consumers.set(producer.producerId, consumer);
     if (producer.kind === "video") this.remoteVideoCount += 1;
-    consumer.on("trackended", () => this.closeConsumerForProducer(producer.producerId));
-    consumer.on("transportclose", () => this.closeConsumerForProducer(producer.producerId));
+    consumer.on("trackended", () => {
+      if (this.consumers.get(producer.producerId) === consumer)
+        this.closeConsumerForProducer(producer.producerId);
+    });
+    consumer.on("transportclose", () => {
+      if (this.consumers.get(producer.producerId) === consumer)
+        this.closeConsumerForProducer(producer.producerId);
+    });
     this.handlers.onRemoteTrack({
       producerId: producer.producerId,
       userId: producer.userId,
@@ -336,16 +375,62 @@ export class GroupCallMediaSession {
     await this.request("resume", { consumerId: consumer.id });
   }
 
+  private scheduleConsumerRetry(producer: RemoteProducer): void {
+    const producerId = producer.producerId;
+    if (
+      this.closed ||
+      this.socket?.readyState !== WebSocket.OPEN ||
+      this.consumerRetryTimers.has(producerId)
+    )
+      return;
+
+    const attempt = this.consumerRetryAttempts.get(producerId) ?? 0;
+    if (attempt >= 3) {
+      this.handlers.onStatus("Unavailable");
+      return;
+    }
+
+    this.consumerRetryAttempts.set(producerId, attempt + 1);
+    const timer = window.setTimeout(
+      () => {
+        this.consumerRetryTimers.delete(producerId);
+        void this.consumePendingProducers();
+      },
+      Math.min(1_000 * 2 ** attempt, 4_000),
+    );
+    this.consumerRetryTimers.set(producerId, timer);
+  }
+
+  private clearConsumerRetry(producerId: string): void {
+    const timer = this.consumerRetryTimers.get(producerId);
+    if (timer !== undefined) window.clearTimeout(timer);
+    this.consumerRetryTimers.delete(producerId);
+  }
+
+  private removeConsumer(producerId: string, consumer: Consumer): void {
+    this.consumers.delete(producerId);
+    if (consumer.kind === "video") this.remoteVideoCount = Math.max(0, this.remoteVideoCount - 1);
+    consumer.close();
+    this.handlers.onRemoteProducerClosed(producerId);
+  }
+
   private closeConsumerForProducer(producerId: string): void {
     if (this.closed) return;
     const consumer = this.consumers.get(producerId);
-    if (!consumer) return;
-    if (consumer.kind === "video") this.remoteVideoCount = Math.max(0, this.remoteVideoCount - 1);
-    consumer.close();
-    this.consumers.delete(producerId);
     this.pendingProducers.delete(producerId);
-    this.handlers.onRemoteProducerClosed(producerId);
+    this.clearConsumerRetry(producerId);
+    this.consumerRetryAttempts.delete(producerId);
+    if (!consumer) return;
+    this.removeConsumer(producerId, consumer);
     void this.consumePendingProducers();
+  }
+
+  private rejectPendingResponses(error: Error): void {
+    for (const pending of this.pendingResponses.values()) {
+      window.clearTimeout(pending.timeout);
+      pending.reject(error);
+    }
+    this.pendingResponses.clear();
   }
 
   private request<T>(type: string, payload: JsonObject): Promise<T> {

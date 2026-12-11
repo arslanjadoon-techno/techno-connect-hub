@@ -10,7 +10,9 @@ export interface SelectedChat {
   type?: string;
   title?: string;
   subtitle?: string;
-  raw?: ChatParticipant & { participants?: ChatParticipant[] };
+  participants?: ChatParticipant[];
+  members?: ChatParticipant[];
+  raw?: ChatParticipant & { participants?: ChatParticipant[]; members?: ChatParticipant[] };
 }
 
 export type CurrentUser = ChatParticipant;

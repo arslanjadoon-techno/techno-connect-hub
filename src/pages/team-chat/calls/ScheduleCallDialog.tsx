@@ -38,18 +38,34 @@ function getAttendeeEmails(
   chat: SelectedChat | null | undefined,
   user: CurrentUser | null | undefined,
 ): string[] {
-  if (chat?.type !== "channel") return [getBuddyEmail(chat?.raw) || chat?.subtitle || ""];
-  const current = [user?.id, user?.userId, user?.user_id, user?.email]
-    .map((v) => String(v || "").toLowerCase())
-    .filter(Boolean);
-  return ((chat.raw?.participants || []) as ChatParticipant[])
-    .filter(
-      (person) =>
-        ![person.id, person.userId, person.user_id, getBuddyEmail(person)]
-          .map((v) => String(v || "").toLowerCase())
-          .some((v) => current.includes(v)),
-    )
-    .map((person) => getBuddyEmail(person) || "");
+  if (!chat) return [""];
+  const chatType = String(chat.type || "").toLowerCase();
+  if (chatType !== "group" && chatType !== "channel")
+    return [getBuddyEmail(chat?.raw) || chat?.subtitle || ""];
+
+  const current = new Set(
+    [user?.id, user?.userId, user?.user_id, user?.email]
+      .map((value) => String(value || "").toLowerCase())
+      .filter(Boolean),
+  );
+  const participants =
+    [chat.participants, chat.members, chat.raw?.participants, chat.raw?.members].find(
+      (items) => Array.isArray(items) && items.length > 0,
+    ) ?? [];
+
+  return Array.from(
+    new Set(
+      participants
+        .filter(
+          (person) =>
+            ![person.id, person.userId, person.user_id, getBuddyEmail(person)]
+              .map((value) => String(value || "").toLowerCase())
+              .some((value) => current.has(value)),
+        )
+        .map((person) => getBuddyEmail(person).toLowerCase())
+        .filter(Boolean),
+    ),
+  );
 }
 
 export default function ScheduleCallDialog({ currentUser, onClose, open, selectedChat }: Props) {

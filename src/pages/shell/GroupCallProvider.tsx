@@ -59,7 +59,7 @@ export function GroupCallProvider({ children }: { children: ReactNode }) {
       setCallNotice("");
       try {
         const call = await startGroupCall({ conversationId, type });
-        setActiveCall(call);
+        setActiveCall((current) => (current?.id === call.id ? current : call));
       } catch (error) {
         setCallNotice(normalizeChatError(error));
       } finally {
