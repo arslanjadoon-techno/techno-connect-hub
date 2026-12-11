@@ -35,7 +35,8 @@ import {
   type ReconMappingRequest,
   type ReconMappingType,
 } from "@/services/portals/recon";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MultiSelect } from "@/components/multi-select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Copy, Download, FileSpreadsheet, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
@@ -76,7 +77,7 @@ export default function ReconMappingPage() {
   const [mappings, setMappings] = useState<ReconMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
-  const [marketFilter, setMarketFilter] = useState("all");
+  const [marketFilter, setMarketFilter] = useState<string[]>([]);
   const [dupColumn, setDupColumn] = useState("none");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<ReconMappingRequest | null>(null);
@@ -128,7 +129,7 @@ export default function ReconMappingPage() {
   const filteredMappings = useMemo(() => {
     const q = search.trim().toLowerCase();
     const rows = mappings.filter((m) =>
-      (marketFilter === "all" || (m.market ?? "").trim().toUpperCase() === marketFilter) &&
+      (marketFilter.length === 0 || marketFilter.includes((m.market ?? "").trim().toUpperCase())) &&
       (!q || [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q))),
     );
     if (dupColumn === "none") return rows;
@@ -328,14 +329,11 @@ export default function ReconMappingPage() {
               {access.upload && <DropdownMenuItem onClick={() => fileInputRef.current?.click()} disabled={uploading}>
                 <Upload className="mr-2 h-4 w-4" /> Upload Excel
               </DropdownMenuItem>}
-              {access.remove && <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredMappings.length === 0}>
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete all ({filteredMappings.length})
-                </DropdownMenuItem>
-              </>}
             </DropdownMenuContent>
           </DropdownMenu>
+          {access.removeAll && <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredMappings.length === 0}>
+            <Trash2 className="mr-1.5 h-4 w-4" /> Delete All ({filteredMappings.length})
+          </Button>}
           {access.add && <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Mapping
           </Button>}
@@ -344,7 +342,7 @@ export default function ReconMappingPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter("all"); setDupColumn("none"); }}>
+        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter([]); setDupColumn("none"); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
@@ -356,19 +354,7 @@ export default function ReconMappingPage() {
             ))}
           </SelectContent>
         </Select>
-        <Select value={marketFilter} onValueChange={setMarketFilter}>
-          <SelectTrigger className="h-9 w-48">
-            <SelectValue placeholder="Market" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All markets</SelectItem>
-            {marketOptions.map((market) => (
-              <SelectItem key={market} value={market}>
-                {market}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <MultiSelect options={marketOptions.map((market) => ({ value: market, label: market }))} value={marketFilter} onChange={setMarketFilter} placeholder="All markets" className="w-56" />
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
