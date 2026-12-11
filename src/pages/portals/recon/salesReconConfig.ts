@@ -39,4 +39,4 @@ export const FIELD_TYPE_IDS: Record<string, number> = { batchClosing: 1, loomis:
 export const fieldKeyById = (id?: number | null) => Object.keys(FIELD_TYPE_IDS).find((key) => FIELD_TYPE_IDS[key] === id) ?? "";
 export const RECON_TYPE_IDS: Record<Mode, number> = { Cash: 1, Card: 2 };
 export const otherModeOf = (mode: Mode): Mode => (mode === "Cash" ? "Card" : "Cash");
-export const sendFields = (mode: Mode) => salesReconFields(mode, "Reconciled").filter(([field]) => field === OTHER || (MANUAL_FIELDS as readonly string[]).includes(field));
+export const sendFields = (mode: Mode) => salesReconFields(mode, "Reconciled").filter(([field]) => field === OTHER);
