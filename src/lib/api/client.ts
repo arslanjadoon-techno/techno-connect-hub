@@ -307,6 +307,13 @@ export const usersApi = {
     return apiRequest<ManagerCandidate[]>(`${USER_API_PATHS.managerCandidates}${query}`);
   },
 
+  // Users with the "Market Manager" role scoped to this market - used by
+  // Housing Leasing's Occupants page to pick a house's Point of Contact.
+  getMarketManagers: (marketId: string | number) =>
+    apiRequest<ManagerCandidate[]>(
+      `${USER_API_PATHS.marketManagers}?marketId=${encodeURIComponent(marketId)}`,
+    ),
+
   get: (id: string | number) => apiRequest<BackendUser>(USER_API_PATHS.user(id)),
   add: (payload: AddUserPayload) =>
     apiRequest<BackendUser>(USER_API_PATHS.addUser, { method: "POST", body: payload }),

@@ -24,7 +24,8 @@ import {
 import { housesService } from "@/services/portals/commission";
 import { marketsService, districtsService } from "@/services/user-manager";
 import { usersService } from "@/services/user-manager/users.service";
-import type { BackendUser } from "@/lib/api/client";
+import { usersApi } from "@/lib/api/client";
+import type { BackendUser, ManagerCandidate } from "@/lib/api/client";
 import EditableField from "./components/EditableField";
 import MonthlyBillingActivitySection from "./components/MonthlyBillingActivitySection";
 import AttachmentsSection from "./components/AttachmentsSection";
@@ -158,7 +159,8 @@ export default function HousingLeasingDetailedPage() {
     new Date().toISOString().slice(0, 10),
   );
   const [newOccupantRemarks, setNewOccupantRemarks] = useState("");
-  const [newOccupantIsPoc, setNewOccupantIsPoc] = useState(false);
+  const [newOccupantPocUserId, setNewOccupantPocUserId] = useState("");
+  const [marketManagers, setMarketManagers] = useState<ManagerCandidate[]>([]);
   const [savingOccupant, setSavingOccupant] = useState(false);
   const [togglingPocId, setTogglingPocId] = useState<number | null>(null);
   const [shiftingOccupantId, setShiftingOccupantId] = useState<number | null>(null);
@@ -508,6 +510,18 @@ export default function HousingLeasingDetailedPage() {
   }, [unitId]);
 
   useEffect(() => {
+    const marketId = house?.market?.id ?? house?.marketId;
+    if (!marketId) {
+      setMarketManagers([]);
+      return;
+    }
+    usersApi
+      .getMarketManagers(marketId)
+      .then((res) => setMarketManagers(res.data ?? []))
+      .catch(() => setMarketManagers([]));
+  }, [house]);
+
+  useEffect(() => {
     loadOccupants();
   }, [loadOccupants]);
 
@@ -542,7 +556,7 @@ export default function HousingLeasingDetailedPage() {
     setSelectedEmployee(null);
     setNewOccupantMoveIn(new Date().toISOString().slice(0, 10));
     setNewOccupantRemarks("");
-    setNewOccupantIsPoc(false);
+    setNewOccupantPocUserId("");
   };
 
   const handleAddOccupant = async () => {
@@ -557,7 +571,7 @@ export default function HousingLeasingDetailedPage() {
         userId: selectedEmployee.id,
         moveInDate: newOccupantMoveIn,
         remarks: newOccupantRemarks || null,
-        isPointOfContact: newOccupantIsPoc,
+        pointOfContactUserId: newOccupantPocUserId ? Number(newOccupantPocUserId) : null,
       });
       toast.success(`${selectedEmployee.fullName} added as an occupant.`);
       resetAddOccupantForm();
@@ -618,15 +632,21 @@ export default function HousingLeasingDetailedPage() {
     }
   };
 
-  const handleTogglePoc = async (occupant: HousingOccupant) => {
+  const handleSetPoc = async (occupant: HousingOccupant, managerUserId: string) => {
     setTogglingPocId(occupant.id);
+    const pointOfContactUserId = managerUserId ? Number(managerUserId) : null;
     try {
       await housingLeasingService.setHousingOccupantPointOfContact({
         occupantId: occupant.id,
-        isPointOfContact: !occupant.isPointOfContact,
+        pointOfContactUserId,
       });
+      const managerName = marketManagers.find((m) => m.id === pointOfContactUserId)?.fullName;
       setOccupants((prev) =>
-        prev.map((o) => (o.id === occupant.id ? { ...o, isPointOfContact: !o.isPointOfContact } : o)),
+        prev.map((o) =>
+          o.id === occupant.id
+            ? { ...o, pointOfContactUserId, pointOfContactName: managerName ?? null }
+            : o,
+        ),
       );
     } catch (error) {
       toast.error((error as Error).message || "Failed to update Point of Contact.");
@@ -1725,16 +1745,22 @@ export default function HousingLeasingDetailedPage() {
               <div className="mb-1 text-xs font-semibold text-muted-foreground">
                 Point of Contact
               </div>
-              <Select
-                value={newOccupantIsPoc ? "Yes" : "No"}
-                onValueChange={(v) => setNewOccupantIsPoc(v === "Yes")}
-              >
-                <SelectTrigger className="h-9 w-32">
-                  <SelectValue />
+              <Select value={newOccupantPocUserId} onValueChange={setNewOccupantPocUserId}>
+                <SelectTrigger className="h-9 w-56">
+                  <SelectValue placeholder="Select a market manager" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Yes">Yes</SelectItem>
-                  <SelectItem value="No">No</SelectItem>
+                  {marketManagers.length === 0 ? (
+                    <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                      No market managers found for this house's market.
+                    </div>
+                  ) : (
+                    marketManagers.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.fullName}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -1787,20 +1813,23 @@ export default function HousingLeasingDetailedPage() {
                         <td className="px-3 py-2">
                           {canWriteOccupants ? (
                             <Select
-                              value={o.isPointOfContact ? "Yes" : "No"}
-                              onValueChange={() => handleTogglePoc(o)}
+                              value={o.pointOfContactUserId ? String(o.pointOfContactUserId) : ""}
+                              onValueChange={(v) => handleSetPoc(o, v)}
                               disabled={togglingPocId === o.id}
                             >
-                              <SelectTrigger className="h-8 w-20">
-                                <SelectValue />
+                              <SelectTrigger className="h-8 w-40">
+                                <SelectValue placeholder="—" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="Yes">Yes</SelectItem>
-                                <SelectItem value="No">No</SelectItem>
+                                {marketManagers.map((m) => (
+                                  <SelectItem key={m.id} value={String(m.id)}>
+                                    {m.fullName}
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
                           ) : (
-                            <span className="text-sm">{o.isPointOfContact ? "Yes" : "No"}</span>
+                            <span className="text-sm">{o.pointOfContactName ?? "—"}</span>
                           )}
                         </td>
                         <td className="px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>

@@ -193,21 +193,17 @@ export default function ManageHousingLeasingPage() {
   const columns: Column<Row>[] = [
     {
       key: "unit",
-      header: "Unit",
+      header: "Code",
       accessor: (r) => (
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <Home className="h-3.5 w-3.5" />
           </div>
-          <div>
-            <div className="font-medium capitalize">{r.unitName?.toLowerCase() || "—"}</div>
-            <div className="text-xs text-muted-foreground">{r.unitId ?? "—"}</div>
-          </div>
+          <div className="font-medium capitalize">{r.unitName?.toLowerCase() || "—"}</div>
         </div>
       ),
       searchValue: (r) => r.unitName ?? "",
     },
-    { key: "unitId", header: "Unit ID", accessor: (r) => r.unitId ?? "—" },
     {
       key: "market",
       header: "Market",

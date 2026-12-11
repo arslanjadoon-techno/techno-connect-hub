@@ -119,6 +119,8 @@ export default function ManageUtilitiesPage() {
         password: editForm.password ?? null,
         autoPay: editForm.autoPay ?? null,
         accName: editForm.accName ?? null,
+        contractRate: editForm.contractRate ?? null,
+        expiry: editForm.expiry ?? null,
         // Status isn't editable from this page - omitting it leaves the
         // current value unchanged (see SaveHousingUtilityRequest.isActive).
       });
@@ -142,6 +144,8 @@ export default function ManageUtilitiesPage() {
     "username",
     "autoPay",
     "accName",
+    "contractRate",
+    "expiry",
   ];
   const EXPORT_HEADER_MAP: Record<string, string> = {
     status: "Status",
@@ -153,6 +157,8 @@ export default function ManageUtilitiesPage() {
     username: "User Name",
     autoPay: "Auto Pay",
     accName: "Acc Name",
+    contractRate: "Contract Rate",
+    expiry: "Expiry",
   };
 
   const handleExport = () => {
@@ -229,7 +235,21 @@ export default function ManageUtilitiesPage() {
         <table className="w-full min-w-[920px] text-sm">
           <thead className="bg-muted/50">
             <tr>
-              {["Status", "Code", "Market", "Address", "Vendor", "Account Number", "User Name", "Password", "Auto Pay", "Acc Name", ""].map(
+              {[
+                "Status",
+                "Code",
+                "Market",
+                "Address",
+                "Vendor",
+                "Account Number",
+                "User Name",
+                "Password",
+                "Auto Pay",
+                "Acc Name",
+                "Contract Rate",
+                "Expiry",
+                "",
+              ].map(
                 (h) => (
                   <th key={h} className="whitespace-nowrap px-3 py-2 text-left text-xs font-semibold text-muted-foreground">
                     {h}
@@ -241,13 +261,13 @@ export default function ManageUtilitiesPage() {
           <tbody className="divide-y">
             {loading ? (
               <tr>
-                <td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={13} className="px-3 py-8 text-center text-muted-foreground">
                   <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </td>
               </tr>
             ) : sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">
+                <td colSpan={13} className="px-3 py-8 text-center text-muted-foreground">
                   No houses found.
                 </td>
               </tr>
@@ -289,6 +309,8 @@ export default function ManageUtilitiesPage() {
                   </td>
                   <td className="px-3 py-2">{r.autoPay || "—"}</td>
                   <td className="px-3 py-2">{r.accName || "—"}</td>
+                  <td className="px-3 py-2">{r.contractRate || "—"}</td>
+                  <td className="px-3 py-2">{r.expiry ? r.expiry.slice(0, 10) : "—"}</td>
                   <td className="px-3 py-2">
                     <Button size="sm" variant="outline" disabled={!canWrite} onClick={() => openEdit(r)}>
                       Edit
@@ -370,6 +392,21 @@ export default function ManageUtilitiesPage() {
               <Input
                 value={editForm.accName ?? ""}
                 onChange={(e) => setEditForm((f) => ({ ...f, accName: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Contract Rate</Label>
+              <Input
+                value={editForm.contractRate ?? ""}
+                onChange={(e) => setEditForm((f) => ({ ...f, contractRate: e.target.value }))}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Expiry</Label>
+              <Input
+                type="date"
+                value={editForm.expiry ? editForm.expiry.slice(0, 10) : ""}
+                onChange={(e) => setEditForm((f) => ({ ...f, expiry: e.target.value || null }))}
               />
             </div>
           </div>
