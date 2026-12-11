@@ -37,7 +37,8 @@ import {
   type ReconManualEntryRequest,
 } from "@/services/portals/recon";
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MultiSelect } from "@/components/multi-select";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
@@ -103,7 +104,7 @@ export default function ReconManualEntryPage() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
-  const [marketFilter, setMarketFilter] = useState("all");
+  const [marketFilter, setMarketFilter] = useState<string[]>([]);
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<Record<string, string> | null>(null);
@@ -152,7 +153,7 @@ export default function ReconManualEntryPage() {
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((row) => (marketFilter === "all" || String(row.market ?? "").trim().toUpperCase() === marketFilter) && (!q || fields.some((f) => formatValue(row[f], FIELDS[f].kind).toLowerCase().includes(q))));
+    return rows.filter((row) => (marketFilter.length === 0 || marketFilter.includes(String(row.market ?? "").trim().toUpperCase())) && (!q || fields.some((f) => formatValue(row[f], FIELDS[f].kind).toLowerCase().includes(q))));
   }, [rows, search, marketFilter, fields]);
 
   const openAdd = () => {
@@ -306,14 +307,11 @@ export default function ReconManualEntryPage() {
               {access.upload && <DropdownMenuItem onClick={() => fileInputRef.current?.click()} disabled={uploading}>
                 <Upload className="mr-2 h-4 w-4" /> Upload Excel
               </DropdownMenuItem>}
-              {access.remove && <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredRows.length === 0}>
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete all ({filteredRows.length})
-                </DropdownMenuItem>
-              </>}
             </DropdownMenuContent>
           </DropdownMenu>
+          {access.removeAll && <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredRows.length === 0}>
+            <Trash2 className="mr-1.5 h-4 w-4" /> Delete All ({filteredRows.length})
+          </Button>}
           {access.add && <Button size="sm" onClick={openAdd} disabled={!selectedType}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Entry
           </Button>}
@@ -322,7 +320,7 @@ export default function ReconManualEntryPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={entryTypeId} onValueChange={(value) => { setEntryTypeId(value); setSearch(""); setMarketFilter("all"); }}>
+        <Select value={entryTypeId} onValueChange={(value) => { setEntryTypeId(value); setSearch(""); setMarketFilter([]); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select type" />
           </SelectTrigger>
@@ -334,20 +332,8 @@ export default function ReconManualEntryPage() {
             ))}
           </SelectContent>
         </Select>
-        <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
-        <Select value={marketFilter} onValueChange={setMarketFilter}>
-          <SelectTrigger className="h-9 w-48">
-            <SelectValue placeholder="Market" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All markets</SelectItem>
-            {marketOptions.map((market) => (
-              <SelectItem key={market} value={market}>
-                {market}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <ReconDateRangePicker value={dateRange} onChange={setDateRange} className="w-auto border-input bg-background text-foreground hover:bg-accent" />
+        <MultiSelect options={marketOptions.map((market) => ({ value: market, label: market }))} value={marketFilter} onChange={setMarketFilter} placeholder="All markets" className="w-56" />
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[220px] flex-1" />
       </Card>
 

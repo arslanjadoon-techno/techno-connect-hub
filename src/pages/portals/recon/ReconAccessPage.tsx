@@ -19,8 +19,8 @@ const SALES_ACTIONS: number[] = [ReconAccess.View, ReconAccess.Edit];
 const PAGE_ACTIONS: Record<number, number[]> = {
   [ReconPage.Uploader]: [ReconAccess.View, ReconAccess.Upload],
   [ReconPage.VendorData]: [ReconAccess.View, ReconAccess.Delete],
-  [ReconPage.Mapping]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload],
-  [ReconPage.ManualEntries]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload],
+  [ReconPage.Mapping]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload, ReconAccess.DeleteAll],
+  [ReconPage.ManualEntries]: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload, ReconAccess.DeleteAll],
   [ReconPage.SummaryReport]: [ReconAccess.View],
 };
 
