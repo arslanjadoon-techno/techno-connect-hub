@@ -12,6 +12,7 @@ export type ChatPresenceStatus =
   | "offline";
 
 export const CHAT_PRESENCE_UPDATED_EVENT = "chat:presence-updated";
+export const CHAT_MUTE_UPDATED_EVENT = "chat:mute-updated";
 export interface ChatAttachment extends ChatRecord {
   id: ChatId;
   name: string;

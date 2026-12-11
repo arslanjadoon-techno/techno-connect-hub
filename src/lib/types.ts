@@ -83,9 +83,12 @@ export interface User {
 
 export interface AppNotification {
   id: string;
+  chatNotificationId?: string;
+  chatEventKey?: string;
   userId?: string;
   requestId?: string | number;
   chatId?: string | number;
+  messageId?: string;
   type?: string;
   title: string;
   body: string;

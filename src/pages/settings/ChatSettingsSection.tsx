@@ -23,6 +23,7 @@ import {
 } from "../team-chat/chatNotifications";
 import {
   CHAT_PRESENCE_UPDATED_EVENT,
+  CHAT_MUTE_UPDATED_EVENT,
   getBuddyName,
   getBuddySendId,
   getImageUrl,
@@ -403,6 +404,11 @@ export default function ChatSettingsSection() {
     try {
       await unmuteConversationService(chatId);
       setMutedChatIds((previous) => previous.filter((id) => id !== chatId));
+      window.dispatchEvent(
+        new CustomEvent(CHAT_MUTE_UPDATED_EVENT, {
+          detail: { chatId, muted: false },
+        }),
+      );
       toast.success("Conversation unmuted.");
     } catch (error: any) {
       toast.error(error?.message || "Mute setting could not be saved.");

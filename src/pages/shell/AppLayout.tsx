@@ -13,6 +13,7 @@ import { DirectCallProvider } from "./DirectCallProvider";
 import { GroupCallProvider } from "./GroupCallProvider";
 import { API_BASE_URL } from "@/lib/config";
 import { getToken } from "@/lib/api/client";
+import type { AppNotification } from "@/lib/types";
 import { getNotificationLink } from "./notificationUtils";
 
 export default function AppLayout() {
@@ -61,13 +62,19 @@ export default function AppLayout() {
       setServerUnreadCount(Number(body?.unreadCount) || 0);
       const items = Array.isArray(body?.items) ? body.items : [];
       const serverNotifications = items.map((item: any) => {
+        const chatNotificationId = String(
+          item.chatNotificationId ?? item.chat_notification_id ?? "",
+        ).trim();
         const link = getNotificationLink(item.type, item.requestId, item.chatId ?? item.chat_id);
 
         return {
-          id: String(item.id),
+          id: chatNotificationId ? `chat:${chatNotificationId}` : String(item.id),
+          chatNotificationId: chatNotificationId || undefined,
+          chatEventKey: item.chatEventKey ?? item.chat_event_key ?? undefined,
           userId: String(item.userId ?? user.id),
           requestId: item.requestId,
           chatId: item.chatId ?? item.chat_id,
+          messageId: item.messageId ?? item.message_id ?? undefined,
           type: item.type,
           title: item.title ?? "Notification",
           body: item.message ?? item.body ?? "",
@@ -142,22 +149,29 @@ export default function AppLayout() {
     set("notifications", updated);
   };
 
-  const openNotification = (id: string, link?: string) => {
+  const openNotification = (notification: AppNotification) => {
     const token = getToken();
-    if (token && /^\d+$/.test(id)) {
-      void fetch(`${API_BASE_URL}/api/v1/notifications/${encodeURIComponent(id)}/read`, {
+    const readUrl = notification.chatNotificationId
+      ? `${API_BASE_URL}/api/v1/notifications/chat/${encodeURIComponent(notification.chatNotificationId)}/read`
+      : /^\d+$/.test(notification.id)
+        ? `${API_BASE_URL}/api/v1/notifications/${encodeURIComponent(notification.id)}/read`
+        : "";
+    if (token && readUrl) {
+      void fetch(readUrl, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       }).catch(() => undefined);
     }
 
-    const updated = notificationsRef.current.map((n) => (n.id === id ? { ...n, read: true } : n));
-    if (notificationsRef.current.some((n) => n.id === id && !n.read)) {
+    const updated = notificationsRef.current.map((n) =>
+      n.id === notification.id ? { ...n, read: true } : n,
+    );
+    if (notificationsRef.current.some((n) => n.id === notification.id && !n.read)) {
       setServerUnreadCount((count) => Math.max(0, count - 1));
     }
     notificationsRef.current = updated;
     set("notifications", updated);
-    if (link) navigate(link);
+    if (notification.link) navigate(notification.link);
   };
 
   return (
@@ -209,7 +223,7 @@ export default function AppLayout() {
                         myNotifications.map((n) => (
                           <button
                             key={n.id}
-                            onClick={() => openNotification(n.id, n.link)}
+                            onClick={() => openNotification(n)}
                             className={`flex w-full items-start gap-2 border-b px-3 py-2.5 text-left text-sm transition-colors hover:bg-accent ${
                               n.read ? "opacity-70" : ""
                             }`}

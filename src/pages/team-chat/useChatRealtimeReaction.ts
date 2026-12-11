@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { getImageUrl, getMessageText } from "./chatHealper";
-import { showChatNotification } from "./chatNotifications";
+import { getChatReactionDedupeKey, showChatNotification } from "./chatNotifications";
 import { getChatRoute } from "./chatRoutes";
 import {
   getRealtimeConversationId,
@@ -165,6 +165,13 @@ export function useChatRealtimeReaction({
       const actorEmail = String(
         actor?.email || actor?.email_id || actor?.mailid || "",
       ).toLowerCase();
+      const notificationEventKey = String(
+        payload?.notificationEventKey ??
+          payload?.notification_event_key ??
+          reaction?.notificationEventKey ??
+          reaction?.notification_event_key ??
+          "",
+      ).trim();
 
       if (chatId && messageId && setMessagesByChat) {
         const localKey = resolveLocalChatKey({ chatId, channels, buddies, currentUserId });
@@ -201,12 +208,18 @@ export function useChatRealtimeReaction({
       const actorName =
         actor?.name || actor?.display_name || actor?.displayName || actor?.email || "Someone";
       const messagePreview = getMessageText(message);
+      const dedupeKey = getChatReactionDedupeKey({
+        eventKey: notificationEventKey,
+        chatId: String(chatId),
+        messageId: String(messageId),
+        actorName: String(actorName),
+      });
       showChatNotification({
-        title: `${actorName} reacted ${reactionEmoji}`,
-        body: messagePreview ? `To your message: ${messagePreview}` : "To your message",
+        title: String(actorName),
+        body: messagePreview,
         icon: getImageUrl(actor),
-        tag: `reaction-${chatId}-${message?.id || message?.message_id || ""}-${String(reactionEmoji)}`,
-        dedupeKey: `chat-reaction:${String(chatId)}:${String(message?.id || message?.message_id || "")}:${String(reactionEmoji)}`,
+        tag: dedupeKey,
+        dedupeKey,
         // chatId is the persisted conversation ID. The local message store
         // may use a participant/user ID for direct chats, but that ID must
         // never be used as the notification route.

@@ -1,4 +1,6 @@
 const NOTIFICATIONS_ENABLED_KEY = "chat_notifications_enabled";
+const DESKTOP_NOTIFICATION_CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const MAX_DESKTOP_NOTIFICATION_CLAIMS = 2000;
 let notificationAudioContext: AudioContext | null = null;
 
 type ChatNotificationOptions = {
@@ -63,11 +65,19 @@ const claimDesktopNotification = (dedupeKey?: string): boolean => {
       number
     >;
     const claims = Object.fromEntries(
-      Object.entries(stored).filter(([, timestamp]) => now - Number(timestamp) < 60_000),
+      Object.entries(stored)
+        .filter(([, timestamp]) => now - Number(timestamp) < DESKTOP_NOTIFICATION_CLAIM_TTL_MS)
+        .sort(([, left], [, right]) => Number(right) - Number(left))
+        .slice(0, MAX_DESKTOP_NOTIFICATION_CLAIMS),
     ) as Record<string, number>;
-    // This covers duplicate SignalR connections and multiple MIS tabs without
-    // suppressing a genuinely new event after a reconnect.
-    if (Number.isFinite(claims[dedupeKey]) && now - claims[dedupeKey] < 60_000) return false;
+    // This covers duplicate SignalR connections, reconnect retries, and
+    // multiple MIS tabs for the same stable notification ID.
+    if (
+      Number.isFinite(claims[dedupeKey]) &&
+      now - claims[dedupeKey] < DESKTOP_NOTIFICATION_CLAIM_TTL_MS
+    ) {
+      return false;
+    }
     claims[dedupeKey] = now;
     window.localStorage.setItem(storageKey, JSON.stringify(claims));
   } catch {
@@ -97,6 +107,51 @@ export const setChatNotificationsEnabled = (enabled: boolean) => {
   } catch (error) {
     console.warn("[Chat notifications] Could not save notification preference", error);
   }
+};
+
+export const getChatReactionDedupeKey = ({
+  eventKey,
+  chatId,
+  messageId,
+  actorName,
+}: {
+  eventKey?: string;
+  chatId: string;
+  messageId: string;
+  actorName: string;
+}): string =>
+  eventKey
+    ? `chat-reaction-event:${eventKey}`
+    : `chat-reaction:${JSON.stringify([chatId, messageId, actorName.trim().toLowerCase()])}`;
+
+type ChatMessageNotificationMarker = {
+  systemEventType?: unknown;
+  system_event_type?: unknown;
+  clientMessageId?: unknown;
+  client_message_id?: unknown;
+  metadata?: {
+    systemEventType?: unknown;
+    system_event_type?: unknown;
+  } | null;
+};
+
+export const isOtpApprovalMessage = (
+  message: ChatMessageNotificationMarker | null | undefined,
+): boolean => {
+  const systemEventType = String(
+    message?.systemEventType ??
+      message?.system_event_type ??
+      message?.metadata?.systemEventType ??
+      message?.metadata?.system_event_type ??
+      "",
+  )
+    .trim()
+    .toLowerCase();
+  const clientMessageId = String(message?.clientMessageId ?? message?.client_message_id ?? "")
+    .trim()
+    .toLowerCase();
+
+  return systemEventType === "otp_approval" || clientMessageId.startsWith("otp-decision:");
 };
 
 export const requestChatNotificationPermission = async () => {

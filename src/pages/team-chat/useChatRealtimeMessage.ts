@@ -23,6 +23,7 @@ import {
 } from "./chatRealtimePayload";
 import {
   isChatDoNotDisturb,
+  isOtpApprovalMessage,
   playMessageNotificationSound,
   showChatNotification,
 } from "./chatNotifications";
@@ -315,6 +316,7 @@ export function useChatRealtimeMessage({
       const isDoNotDisturb = isChatDoNotDisturb() || currentStatus === "do_not_disturb";
 
       const shouldNotify =
+        !isOtpApprovalMessage(message) &&
         !isOwnMessage &&
         !shouldTreatAsRead &&
         !isDoNotDisturb &&

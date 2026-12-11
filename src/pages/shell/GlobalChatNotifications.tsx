@@ -4,15 +4,27 @@ import { useAuth } from "@/lib/auth";
 import { useData } from "@/lib/data-store";
 import type { AppNotification } from "@/lib/types";
 import { useChatRealtime } from "../team-chat/useChatRealtime";
-import { getChatConversationsService } from "@/services/Team-chat/chat.service";
 import {
+  getChatConversationsService,
+  getChatSettingsService,
+  getChatStatusService,
+} from "@/services/Team-chat/chat.service";
+import {
+  CHAT_MUTE_UPDATED_EVENT,
+  CHAT_PRESENCE_UPDATED_EVENT,
   getImageUrl,
   getBuddyName,
   getMessageSenderId,
   getMessageText,
+  normalizePresence,
 } from "../team-chat/chatHealper";
 import { CHAT_APP_BASE_PATH, getChatRoute } from "../team-chat/chatRoutes";
-import { playMessageNotificationSound, showChatNotification } from "../team-chat/chatNotifications";
+import {
+  getChatReactionDedupeKey,
+  isOtpApprovalMessage,
+  playMessageNotificationSound,
+  showChatNotification,
+} from "../team-chat/chatNotifications";
 import { getNotificationLink } from "./notificationUtils";
 import { useChatRealtimeReaction } from "../team-chat/useChatRealtimeReaction";
 import {
@@ -23,6 +35,11 @@ import {
 
 const EMPTY_CHAT_RECORDS: Record<string, any>[] = [];
 const EMPTY_MUTED_CHAT_IDS: string[] = [];
+
+const unwrapChatResponse = (response: any): Record<string, any> => {
+  const value = response?.data?.data ?? response?.data ?? response;
+  return value && typeof value === "object" ? value : {};
+};
 
 const getActiveChatId = (pathname: string): string => {
   if (!pathname.startsWith(`${CHAT_APP_BASE_PATH}/`)) return "";
@@ -43,6 +60,9 @@ export default function GlobalChatNotifications() {
   const notificationsRef = useRef(data.notifications);
   const knownConversationMessagesRef = useRef(new Map<string, string>());
   const conversationSnapshotInitializedRef = useRef(false);
+  const mutedChatIdsRef = useRef(new Set<string>());
+  const notificationPreferencesReadyRef = useRef(false);
+  const isDoNotDisturbRef = useRef(false);
   notificationsRef.current = data.notifications;
   const onReaction = useChatRealtimeReaction({
     channels: EMPTY_CHAT_RECORDS,
@@ -52,20 +72,160 @@ export default function GlobalChatNotifications() {
     mutedChatIds: EMPTY_MUTED_CHAT_IDS,
   });
 
+  const onAllowedReaction = useCallback(
+    (payload: Record<string, any> = {}) => {
+      const message = getRealtimeMessage(payload);
+      const chatId = getRealtimeConversationId(payload, message);
+      if (
+        !chatId ||
+        !notificationPreferencesReadyRef.current ||
+        mutedChatIdsRef.current.has(String(chatId)) ||
+        isDoNotDisturbRef.current
+      ) {
+        return;
+      }
+
+      onReaction(payload);
+    },
+    [onReaction],
+  );
+
+  const refreshNotificationPreferences = useCallback(async () => {
+    if (!user?.id) {
+      notificationPreferencesReadyRef.current = false;
+      return false;
+    }
+
+    const [settingsResult, statusResult] = await Promise.allSettled([
+      getChatSettingsService(),
+      getChatStatusService(),
+    ]);
+
+    if (settingsResult.status !== "fulfilled" || statusResult.status !== "fulfilled") {
+      notificationPreferencesReadyRef.current = false;
+      return false;
+    }
+
+    const settings = unwrapChatResponse(settingsResult.value);
+    const status = unwrapChatResponse(statusResult.value);
+    const mutedChatIds = Array.isArray(settings.mutedChatIds)
+      ? settings.mutedChatIds.map(String)
+      : [];
+    const presence = normalizePresence(status.presence || status.status);
+    const preferredStatus = normalizePresence(
+      status.preferredStatus || status.preferred_status || presence,
+    );
+    const effectivePresence = presence === "offline" ? preferredStatus : presence;
+
+    mutedChatIdsRef.current = new Set(mutedChatIds);
+    isDoNotDisturbRef.current = effectivePresence === "do_not_disturb";
+    notificationPreferencesReadyRef.current = true;
+
+    try {
+      localStorage.setItem("chat_presence", effectivePresence);
+    } catch {
+      // The in-memory policy remains authoritative for this listener.
+    }
+
+    return true;
+  }, [user?.id]);
+
+  useEffect(() => {
+    mutedChatIdsRef.current = new Set();
+    notificationPreferencesReadyRef.current = false;
+    isDoNotDisturbRef.current = false;
+    if (!user?.id) return;
+
+    let disposed = false;
+    const sync = async () => {
+      if (disposed) return;
+      await refreshNotificationPreferences();
+    };
+
+    void sync();
+    const interval = window.setInterval(() => void sync(), 30000);
+    return () => {
+      disposed = true;
+      window.clearInterval(interval);
+    };
+  }, [refreshNotificationPreferences, user?.id]);
+
+  useEffect(() => {
+    const handleMuteUpdated = (event: Event) => {
+      const detail = (event as CustomEvent<{ chatId?: unknown; muted?: unknown }>).detail;
+      const chatId = String(detail?.chatId ?? "").trim();
+      if (!chatId || typeof detail?.muted !== "boolean") return;
+
+      if (detail.muted) mutedChatIdsRef.current.add(chatId);
+      else mutedChatIdsRef.current.delete(chatId);
+    };
+
+    const handlePresenceUpdated = (event: Event) => {
+      const presence = normalizePresence(
+        (event as CustomEvent<{ presence?: unknown }>).detail?.presence,
+      );
+      isDoNotDisturbRef.current = presence === "do_not_disturb";
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== "chat_presence") return;
+      isDoNotDisturbRef.current = normalizePresence(event.newValue) === "do_not_disturb";
+    };
+
+    window.addEventListener(CHAT_MUTE_UPDATED_EVENT, handleMuteUpdated);
+    window.addEventListener(CHAT_PRESENCE_UPDATED_EVENT, handlePresenceUpdated);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener(CHAT_MUTE_UPDATED_EVENT, handleMuteUpdated);
+      window.removeEventListener(CHAT_PRESENCE_UPDATED_EVENT, handlePresenceUpdated);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
   const addPersistentNotification = useCallback(
     (payload: any = {}) => {
       const item =
         payload?.notification ||
         payload?.data?.notification ||
         (payload?.data && typeof payload.data === "object" ? payload.data : payload);
-      if (!item || item.id === undefined || item.id === null) return;
+      if (!item) return;
 
-      const id = String(item.id);
+      const chatNotificationId = String(
+        item.chatNotificationId ?? item.chat_notification_id ?? "",
+      ).trim();
+      const chatId = String(item.chatId ?? item.chat_id ?? "").trim();
+      const incomingNotificationType = String(item.type || "").toLowerCase();
+      const messageId = String(item.messageId ?? item.message_id ?? "").trim();
+      const isChatMessageNotification =
+        incomingNotificationType === "chat_message" ||
+        incomingNotificationType.startsWith("chat_message:");
+      const isChatNotification =
+        Boolean(chatNotificationId) ||
+        isChatMessageNotification ||
+        incomingNotificationType.startsWith("chat_reaction") ||
+        incomingNotificationType.startsWith("otp");
+      if (
+        isChatNotification &&
+        (!notificationPreferencesReadyRef.current ||
+          isDoNotDisturbRef.current ||
+          (chatId && mutedChatIdsRef.current.has(chatId)))
+      ) {
+        return;
+      }
+
+      const rawId = item.id ?? chatNotificationId;
+      if (rawId === undefined || rawId === null || String(rawId).trim() === "") return;
+
+      const id = chatNotificationId ? `chat:${chatNotificationId}` : String(rawId);
       const notification: AppNotification = {
         id,
+        chatNotificationId: chatNotificationId || undefined,
+        chatEventKey: item.chatEventKey ?? item.chat_event_key ?? undefined,
         userId: item.userId == null ? String(user?.id || "") : String(item.userId),
         requestId: item.requestId,
-        chatId: item.chatId ?? item.chat_id,
+        chatId: chatId || item.chatId || item.chat_id,
+        messageId: messageId || undefined,
         type: item.type,
         title: item.title || "Notification",
         body: item.message ?? item.body ?? "",
@@ -75,19 +235,27 @@ export default function GlobalChatNotifications() {
         read: Boolean(item.isRead ?? item.read),
       };
 
-      if (notificationsRef.current.some((existing) => existing.id === id)) return;
-      const syntheticIndex = notificationsRef.current.findIndex(
+      const matchingNotificationIndex = notificationsRef.current.findIndex(
         (existing) =>
-          existing.id.startsWith("chat-message-") &&
-          existing.type &&
-          notification.type &&
-          existing.type === notification.type &&
-          existing.body === notification.body,
+          existing.id === id ||
+          (Boolean(chatNotificationId) && existing.chatNotificationId === chatNotificationId) ||
+          (isChatMessageNotification &&
+            Boolean(messageId) &&
+            existing.messageId === messageId &&
+            (!existing.chatId || !chatId || String(existing.chatId) === chatId)),
       );
-      const replacedSyntheticMessage = syntheticIndex >= 0;
-      if (syntheticIndex >= 0) {
+      const matchingNotification =
+        matchingNotificationIndex >= 0
+          ? notificationsRef.current[matchingNotificationIndex]
+          : undefined;
+      const replacedSyntheticMessage = Boolean(
+        matchingNotification?.id.startsWith("chat-message-"),
+      );
+      if (matchingNotification && !replacedSyntheticMessage) return;
+
+      if (replacedSyntheticMessage) {
         const next = [...notificationsRef.current];
-        next[syntheticIndex] = notification;
+        next[matchingNotificationIndex] = notification;
         notificationsRef.current = next;
       } else {
         notificationsRef.current = [notification, ...notificationsRef.current].slice(0, 100);
@@ -98,8 +266,6 @@ export default function GlobalChatNotifications() {
       // notification:new event below is also allowed to alert, so a missed or
       // delayed message:new does not leave users in another MIS module silent.
       const notificationType = String(notification.type || "").toLowerCase();
-      const isChatMessageNotification =
-        notificationType === "chat_message" || notificationType.startsWith("chat_message:");
       const isChatReactionNotification =
         notificationType === "chat_reaction" || notificationType.startsWith("chat_reaction:");
       const linkedChatId = notificationType.startsWith("otp:")
@@ -111,8 +277,10 @@ export default function GlobalChatNotifications() {
       const activeChatId = getActiveChatId(location.pathname);
       const isActiveChatNotification =
         Boolean(notification.chatId) && String(notification.chatId) === activeChatId;
+      const isActiveChatMessageOrSystemNotification =
+        isActiveChatNotification && !isChatReactionNotification;
       if (
-        (isInsideChatModule && (!notification.chatId || isActiveChatNotification)) ||
+        (isInsideChatModule && (!notification.chatId || isActiveChatMessageOrSystemNotification)) ||
         (linkedChatId && activeChatId === linkedChatId)
       ) {
         return;
@@ -123,15 +291,33 @@ export default function GlobalChatNotifications() {
       // notification:new only replaces that item with the server notification.
       if (isChatMessageNotification && replacedSyntheticMessage) return;
 
-      // The reaction event owns reaction alerts because it contains the message
-      // id used for reliable cross-tab deduplication.
-      if (isChatReactionNotification) return;
+      const reactionActorName = notification.title;
+      const reactionDedupeKey = isChatReactionNotification
+        ? getChatReactionDedupeKey({
+            eventKey: notification.chatEventKey,
+            chatId: String(notification.chatId || ""),
+            messageId: String(notification.messageId || ""),
+            actorName: reactionActorName,
+          })
+        : undefined;
 
       const shown = showChatNotification({
         title: notification.title,
         body: notification.body,
-        tag: `app-notification-${id}`,
-        dedupeKey: `notification:${id}`,
+        tag:
+          reactionDedupeKey ||
+          (isChatMessageNotification && notification.messageId
+            ? `chat-${String(notification.chatId || "")}-${notification.messageId}`
+            : notification.chatNotificationId
+              ? `chat-notification-${notification.chatNotificationId}`
+              : `app-notification-${id}`),
+        dedupeKey:
+          reactionDedupeKey ||
+          (isChatMessageNotification && notification.messageId
+            ? `chat-message:${notification.messageId}`
+            : notification.chatNotificationId
+              ? `chat-notification:${notification.chatNotificationId}`
+              : `notification:${id}`),
         url: notification.link,
       });
       if (shown) playMessageNotificationSound();
@@ -147,6 +333,15 @@ export default function GlobalChatNotifications() {
       const senderId = getMessageSenderId(message);
 
       if (!chatId || !messageId || !senderId || String(senderId) === String(user?.id)) return;
+      if (isOtpApprovalMessage(message)) return;
+
+      if (
+        !notificationPreferencesReadyRef.current ||
+        mutedChatIdsRef.current.has(String(chatId)) ||
+        isDoNotDisturbRef.current
+      ) {
+        return;
+      }
 
       // ChatSystem has the active-conversation state and applies mute, DND,
       // visibility, and read-status rules. The root connection remains alive,
@@ -156,7 +351,17 @@ export default function GlobalChatNotifications() {
       if (activeChatId && String(chatId) === activeChatId) return;
 
       const notificationId = `chat-message-${String(messageId)}`;
-      if (notificationsRef.current.some((item) => item.id === notificationId)) return;
+      if (
+        notificationsRef.current.some(
+          (item) =>
+            item.id === notificationId ||
+            (item.messageId &&
+              String(item.messageId) === String(messageId) &&
+              (!item.chatId || String(item.chatId) === String(chatId))),
+        )
+      ) {
+        return;
+      }
 
       const sender = message?.sender || {};
       const senderName =
@@ -165,22 +370,16 @@ export default function GlobalChatNotifications() {
         ) || "New message";
       const body = getMessageText(message) || "You received a new chat message.";
       const link = getChatRoute(chatId);
-      const persistentType = `chat_message:${String(chatId)}`;
-      if (
-        notificationsRef.current.some(
-          (item) => item.type === persistentType && item.title === senderName && item.body === body,
-        )
-      ) {
-        return;
-      }
 
       const notification: AppNotification = {
         id: notificationId,
         userId: String(user?.id || ""),
+        chatId: String(chatId),
+        messageId: String(messageId),
         title: senderName,
         body,
         link,
-        type: persistentType,
+        type: "chat_message",
         createdAt: new Date().toISOString(),
         read: false,
       };
@@ -210,6 +409,7 @@ export default function GlobalChatNotifications() {
     if (!user) return;
 
     try {
+      await refreshNotificationPreferences();
       const response = await getChatConversationsService();
       const rows = response.data;
       const nextKnownMessages = new Map<string, string>();
@@ -258,7 +458,7 @@ export default function GlobalChatNotifications() {
       // Realtime remains the primary path; a temporary recovery request failure
       // must not interrupt the SignalR connection or the rest of the shell.
     }
-  }, [onMessage, user]);
+  }, [onMessage, refreshNotificationPreferences, user]);
 
   useEffect(() => {
     const handleWindowNotification = (event: Event) => {
@@ -304,7 +504,7 @@ export default function GlobalChatNotifications() {
     // connections or process the same event twice while Chat is open.
     enabled: Boolean(user) && !location.pathname.startsWith(CHAT_APP_BASE_PATH),
     onMessage,
-    onReactionAdded: onReaction,
+    onReactionAdded: onAllowedReaction,
     onNotification: addPersistentNotification,
     onConnected: recoverMissedConversationNotifications,
     onReconnected: recoverMissedConversationNotifications,
