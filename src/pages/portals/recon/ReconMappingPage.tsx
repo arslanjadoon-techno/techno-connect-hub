@@ -35,7 +35,8 @@ import {
   type ReconMappingRequest,
   type ReconMappingType,
 } from "@/services/portals/recon";
-import { Download, Link2, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Copy, Download, FileSpreadsheet, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
@@ -76,10 +77,14 @@ export default function ReconMappingPage() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState("all");
+  const [dupColumn, setDupColumn] = useState("none");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<ReconMappingRequest | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ReconMapping | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deleteAllText, setDeleteAllText] = useState("");
+  const [deletingAll, setDeletingAll] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -122,11 +127,17 @@ export default function ReconMappingPage() {
 
   const filteredMappings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return mappings.filter((m) =>
+    const rows = mappings.filter((m) =>
       (marketFilter === "all" || (m.market ?? "").trim().toUpperCase() === marketFilter) &&
       (!q || [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q))),
     );
-  }, [mappings, search, marketFilter]);
+    if (dupColumn === "none") return rows;
+    const value = (m: ReconMapping) => String(m[dupColumn as keyof ReconMapping] ?? "").trim().toUpperCase();
+    const counts = rows.reduce((map, m) => map.set(value(m), (map.get(value(m)) ?? 0) + 1), new Map<string, number>());
+    return rows.filter((m) => value(m) && (counts.get(value(m)) ?? 0) > 1).sort((a, b) => value(a).localeCompare(value(b), undefined, { numeric: true }) || (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? ""));
+  }, [mappings, search, marketFilter, dupColumn]);
+
+  const dupValues = dupColumn === "none" ? 0 : new Set(filteredMappings.map((m) => String(m[dupColumn as keyof ReconMapping] ?? "").trim().toUpperCase())).size;
 
   const openAdd = () => {
     setEditingId(null);
@@ -184,6 +195,22 @@ export default function ReconMappingPage() {
     exportToExcel([Object.fromEntries(templateFields.map(([, header, sample]) => [header, sample]))], headers, Object.fromEntries(headers.map((h) => [h, h])), { sheetName: selectedType.name, fileName: `${selectedType.name} Mapping Template` });
   };
 
+  const exportFields = ([
+    ["mappingKey", keyLabel],
+    ["market", "Market"],
+    ["storeCode", "Store Code"],
+    ["storeName", storeNameLabel],
+    ["account", "Account"],
+    ["effectiveFrom", "Effective From"],
+    ["effectiveTo", "Effective To"],
+  ] as [keyof ReconMapping, string][]).filter(([field]) => !hiddenFields.includes(field));
+
+  const handleExport = () => {
+    if (!selectedType) return;
+    const rows = filteredMappings.map((m) => Object.fromEntries(exportFields.map(([field]) => [field, field === "effectiveFrom" || field === "effectiveTo" ? (m[field] as string | null)?.slice(0, 10) ?? "" : m[field] ?? ""])));
+    exportToExcel(rows, exportFields.map(([field]) => field), Object.fromEntries(exportFields), { sheetName: selectedType.name, fileName: `${selectedType.name} Mapping` });
+  };
+
   const handleUpload = async (file: File | undefined) => {
     if (!file || !selectedType) return;
     try {
@@ -208,6 +235,21 @@ export default function ReconMappingPage() {
       await loadMappings();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to delete mapping.");
+    }
+  };
+
+  const handleDeleteAll = async () => {
+    setDeletingAll(true);
+    try {
+      await reconAdminService.deleteMappings(filteredMappings.map((r) => r.id));
+      toast.success(`${filteredMappings.length} mappings deleted.`);
+      setDeleteAllOpen(false);
+      setDupColumn("none");
+      await loadMappings();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to delete mappings.");
+    } finally {
+      setDeletingAll(false);
     }
   };
 
@@ -269,12 +311,31 @@ export default function ReconMappingPage() {
           </div>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={handleDownloadTemplate} disabled={!selectedType}>
-            <Download className="mr-1.5 h-4 w-4" /> Download Template
-          </Button>
-          {access.upload && <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
-            {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} Upload Excel
-          </Button>}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" disabled={!selectedType}>
+                {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-1.5 h-4 w-4" />} Excel
+                <MoreHorizontal className="ml-1.5 h-4 w-4 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={handleDownloadTemplate}>
+                <Download className="mr-2 h-4 w-4" /> Download Template
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleExport} disabled={filteredMappings.length === 0}>
+                <Download className="mr-2 h-4 w-4" /> Export Excel
+              </DropdownMenuItem>
+              {access.upload && <DropdownMenuItem onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+                <Upload className="mr-2 h-4 w-4" /> Upload Excel
+              </DropdownMenuItem>}
+              {access.remove && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredMappings.length === 0}>
+                  <Trash2 className="mr-2 h-4 w-4" /> Delete all ({filteredMappings.length})
+                </DropdownMenuItem>
+              </>}
+            </DropdownMenuContent>
+          </DropdownMenu>
           {access.add && <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Mapping
           </Button>}
@@ -283,7 +344,7 @@ export default function ReconMappingPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter("all"); }}>
+        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter("all"); setDupColumn("none"); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
@@ -314,6 +375,30 @@ export default function ReconMappingPage() {
           placeholder={`Search ${keyLabel.toLowerCase()}, market, store...`}
           className="h-9 min-w-[220px] flex-1"
         />
+        <div className={`flex h-9 items-center rounded-md border pl-2.5 ${dupColumn !== "none" ? "border-amber-400 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-500/10" : "bg-background"}`}>
+          <Copy className={`h-4 w-4 shrink-0 ${dupColumn !== "none" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
+          <Select value={dupColumn} onValueChange={setDupColumn}>
+            <SelectTrigger className="h-8 w-44 border-0 bg-transparent shadow-none focus:ring-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">Find duplicates</SelectItem>
+              {exportFields.filter(([field]) => field !== "market" && field !== "effectiveFrom" && field !== "effectiveTo").map(([field, label]) => (
+                <SelectItem key={field} value={field}>
+                  Duplicate {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {dupColumn !== "none" && (
+            <>
+              <span className={`mr-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${dupValues ? "bg-amber-500 text-white" : "bg-emerald-500 text-white"}`}>{dupValues ? `${dupValues} values · ${filteredMappings.length} rows` : "No duplicates"}</span>
+              <Button variant="ghost" size="icon" className="mr-0.5 h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setDupColumn("none")}>
+                <X className="h-4 w-4" />
+              </Button>
+            </>
+          )}
+        </div>
       </Card>
 
       <Card className="p-4">
@@ -367,6 +452,29 @@ export default function ReconMappingPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleDelete()}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteAllOpen} onOpenChange={(open) => !open && !deletingAll && setDeleteAllOpen(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" /> Delete {filteredMappings.length} {selectedType?.name} mappings?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {filteredMappings.length === mappings.length ? `All ${selectedType?.name} mappings will be removed.` : `Only the ${filteredMappings.length} rows shown by the current filter will be removed.`} This cannot be undone. Export Excel first if you need a backup.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <p className="text-sm">Type <span className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold">DELETE</span> to confirm</p>
+            <Input value={deleteAllText} onChange={(e) => setDeleteAllText(e.target.value)} placeholder="DELETE" className="h-9" autoFocus />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingAll}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={() => void handleDeleteAll()} disabled={deleteAllText !== "DELETE" || deletingAll}>
+              {deletingAll && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete {filteredMappings.length}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

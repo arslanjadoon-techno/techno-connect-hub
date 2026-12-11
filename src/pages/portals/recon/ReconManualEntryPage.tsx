@@ -37,7 +37,8 @@ import {
   type ReconManualEntryRequest,
 } from "@/services/portals/recon";
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
-import { ClipboardList, Download, Loader2, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
@@ -102,11 +103,15 @@ export default function ReconManualEntryPage() {
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
+  const [marketFilter, setMarketFilter] = useState("all");
   const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ReconManualEntry | null>(null);
+  const [deleteAllOpen, setDeleteAllOpen] = useState(false);
+  const [deleteAllText, setDeleteAllText] = useState("");
+  const [deletingAll, setDeletingAll] = useState(false);
 
   useEffect(() => {
     reconAdminService
@@ -143,11 +148,12 @@ export default function ReconManualEntryPage() {
     void loadEntries();
   }, [loadEntries]);
 
+  const marketOptions = useMemo(() => Array.from(new Set(rows.map((row) => String(row.market ?? "").trim().toUpperCase()).filter(Boolean))).sort(), [rows]);
+
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return rows;
-    return rows.filter((row) => fields.some((f) => formatValue(row[f], FIELDS[f].kind).toLowerCase().includes(q)));
-  }, [rows, search, fields]);
+    return rows.filter((row) => (marketFilter === "all" || String(row.market ?? "").trim().toUpperCase() === marketFilter) && (!q || fields.some((f) => formatValue(row[f], FIELDS[f].kind).toLowerCase().includes(q))));
+  }, [rows, search, marketFilter, fields]);
 
   const openAdd = () => {
     setEditingId(null);
@@ -201,6 +207,26 @@ export default function ReconManualEntryPage() {
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to delete entry.");
     }
+  };
+
+  const handleDeleteAll = async () => {
+    setDeletingAll(true);
+    try {
+      await reconAdminService.deleteManualEntries(filteredRows.map((r) => r.id));
+      toast.success(`${filteredRows.length} entries deleted.`);
+      setDeleteAllOpen(false);
+      await loadEntries();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to delete entries.");
+    } finally {
+      setDeletingAll(false);
+    }
+  };
+
+  const handleExport = () => {
+    if (!selectedType) return;
+    const exportRows = filteredRows.map((row) => Object.fromEntries(fields.map((f) => [f, FIELDS[f].kind === "date" ? formatValue(row[f], "date") : row[f] ?? ""])));
+    exportToExcel(exportRows, fields, Object.fromEntries(fields.map((f) => [f, FIELDS[f].label])), { sheetName: selectedType.name, fileName: `${selectedType.name} Entries` });
   };
 
   const handleDownloadTemplate = () => {
@@ -263,12 +289,31 @@ export default function ReconManualEntryPage() {
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={handleDownloadTemplate} disabled={!selectedType}>
-            <Download className="mr-1.5 h-4 w-4" /> Download Template
-          </Button>
-          {access.upload && <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} disabled={!selectedType || uploading}>
-            {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />} Upload Excel
-          </Button>}
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" disabled={!selectedType}>
+                {uploading ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileSpreadsheet className="mr-1.5 h-4 w-4" />} Excel
+                <MoreHorizontal className="ml-1.5 h-4 w-4 text-muted-foreground" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onClick={handleDownloadTemplate}>
+                <Download className="mr-2 h-4 w-4" /> Download Template
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={handleExport} disabled={filteredRows.length === 0}>
+                <Download className="mr-2 h-4 w-4" /> Export Excel
+              </DropdownMenuItem>
+              {access.upload && <DropdownMenuItem onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+                <Upload className="mr-2 h-4 w-4" /> Upload Excel
+              </DropdownMenuItem>}
+              {access.remove && <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredRows.length === 0}>
+                  <Trash2 className="mr-2 h-4 w-4" /> Delete all ({filteredRows.length})
+                </DropdownMenuItem>
+              </>}
+            </DropdownMenuContent>
+          </DropdownMenu>
           {access.add && <Button size="sm" onClick={openAdd} disabled={!selectedType}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Entry
           </Button>}
@@ -277,7 +322,7 @@ export default function ReconManualEntryPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={entryTypeId} onValueChange={(value) => { setEntryTypeId(value); setSearch(""); }}>
+        <Select value={entryTypeId} onValueChange={(value) => { setEntryTypeId(value); setSearch(""); setMarketFilter("all"); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select type" />
           </SelectTrigger>
@@ -290,6 +335,19 @@ export default function ReconManualEntryPage() {
           </SelectContent>
         </Select>
         <ReconDateRangePicker value={dateRange} onChange={setDateRange} />
+        <Select value={marketFilter} onValueChange={setMarketFilter}>
+          <SelectTrigger className="h-9 w-48">
+            <SelectValue placeholder="Market" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All markets</SelectItem>
+            {marketOptions.map((market) => (
+              <SelectItem key={market} value={market}>
+                {market}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[220px] flex-1" />
       </Card>
 
@@ -353,6 +411,29 @@ export default function ReconManualEntryPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction onClick={() => void handleDelete()}>Delete</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteAllOpen} onOpenChange={(open) => !open && !deletingAll && setDeleteAllOpen(false)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+              <Trash2 className="h-5 w-5" /> Delete {filteredRows.length} {selectedType?.name} entries?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {filteredRows.length === rows.length ? `All ${selectedType?.name} entries in the selected dates will be removed.` : `Only the ${filteredRows.length} rows shown by the current filter will be removed.`} This cannot be undone. Export Excel first if you need a backup.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <p className="text-sm">Type <span className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold">DELETE</span> to confirm</p>
+            <Input value={deleteAllText} onChange={(e) => setDeleteAllText(e.target.value)} placeholder="DELETE" className="h-9" autoFocus />
+          </div>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingAll}>Cancel</AlertDialogCancel>
+            <Button variant="destructive" onClick={() => void handleDeleteAll()} disabled={deleteAllText !== "DELETE" || deletingAll}>
+              {deletingAll && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete {filteredRows.length}
+            </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

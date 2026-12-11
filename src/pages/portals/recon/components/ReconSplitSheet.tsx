@@ -301,11 +301,6 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                       <option value="">{mode}</option>
                       <option value={otherMode}>{otherMode}</option>
                     </select>
-                    {l.mode && (
-                      <select value={l.field} onChange={(e) => updateLine(i, { field: e.target.value })} className="h-8 rounded-md border bg-background px-1 text-sm">
-                        {sendFields.map(([f, label]) => <option key={f} value={f}>{label}</option>)}
-                      </select>
-                    )}
                   </div>
                 )}
                 {needsEmployee(l.typeId) && (
