@@ -17,7 +17,7 @@ import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
 import { usersService } from "@/services/user-manager/users.service";
-import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, BadgeCheck, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, Pencil, RefreshCw, Scale, Settings2 } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, BadgeCheck, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, Pencil, RefreshCw, RotateCcw, Scale, Settings2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
@@ -577,6 +577,17 @@ export default function SalesReconPage() {
     </tr>
   );
 
+  const canReset = !!sort || movedOnly || cashFilter !== "all" || bankFilter !== "all" || hiddenCount > 0 || marketFilter.length > 0 || storeFilter.length > 0;
+  const resetView = () => {
+    setSort(null);
+    setMovedOnly(false);
+    setCashFilter("all");
+    setBankFilter("all");
+    setMarketFilter([]);
+    setStoreFilter([]);
+    saveHidden([]);
+  };
+
   const sortBtn = (key: string) => {
     const active = sort?.key === key;
     const Icon = !active ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp;
@@ -802,6 +813,7 @@ export default function SalesReconPage() {
                 <tr>
                   <td colSpan={100} className="p-0 pb-2">
                     <div className="sticky right-0 ml-auto flex w-fit gap-1 bg-background">
+                      <Button variant="outline" size="icon" title="Reset sort, filters & columns" disabled={!canReset} onClick={resetView} className={cn("h-8 w-8", canReset && "border-primary/50 text-primary")}><RotateCcw className="h-4 w-4" /></Button>
                       <Popover>
                         <PopoverTrigger asChild>
                           <Button variant="outline" size="icon" title="View: columns / machine moved" className={cn("relative h-8 w-8", (hiddenCount > 0 || movedOnly) && "border-primary/50 text-primary")}>
