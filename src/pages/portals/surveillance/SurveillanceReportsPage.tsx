@@ -2253,7 +2253,16 @@ export default function SurveillanceReportsPage() {
       setExpandedRowIds({});
     }
 
-    setDraftReportId(undefined);
+    // Reconnect to the real backend report when this fallback found one
+    // (existingReport, fetched by reqItem.linkedReportId) - otherwise the UI
+    // would be showing rows that came straight from that report while
+    // believing no report exists yet. Left as unconditionally undefined here,
+    // a later "Save"/"Delete" on one of those restored rows would either
+    // create a second, orphaned report row for this request (via
+    // SaveReportProgressAsync's find-or-create) or send a delete against the
+    // wrong report id - producing "Audit row not found" even though the row
+    // is still sitting in the DB under the report this screen just read it from.
+    setDraftReportId(existingReport?.id);
     surveillanceService.saveActiveDraftSession(reqItem.id, true);
     setIsEditingReport(true);
   };
