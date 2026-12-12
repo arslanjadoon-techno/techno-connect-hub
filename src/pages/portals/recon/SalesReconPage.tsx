@@ -17,7 +17,7 @@ import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
 import { usersService } from "@/services/user-manager/users.service";
-import { ArrowLeftRight, BadgeCheck, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, Pencil, RefreshCw, Scale, Settings2 } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, BadgeCheck, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, Pencil, RefreshCw, Scale, Settings2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
@@ -234,6 +234,7 @@ export default function SalesReconPage() {
   const [employees, setEmployees] = useState<Map<string, string> | null>(null);
   const [hiddenColumns, setHiddenColumns] = useState<Record<string, string[]>>(readHidden);
   const [movedOnly, setMovedOnly] = useState(false);
+  const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
   const [moves, setMoves] = useState<MachineMove[]>([]);
   const [tolerance, setTolerance] = useState(TOLERANCE);
   const [toleranceDraft, setToleranceDraft] = useState<string | null>(null);
@@ -289,7 +290,11 @@ export default function SalesReconPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [marketFilter, storeFilter, cashFilter, bankFilter, dateRange, mode, movedOnly]);
+  }, [marketFilter, storeFilter, cashFilter, bankFilter, dateRange, mode, movedOnly, sort]);
+
+  useEffect(() => {
+    setSort(null);
+  }, [mode, view]);
 
   const hidden = new Set(hiddenColumns[mode] ?? []);
   const shown = (id: string) => !hidden.has(id);
@@ -314,7 +319,13 @@ export default function SalesReconPage() {
   const scopedRows = useMemo(() => displayRows.filter((r) => inMarket(r.market) && (storeFilter.length === 0 || storeFilter.includes(r.storeCode))),[displayRows, marketFilter, storeFilter]);
 
   const movedCount = useMemo(() => scopedRows.filter((r) => moveNote(r)).length, [scopedRows, moveNote]);
-  const visibleRows = useMemo(() => scopedRows.filter((r) => (cashFilter === "all" || r.cashStatus === cashFilter) && (bankFilter === "all" || r.bankStatus === bankFilter) && (!movedOnly || moveNote(r))).sort((a, b) => a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })), [scopedRows, cashFilter, bankFilter, movedOnly, moveNote]);
+  const sortValue = useCallback((r: ReconRow, key: string) => {
+    if (["smallBalance", "total", "difference", "sourceBank", "handSource", "bank", "bankTotal", "bankDifference"].includes(key)) return r[key as "total"];
+    if (key.startsWith("group:")) return (key === "group:Cash In Hand" ? config.handGroup : config.sources.map(([k]) => k).filter((k) => !config.handGroup.includes(k))).reduce((s, k) => s + (r.values[k] ?? 0), 0);
+    if ((MANUAL_FIELDS as readonly string[]).includes(key)) return num(r.manual[key as ManualField]);
+    return r.values[key] ?? 0;
+  }, [config]);
+  const visibleRows = useMemo(() => scopedRows.filter((r) => (cashFilter === "all" || r.cashStatus === cashFilter) && (bankFilter === "all" || r.bankStatus === bankFilter) && (!movedOnly || moveNote(r))).sort((a, b) => (sort ? (sortValue(a, sort.key) - sortValue(b, sort.key)) * (sort.desc ? -1 : 1) : 0) || a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })), [scopedRows, cashFilter, bankFilter, movedOnly, moveNote, sort, sortValue]);
 
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const pageRows = visibleRows.slice(page * pageSize, page * pageSize + pageSize);
@@ -566,6 +577,16 @@ export default function SalesReconPage() {
     </tr>
   );
 
+  const sortBtn = (key: string) => {
+    const active = sort?.key === key;
+    const Icon = !active ? ArrowUpDown : sort.desc ? ArrowDown : ArrowUp;
+    return (
+      <button type="button" title={!active ? "Sort highest to lowest" : sort.desc ? "Sort lowest to highest" : "Clear sort"} onClick={(e) => { e.stopPropagation(); setSort(!active ? { key, desc: true } : sort.desc ? { key, desc: false } : null); }} className={cn("ml-1 inline-flex cursor-pointer align-middle hover:text-primary", active ? "text-primary" : "text-muted-foreground/60")}>
+        <Icon className="h-3.5 w-3.5" />
+      </button>
+    );
+  };
+
   const reportIcon = (field: string) => (
     <button type="button" title="Report" onClick={(e) => { e.stopPropagation(); setReport(field); }} className="ml-1 inline-flex cursor-pointer align-middle text-muted-foreground hover:text-primary"><FileText className="h-3.5 w-3.5" /></button>
   );
@@ -607,24 +628,24 @@ export default function SalesReconPage() {
 
   const verifiedHead = (
     <>
-      {showSourceBankCol && <th className={cn(th, salmon, "text-center")}>{toggle(showBankSource, () => setShowBankSource(!showBankSource), "Source Bank")}</th>}
+      {showSourceBankCol && <th className={cn(th, salmon, "text-center")}>{toggle(showBankSource, () => setShowBankSource(!showBankSource), "Source Bank")}{sortBtn("sourceBank")}</th>}
       {showSourceBankCol && showBankSource && sourceBanks.map(([key]) => (
-        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}</th>
+        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}{sortBtn(key)}</th>
       ))}
-      {showHandSourceCol && <th className={cn(th, salmon, "text-center")}>{toggle(showSourceHand, () => setShowSourceHand(!showSourceHand), "Source Cash in Hand")}</th>}
+      {showHandSourceCol && <th className={cn(th, salmon, "text-center")}>{toggle(showSourceHand, () => setShowSourceHand(!showSourceHand), "Source Cash in Hand")}{sortBtn("handSource")}</th>}
       {showHandSourceCol && showSourceHand && config.handGroup.map((key) => (
-        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}</th>
+        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)}{sortBtn(key)}</th>
       ))}
-      {showBankCol && <th className={cn(th, salmon, "text-center")}>{toggle(showBanks, () => setShowBanks(!showBanks), "bank")}</th>}
-      {showBankCol && showBanks && sourceBanks.map(([key]) => (
-        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)} Bank</th>
+      {showBankCol && <th className={cn(th, salmon, "text-center")}>{toggle(showBanks, () => setShowBanks(!showBanks), "bank")}{sortBtn("bank")}</th>}
+      {showBankCol && showBanks && sourceBanks.map(([key, bankKey]) => (
+        <th key={key} className={cn(th, blue, "text-center")}>{sourceLabel(key)} Bank{sortBtn(bankKey)}</th>
       ))}
-      {visibleHandBanks.map(([key]) => (
-        <th key={key} className={cn(th, salmon, "text-center")}>{sourceLabel(key)} Bank</th>
+      {visibleHandBanks.map(([key, bankKey]) => (
+        <th key={key} className={cn(th, salmon, "text-center")}>{sourceLabel(key)} Bank{sortBtn(bankKey)}</th>
       ))}
-      {showCashInHandCol && <th className={cn(th, salmon, "text-center")}>Cash in Hand</th>}
-      <th className={cn(th, "border-2 border-foreground/70 text-center")}>TOTAL</th>
-      <th className={cn(th, "text-center")}>Difference</th>
+      {showCashInHandCol && <th className={cn(th, salmon, "text-center")}>Cash in Hand{sortBtn("cashInHand")}</th>}
+      <th className={cn(th, "border-2 border-foreground/70 text-center")}>TOTAL{sortBtn("bankTotal")}</th>
+      <th className={cn(th, "text-center")}>Difference{sortBtn("bankDifference")}</th>
       <th className={cn(th, "text-center")}>{statusFilter("Status", bankFilter, setBankFilter, BANK_STATUSES, "bankStatus")}</th>
     </>
   );
@@ -828,25 +849,25 @@ export default function SalesReconPage() {
                   <th className={cn(th, fixStore, "text-left")}>Store</th>
                   <th className={cn(th, fixMarket, "text-left")}>Market</th>
                   {config.salesParts.slice(1).filter(([key]) => shown(key)).map(([key, label]) => (
-                    <th key={key} className={cn(th, salmon)}>{label}</th>
+                    <th key={key} className={cn(th, salmon)}>{label}{sortBtn(key)}</th>
                   ))}
-                  {shown(salesKey) && <th className={cn(th, salmon)}>{config.salesParts[0][1]}</th>}
-                  {showDsiCol && <th className={cn(th, salmon)} title="From Manual Entries (DSI Sales). Added to Sale.">DSI Sales</th>}
+                  {shown(salesKey) && <th className={cn(th, salmon)}>{config.salesParts[0][1]}{sortBtn(salesKey)}</th>}
+                  {showDsiCol && <th className={cn(th, salmon)} title="From Manual Entries (DSI Sales). Added to Sale.">DSI Sales{sortBtn("dsiSales")}</th>}
                   {sourceGroups.filter((g) => shown(groupId(g.label))).map((g) => (
                     <Fragment key={g.label}>
-                      <th className={cn(th, blue)}>{toggle(g.open, () => g.setOpen(!g.open), g.label)}</th>
+                      <th className={cn(th, blue)}>{toggle(g.open, () => g.setOpen(!g.open), g.label)}{sortBtn(groupId(g.label))}</th>
                       {g.open && g.sources.map(([key, label, bank]) => (
-                        <th key={key} className={cn(th, blue, bank && "text-rose-600 dark:text-rose-400")}>{label}</th>
+                        <th key={key} className={cn(th, blue, bank && "text-rose-600 dark:text-rose-400")}>{label}{sortBtn(key)}</th>
                       ))}
                     </Fragment>
                   ))}
-                  {shown("smallBalance") && <th className={cn(th, salmon)}>SMALL BALANCE{reportIcon("smallBalance")}</th>}
+                  {shown("smallBalance") && <th className={cn(th, salmon)}>SMALL BALANCE{reportIcon("smallBalance")}{sortBtn("smallBalance")}</th>}
                   {manualLabels.filter(([, field]) => shown(field)).map(([label, field]) => (
-                    <th key={label} className={cn(th, salmon, "text-center")}>{label}{reportIcon(field)}</th>
+                    <th key={label} className={cn(th, salmon, "text-center")}>{label}{reportIcon(field)}{sortBtn(field)}</th>
                   ))}
-                  {shown(OTHER) && <th className={cn(th, salmon, "text-center")}>OTHER ADJ{reportIcon(OTHER)}</th>}
-                  <th className={cn(th, "border-2 border-foreground/70")}>TOTAL</th>
-                  <th className={th}>Difference</th>
+                  {shown(OTHER) && <th className={cn(th, salmon, "text-center")}>OTHER ADJ{reportIcon(OTHER)}{sortBtn(OTHER)}</th>}
+                  <th className={cn(th, "border-2 border-foreground/70")}>TOTAL{sortBtn("total")}</th>
+                  <th className={th}>Difference{sortBtn("difference")}</th>
                   <th className={cn(th, "text-center")}>{statusFilter(`${mode} Status`, cashFilter, setCashFilter, CASH_STATUSES, "cashStatus")}</th>
                   <th className={cn(th, "text-center")}>{statusFilter("Bank Status", bankFilter, setBankFilter, BANK_STATUSES, "bankStatus")}</th>
                 </tr>
