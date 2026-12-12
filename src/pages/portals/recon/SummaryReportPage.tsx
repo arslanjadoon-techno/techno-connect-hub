@@ -29,6 +29,7 @@ import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ArrowRightLeft, Check, ChevronsUpDown, Download, Loader2, Pencil, RefreshCw, Scale } from "lucide-react";
 import { toast } from "sonner";
 import { ReconPage, useReconAccess } from "./useReconAccess";
+import { useReconDateRange } from "./useReconDateRange";
 
 type ColumnKind = "text" | "date" | "money";
 
@@ -159,11 +160,6 @@ function formatApiDate(date: Date): string {
   return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function getDefaultDateRange(): DateRange {
-  const now = new Date();
-  return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6), to: new Date(now.getFullYear(), now.getMonth(), now.getDate()) };
-}
-
 function formatValue(value: unknown, kind: ColumnKind = "text"): string {
   if (value === null || value === undefined || value === "") return "";
   if (kind === "money" && typeof value === "number") {
@@ -184,7 +180,7 @@ export default function SummaryReportPage() {
   const [marketFilter, setMarketFilter] = useState("all");
   const [storeFilter, setStoreFilter] = useState("all");
   const [storePickerOpen, setStorePickerOpen] = useState(false);
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
+  const { dateRange, setDateRange } = useReconDateRange();
   const [editRow, setEditRow] = useState<ReconRow | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);

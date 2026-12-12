@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { DateRange } from "react-day-picker";
 import { Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,13 @@ const toInput = (date?: Date) => (date ? `${date.getFullYear()}-${String(date.ge
 export function ReconDateFilter({ value, onSubmit, loading }: { value: DateRange | undefined; onSubmit: (range: DateRange) => void; loading?: boolean }) {
   const [from, setFrom] = useState(toInput(value?.from));
   const [to, setTo] = useState(toInput(value?.to));
+  const valueFrom = toInput(value?.from);
+  const valueTo = toInput(value?.to);
+
+  useEffect(() => {
+    setFrom(valueFrom);
+    setTo(valueTo);
+  }, [valueFrom, valueTo]);
   const invalid = !from || !to || from > to;
 
   return (

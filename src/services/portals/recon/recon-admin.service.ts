@@ -15,6 +15,7 @@ import type {
   ReconMapping,
   ReconMappingRequest,
   ReconMappingType,
+  ReconSetting,
   ReconUploadResult,
 } from "./types";
 
@@ -151,6 +152,21 @@ export class ReconAdminService {
   async getMappingTypes(): Promise<ReconMappingType[]> {
     const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getMappingTypes);
     return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async getReconSettings(): Promise<ReconSetting[]> {
+    const response = await this.http.get<ReconSetting[]>(RECON_API_PATHS.getReconSettings);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconSetting(id: number, value: number): Promise<ReconSetting> {
+    const response = await this.http.post<ReconSetting>(RECON_API_PATHS.saveReconSetting, { id, value });
+    return response.data as ReconSetting;
+  }
+
+  async getLatestSalesDate(): Promise<string | null> {
+    const response = await this.http.get<string | null>(RECON_API_PATHS.getLatestSalesDate);
+    return response.data ? String(response.data).slice(0, 10) : null;
   }
 
   async getMappings(mappingTypeId: number): Promise<ReconMapping[]> {

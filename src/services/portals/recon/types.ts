@@ -257,6 +257,15 @@ export interface ReconManualAdjustmentRequest {
 
 export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {
   id: number;
+  accCoverage?: number | null;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface ReconSetting {
+  id: number;
+  name: string;
+  value: number;
   updatedBy?: string | null;
   updatedAt?: string | null;
 }
