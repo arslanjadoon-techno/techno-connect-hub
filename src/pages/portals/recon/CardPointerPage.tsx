@@ -19,6 +19,7 @@ import { cardPointerService, type CardPointerRow } from "@/services/portals/reco
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
 import { AlertCircle, CreditCard, Download, Loader2, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
+import { useReconDateRange } from "./useReconDateRange";
 
 const EXPORT_COLUMNS = [
   "date",
@@ -60,13 +61,6 @@ function formatApiSlashDate(date: Date): string {
   return `${y}/${m}/${d}`;
 }
 
-function getDefaultDateRange(): DateRange {
-  const now = new Date();
-  const to = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6);
-  return { from, to };
-}
-
 function normalizeMarketOption(value: string): string {
   return value
     .trim()
@@ -106,7 +100,7 @@ export default function CardPointerPage() {
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
+  const { dateRange, setDateRange, resetDateRange, defaultRange } = useReconDateRange();
   const [marketFilter, setMarketFilter] = useState<string>(defaultMarket);
   const [storeFilter, setStoreFilter] = useState("all");
 
@@ -122,6 +116,7 @@ export default function CardPointerPage() {
 
   const loadTransactions = useCallback(
     async (showToast = false) => {
+      if (!dateRange?.from) return;
       try {
         setLoading(true);
         setErrorMessage(null);
@@ -208,18 +203,17 @@ export default function CardPointerPage() {
     });
   }, [rows, search, storeFilter]);
 
-  const defaultRange = useMemo(() => getDefaultDateRange(), []);
   const isCustomDateRange =
     !dateRange?.from ||
-    dateRange.from.getTime() !== defaultRange.from?.getTime() ||
-    (dateRange.to ?? dateRange.from).getTime() !== defaultRange.to?.getTime();
+    dateRange.from.getTime() !== defaultRange?.from?.getTime() ||
+    (dateRange.to ?? dateRange.from).getTime() !== defaultRange?.to?.getTime();
 
   const hasActiveFilters =
     search !== "" || storeFilter !== "all" || marketFilter !== defaultMarket || isCustomDateRange;
 
   const resetFilters = () => {
     setSearch("");
-    setDateRange(getDefaultDateRange());
+    resetDateRange();
     setMarketFilter(defaultMarket);
     setStoreFilter("all");
   };

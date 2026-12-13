@@ -22,6 +22,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Check, ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
+import { useReconDateRange } from "./useReconDateRange";
 
 type ColumnKind = "text" | "date" | "datetime" | "money";
 
@@ -227,11 +228,6 @@ function formatApiDate(date: Date): string {
   return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function getDefaultDateRange(): DateRange {
-  const now = new Date();
-  return { from: new Date(now.getFullYear(), now.getMonth(), now.getDate() - 6), to: new Date(now.getFullYear(), now.getMonth(), now.getDate()) };
-}
-
 function formatValue(value: unknown, kind: ColumnKind = "text"): string {
   if (value === null || value === undefined || value === "") return "";
   if (kind === "money" && typeof value === "number") return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -255,7 +251,7 @@ export default function ReconDataPage() {
   const [marketFilter, setMarketFilter] = useState("all");
   const [storeFilter, setStoreFilter] = useState("all");
   const [storePickerOpen, setStorePickerOpen] = useState(false);
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
+  const { dateRange, setDateRange } = useReconDateRange();
   const [deleteCount, setDeleteCount] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const storeKey = config.columns.find((c) => c.header === "Store Code")?.key ?? "storeCode";

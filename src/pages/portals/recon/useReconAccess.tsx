@@ -4,7 +4,7 @@ import { Loader2, ShieldOff } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { reconAdminService, type ReconUserAccess } from "@/services/portals/recon";
 
-export const ReconPage = { Uploader: 1, VendorData: 2, Mapping: 3, ManualEntries: 4, SummaryReport: 5, SalesReconCashReconciled: 6, SalesReport: 7, CardPointReport: 8, LoomisReport: 9, SalesReconCashVerified: 10, SalesReconCardReconciled: 11, SalesReconCardVerified: 12 } as const;
+export const ReconPage = { Uploader: 1, VendorData: 2, Mapping: 3, ManualEntries: 4, SummaryReport: 5, SalesReconCashReconciled: 6, SalesReport: 7, CardPointReport: 8, LoomisReport: 9, SalesReconCashVerified: 10, SalesReconCardReconciled: 11, SalesReconCardVerified: 12, Settings: 13 } as const;
 export const ReconAccess = { View: 1, Add: 2, Edit: 3, Delete: 4, Upload: 5, DeleteAll: 6 } as const;
 export const SALES_RECON_PAGES = { Cash: { Reconciled: ReconPage.SalesReconCashReconciled, Verified: ReconPage.SalesReconCashVerified }, Card: { Reconciled: ReconPage.SalesReconCardReconciled, Verified: ReconPage.SalesReconCardVerified } } as const;
 export const SALES_RECON_PAGE_IDS: number[] = [ReconPage.SalesReconCashReconciled, ReconPage.SalesReconCashVerified, ReconPage.SalesReconCardReconciled, ReconPage.SalesReconCardVerified];
@@ -13,6 +13,7 @@ export const PAGE_ITEMS: Record<number, { title: string; label: string; actions:
   [ReconPage.VendorData]: { title: "Vendor Report Access", label: "Vendor", actions: [ReconAccess.View, ReconAccess.Delete], items: [["loomis", "Loomis", 2], ["cardPoint", "CardPoint", 16], ["salesReport", "Sales Report", 21], ["superior", "Superior", 5], ["brinks", "Brinks", 4], ["twg", "TWG", 3], ["bank", "Bank Statement", 22], ["clover", "Clover", 18], ["pioneer", "Pioneer", 17], ["batchClosing", "Batch Closing", 1]] },
   [ReconPage.Mapping]: { title: "Mapping Access", label: "Mapping type", actions: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload, ReconAccess.DeleteAll], items: [["1", "Loomis", 2], ["2", "CardPoint", 16], ["3", "Superior", 5], ["4", "TWG", 3], ["5", "Brinks", 4], ["6", "Responsible", 23], ["7", "Bank", 22]] },
   [ReconPage.ManualEntries]: { title: "Manual Entries Access", label: "Entry type", actions: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload, ReconAccess.DeleteAll], items: [["1", "DSI Sales", 24], ["2", "Envelope", 6], ["3", "Expenses", 8], ["4", "Others", 25], ["5", "Emp Deductions", 26]] },
+  [ReconPage.Settings]: { title: "Settings Access", label: "Setting", actions: [ReconAccess.Edit], items: [["1", "Small Balance Tolerance", 28]] },
 };
 export const RECON_PAGE_URLS: Record<string, number[]> = { "/recon/summary-report": [ReconPage.SummaryReport], "/recon/sales-recon": SALES_RECON_PAGE_IDS, "/recon/vendor-reports": [ReconPage.VendorData], "/recon/manual-entries": [ReconPage.ManualEntries], "/recon/uploader": [ReconPage.Uploader], "/recon/mapping": [ReconPage.Mapping] };
 
