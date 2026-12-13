@@ -235,6 +235,7 @@ export default function SalesReconPage() {
   const [hiddenColumns, setHiddenColumns] = useState<Record<string, string[]>>(readHidden);
   const [movedOnly, setMovedOnly] = useState(false);
   const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
+  const [showAdjustments, setShowAdjustments] = useState(false);
   const [moves, setMoves] = useState<MachineMove[]>([]);
   const [tolerance, setTolerance] = useState(TOLERANCE);
   const [toleranceDraft, setToleranceDraft] = useState<string | null>(null);
@@ -321,6 +322,7 @@ export default function SalesReconPage() {
   const movedCount = useMemo(() => scopedRows.filter((r) => moveNote(r)).length, [scopedRows, moveNote]);
   const sortValue = useCallback((r: ReconRow, key: string) => {
     if (["smallBalance", "total", "difference", "sourceBank", "handSource", "bank", "bankTotal", "bankDifference"].includes(key)) return r[key as "total"];
+    if (key === "totalAdj") return round2(r.total - config.sources.reduce((s, [k]) => s + (r.values[k] ?? 0), 0));
     if (key.startsWith("group:")) return (key === "group:Cash In Hand" ? config.handGroup : config.sources.map(([k]) => k).filter((k) => !config.handGroup.includes(k))).reduce((s, k) => s + (r.values[k] ?? 0), 0);
     if ((MANUAL_FIELDS as readonly string[]).includes(key)) return num(r.manual[key as ManualField]);
     return r.values[key] ?? 0;
@@ -354,19 +356,20 @@ export default function SalesReconPage() {
   );
   const manualLabels = salesReconManualLabels(mode);
   const salesKey = config.salesParts[0][0];
+  const showAdjCol = (id: string) => showAdjustments && shown("adjustments") && shown(id);
   const showDsiCol = config.dsi && shown("dsiSales");
   const groupId = (label: string) => `group:${label}`;
   const handBankId = (bankKey: string) => `hand:${bankKey}`;
   const columnOptions: [string, string][] = view === "Verified"
     ? [["sourceBank", "Source Bank"], ...(config.handGroup.length > 0 ? [["handSource", "Source Cash in Hand"] as [string, string]] : []), ["bank", "Bank"], ...config.banks.filter(([key]) => config.handGroup.includes(key)).map(([key, bankKey]) => [handBankId(bankKey), `${sourceLabel(key)} Bank`] as [string, string]), ...(config.cashInHand ? [["cashInHand", "Cash in Hand"] as [string, string]] : [])]
-    : [...config.salesParts.slice(1).map(([key, label]) => [key, label] as [string, string]), [salesKey, config.salesParts[0][1]], ...(config.dsi ? [["dsiSales", "DSI Sales"] as [string, string]] : []), ...sourceGroups.map((g) => [groupId(g.label), g.label] as [string, string]), ["smallBalance", "Small Balance"], ...manualLabels.map(([label, field]) => [field, label.charAt(0) + label.slice(1).toLowerCase()] as [string, string]), [OTHER, "Other Adj"]];
+    : [...config.salesParts.slice(1).map(([key, label]) => [key, label] as [string, string]), [salesKey, config.salesParts[0][1]], ...(config.dsi ? [["dsiSales", "DSI Sales"] as [string, string]] : []), ...sourceGroups.map((g) => [groupId(g.label), g.label] as [string, string]), ["adjustments", "Total Adjustments"], ["smallBalance", "Small Balance"], ...manualLabels.map(([label, field]) => [field, label.charAt(0) + label.slice(1).toLowerCase()] as [string, string]), [OTHER, "Other Adj"]];
   const hiddenCount = columnOptions.filter(([id]) => hidden.has(id)).length;
 
   const [exporting, setExporting] = useState(false);
   const handleExport = async () => {
-    const exportHide: Record<string, string> = { ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, key])), sales: salesKey, ...Object.fromEntries(sourceGroups.flatMap((g) => g.sources.map(([key]) => [key, groupId(g.label)]))), smallBalance: "smallBalance", chargeback: "chargeback", expenses: "expense", short: "short", over: "over", accCoverage: "accCoverage", dsiSales: "dsiSales", otherAdjustment: OTHER, bank: "bank", handBank: handBankId(handBanks[0]?.[1] ?? ""), cashInHand: "cashInHand", source: hidden.has("sourceBank") && hidden.has("handSource") ? "sourceBank" : "" };
-    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, market: r.market, machineMoved: moveNote(r), sales: r.values[salesKey], dsiSales: r.values.dsiSales ?? 0, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), accCoverage: num(r.manual.accCoverage), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
-    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", market: "Market", machineMoved: "Machine Moved", ...Object.fromEntries(config.salesParts.slice(1).map(([key, label]) => [key, label])), sales: config.salesParts[0][1], dsiSales: "DSI Sales", ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", accCoverage: "ACC COVERAGE", otherAdjustment: "OTHER ADJ", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", handBank: "Tidel Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
+    const exportHide: Record<string, string> = { ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, key])), sales: salesKey, ...Object.fromEntries(sourceGroups.flatMap((g) => g.sources.map(([key]) => [key, groupId(g.label)]))), totalAdjustments: "adjustments", smallBalance: "smallBalance", chargeback: "chargeback", expenses: "expense", short: "short", over: "over", accCoverage: "accCoverage", dsiSales: "dsiSales", otherAdjustment: OTHER, bank: "bank", handBank: handBankId(handBanks[0]?.[1] ?? ""), cashInHand: "cashInHand", source: hidden.has("sourceBank") && hidden.has("handSource") ? "sourceBank" : "" };
+    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, market: r.market, machineMoved: moveNote(r), sales: r.values[salesKey], dsiSales: r.values.dsiSales ?? 0, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), totalAdjustments: sortValue(r, "totalAdj"), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), accCoverage: num(r.manual.accCoverage), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
+    const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", market: "Market", machineMoved: "Machine Moved", ...Object.fromEntries(config.salesParts.slice(1).map(([key, label]) => [key, label])), sales: config.salesParts[0][1], dsiSales: "DSI Sales", ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), totalAdjustments: "TOTAL ADJUSTMENTS", smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", accCoverage: "ACC COVERAGE", otherAdjustment: "OTHER ADJ", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", handBank: "Tidel Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
     const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && (k !== "handBank" || handBanks.length > 0) && (k !== "cashInHand" || config.cashInHand) && (k !== "dsiSales" || config.dsi) && (k !== "accCoverage" || config.accCoverage) && (k !== "machineMoved" || exportRows.some((r) => r.machineMoved)) && !hidden.has(exportHide[k] ?? ""));
     setExporting(true);
     try {
@@ -565,11 +568,12 @@ export default function SalesReconPage() {
           ))}
         </Fragment>
       ))}
-      {shown("smallBalance") && <td className={sumTd}>{sumOf((r) => r.smallBalance)}</td>}
-      {manualLabels.filter(([, field]) => shown(field)).map(([, field]) => (
+      {shown("adjustments") && <td className={cn(sumTd, "text-center")}>{sumOf((r) => sortValue(r, "totalAdj"))}</td>}
+      {showAdjCol("smallBalance") && <td className={sumTd}>{sumOf((r) => r.smallBalance)}</td>}
+      {manualLabels.filter(([, field]) => showAdjCol(field)).map(([, field]) => (
         <td key={field} className={cn(sumTd, "text-center")}>{sumOf((r) => num(r.manual[field]))}</td>
       ))}
-      {shown(OTHER) && <td className={cn(sumTd, "text-center")}>{sumOf((r) => num(r.values[OTHER]))}</td>}
+      {showAdjCol(OTHER) && <td className={cn(sumTd, "text-center")}>{sumOf((r) => num(r.values[OTHER]))}</td>}
       <td className={sumTd}>{sumOf((r) => r.total)}</td>
       <td className={sumTd}>{sumOf((r) => r.difference)}</td>
       <td className={sumTd} />
@@ -873,11 +877,12 @@ export default function SalesReconPage() {
                       ))}
                     </Fragment>
                   ))}
-                  {shown("smallBalance") && <th className={cn(th, salmon)}>SMALL BALANCE{reportIcon("smallBalance")}{sortBtn("smallBalance")}</th>}
-                  {manualLabels.filter(([, field]) => shown(field)).map(([label, field]) => (
+                  {shown("adjustments") && <th className={cn(th, salmon, "text-center")}>{toggle(showAdjustments, () => setShowAdjustments(!showAdjustments), "Total Adjustments")}{sortBtn("totalAdj")}</th>}
+                  {showAdjCol("smallBalance") && <th className={cn(th, salmon)}>SMALL BALANCE{reportIcon("smallBalance")}{sortBtn("smallBalance")}</th>}
+                  {manualLabels.filter(([, field]) => showAdjCol(field)).map(([label, field]) => (
                     <th key={label} className={cn(th, salmon, "text-center")}>{label}{reportIcon(field)}{sortBtn(field)}</th>
                   ))}
-                  {shown(OTHER) && <th className={cn(th, salmon, "text-center")}>OTHER ADJ{reportIcon(OTHER)}{sortBtn(OTHER)}</th>}
+                  {showAdjCol(OTHER) && <th className={cn(th, salmon, "text-center")}>OTHER ADJ{reportIcon(OTHER)}{sortBtn(OTHER)}</th>}
                   <th className={cn(th, "border-2 border-foreground/70")}>TOTAL{sortBtn("total")}</th>
                   <th className={th}>Difference{sortBtn("difference")}</th>
                   <th className={cn(th, "text-center")}>{statusFilter(`${mode} Status`, cashFilter, setCashFilter, CASH_STATUSES, "cashStatus")}</th>
@@ -916,11 +921,12 @@ export default function SalesReconPage() {
                           ))}
                         </Fragment>
                       ))}
-                      {shown("smallBalance") && <td className={td}>{money(r.smallBalance)}</td>}
-                      {manualLabels.filter(([, field]) => shown(field)).map(([, field]) => (
+                      {shown("adjustments") && <td className={cn(td, "bg-amber-50 text-center font-medium dark:bg-amber-500/10")}>{money(sortValue(r, "totalAdj"))}</td>}
+                      {showAdjCol("smallBalance") && <td className={td}>{money(r.smallBalance)}</td>}
+                      {manualLabels.filter(([, field]) => showAdjCol(field)).map(([, field]) => (
                         <Fragment key={field}>{manualCell(r, field)}</Fragment>
                       ))}
-                      {shown(OTHER) && adjCell(r, OTHER, "bg-amber-50 text-center dark:bg-amber-500/10")}
+                      {showAdjCol(OTHER) && adjCell(r, OTHER, "bg-amber-50 text-center dark:bg-amber-500/10")}
                       <td className={cn(td, "border-x-2 border-x-foreground/70 font-semibold")}>{money(r.total)}</td>
                       <td className={cn(td, "font-semibold", r.difference && "text-rose-600 dark:text-rose-400")}>{money(r.difference)}</td>
                       <td className={cn(td, "text-center")}><Status value={r.cashStatus} /></td>

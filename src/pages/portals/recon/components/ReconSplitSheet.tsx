@@ -104,6 +104,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const cell = cells.find((c) => c.field === field);
   const typeName = (id: string) => types.find((t) => String(t.id) === id)?.name ?? "";
   const needsEmployee = (id: string) => typeName(id) === EMPLOYEE_TYPE;
+  const employeeTypeId = String(types.find((t) => t.name === EMPLOYEE_TYPE)?.id ?? "");
+  const ntidOnly = field === "chargeback" && !!employeeTypeId;
+  const lineType = (l: SplitLine) => (ntidOnly ? employeeTypeId : l.typeId);
   const otherMode = mode === "Cash" ? "Card" : "Cash";
   const canSend = sendFields.some(([f]) => f === field);
   const sendLabel = (f: string) => sendFields.find(([key]) => key === f)?.[1] ?? f;
@@ -140,7 +143,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const linesTotal = round2((lines ?? []).reduce((s, l) => s + num(l.amount), 0));
   const balanced = !cell || cell.manual || cell.free ||linesTotal === round2(cell.uploaded);
   const missingTarget = (lines ?? []).some((l) => !hasData(l));
-  const missingEmployee = (lines ?? []).some((l) => num(l.amount) && needsEmployee(l.typeId) && !l.ntid);
+  const missingEmployee = (lines ?? []).some((l) => num(l.amount) && needsEmployee(lineType(l)) && !l.ntid);
   const changes = lines ? preview(field, lines.filter((l) => num(l.amount) || l.mode)) : [];
   const updateLine =(index: number, patch: Partial<SplitLine>) => setLines((prev) => prev?.map((l, i) => (i === index ? { ...l, ...patch } : l)) ?? null);
 
@@ -154,7 +157,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
 
   const save = () => {
     if (!cell || !lines) return;
-    const clean = lines.filter((l) => num(l.amount));
+    const clean = lines.filter((l) => num(l.amount)).map((l) => ({ ...l, typeId: lineType(l) }));
     const untouched = !cell.manual && clean.length === 1 && num(clean[0].amount) === round2(cell.uploaded) &&clean[0].storeCode === storeCode && clean[0].date === salesDate && !clean[0].mode && !clean[0].typeId && !remarks.trim();
     void persist(untouched ? null : { base: cell.uploaded, lines: clean, remarks: remarks.trim() });
   };
@@ -281,13 +284,13 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     </PopoverContent>
                   </Popover>
                   <Input type="date" value={l.date} onChange={(e) => updateLine(i, { date: e.target.value })} className="h-9 px-1 text-sm" />
-                  <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
+                  {ntidOnly ? <div className="flex h-9 items-center rounded-md border bg-muted px-2 text-xs text-muted-foreground">{EMPLOYEE_TYPE}</div> : <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
                     <option value="">Type</option>
                     {types.map((t) => (
                       <option key={t.id} value={String(t.id)}>{t.name}</option>
                     ))}
                     <option value="new">+ New type</option>
-                  </select>
+                  </select>}
                   <div className="flex">
                     {canSend && <Button variant="ghost" size="icon" className={cn("h-9 w-9", l.mode && "text-primary")} title="Send to" onClick={() => setSendRow(sendRow === i ? null : i)}><ArrowLeftRight className="h-3.5 w-3.5" /></Button>}
                     <Button variant="ghost" size="icon" className="h-9 w-9" title="Copy line" onClick={() => setLines([...lines.slice(0, i + 1), { ...l }, ...lines.slice(i + 1)])}><Copy className="h-3.5 w-3.5" /></Button>
@@ -303,7 +306,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     </select>
                   </div>
                 )}
-                {needsEmployee(l.typeId) && (
+                {needsEmployee(lineType(l)) && (
                   <Popover open={employeePicker === i} onOpenChange={(value) => setEmployeePicker(value ? i : null)}>
                     <PopoverTrigger asChild>
                       <button type="button" className={cn("flex h-9 w-full items-center justify-between rounded-md border bg-background px-2 text-sm", !l.ntid && "border-rose-400 text-muted-foreground")}>
@@ -336,7 +339,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
 
             {!balanced && <p className="text-sm font-medium text-rose-600">Lines total {money(linesTotal)} must equal {money(cell?.uploaded ?? 0)}</p>}
             {missingTarget && <p className="text-xs text-amber-600">Red Tech ID/Date is not in the loaded data.</p>}
-            {missingEmployee && <p className="text-sm font-medium text-rose-600">Select an employee (NTID) for this type.</p>}
+            {missingEmployee && <p className="text-sm font-medium text-rose-600">{ntidOnly ? "Select an employee (NTID) for every chargeback line." : "Select an employee (NTID) for this type."}</p>}
 
             <div className="overflow-hidden rounded-md border">
               <div className="grid grid-cols-[1.3fr_1.5fr_1.6fr] gap-2 bg-muted px-3 py-2 text-xs font-semibold">
