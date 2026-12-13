@@ -106,7 +106,7 @@ export default function GroupWebRtcCallPanel({
 
       mediaRetryAttemptsRef.current = attempt;
       setStatus("Reconnecting");
-      setError(`${message} Retrying media connection…`);
+      setError(`${message} Retrying media connection...`);
       retryTimer = window.setTimeout(() => {
         retryTimer = undefined;
         if (!disposed) setMediaRetryKey((value) => value + 1);
@@ -114,6 +114,8 @@ export default function GroupWebRtcCallPanel({
     };
 
     const initialize = async () => {
+      let session: GroupCallMediaSession | null = null;
+      let stream: MediaStream | null = null;
       try {
         setStatus("Preparing secure media");
         setError("");
@@ -124,7 +126,7 @@ export default function GroupWebRtcCallPanel({
         if (!navigator.mediaDevices?.getUserMedia)
           throw new Error("This browser does not support microphone access.");
 
-        const stream = await navigator.mediaDevices.getUserMedia({
+        stream = await navigator.mediaDevices.getUserMedia({
           audio: { autoGainControl: true, echoCancellation: true, noiseSuppression: true },
           video: isVideoCall
             ? { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" }
@@ -140,7 +142,7 @@ export default function GroupWebRtcCallPanel({
         setMicEnabled(stream.getAudioTracks().some((track) => track.enabled));
         setCameraEnabled(isVideoCall && stream.getVideoTracks().some((track) => track.enabled));
 
-        const session = new GroupCallMediaSession({
+        session = new GroupCallMediaSession({
           onRemoteTrack: handleRemoteTrack,
           onRemoteProducerClosed: handleRemoteProducerClosed,
           onStatus: (nextStatus) => {
@@ -163,6 +165,12 @@ export default function GroupWebRtcCallPanel({
         sessionRef.current = session;
         await session.connect(details.serverUrl, details.token, stream, details.iceServers ?? []);
       } catch (connectionError) {
+        session?.close();
+        if (sessionRef.current === session) sessionRef.current = null;
+        if (stream && localStreamRef.current === stream) {
+          stream.getTracks().forEach((track) => track.stop());
+          localStreamRef.current = null;
+        }
         if (!disposed) {
           setStatus("Unavailable");
           setError(
