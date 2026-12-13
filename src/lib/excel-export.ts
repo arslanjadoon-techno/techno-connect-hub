@@ -17,6 +17,7 @@ export function exportToExcel<T extends Record<string, unknown>>(
     year?: string | number;
     month?: string | number;
     groups?: { title: string; columns: string[] }[];
+    extraSheets?: { name: string; data: Record<string, unknown>[]; columns: string[]; headerMap: Record<string, string> }[];
   } = {},
 ): void {
   if (!data || data.length === 0) {
@@ -31,6 +32,7 @@ export function exportToExcel<T extends Record<string, unknown>>(
     year = "",
     month = "",
     groups,
+    extraSheets = [],
   } = options;
 
   const MONTH_NAMES = [
@@ -83,6 +85,12 @@ export function exportToExcel<T extends Record<string, unknown>>(
   }
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+  extraSheets.forEach((sheet) => {
+    const rows = sheet.data.length ? sheet.data.map((item) => sheet.columns.map((key) => (item[key] as string | number | undefined) ?? "")) : [["No data"]];
+    const extra = XLSX.utils.aoa_to_sheet([sheet.columns.map((key) => sheet.headerMap[key] || key), ...rows]);
+    extra["!cols"] = sheet.columns.map((key) => ({ wch: Math.max(12, (sheet.headerMap[key] || key).length + 2) }));
+    XLSX.utils.book_append_sheet(workbook, extra, sheet.name);
+  });
 
   const excelBuffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
   const blob = new Blob([excelBuffer], {

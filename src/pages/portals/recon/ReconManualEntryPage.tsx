@@ -42,6 +42,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
+import { useReconDateRange } from "./useReconDateRange";
 
 type FieldKey = Exclude<keyof ReconManualEntryRequest, "entryType">;
 type FieldKind = "text" | "date" | "number" | "money";
@@ -82,11 +83,6 @@ function formatApiDate(date: Date): string {
   return `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function getDefaultDateRange(): DateRange {
-  const now = new Date();
-  return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: new Date(now.getFullYear(), now.getMonth(), now.getDate()) };
-}
-
 function formatValue(value: unknown, kind: FieldKind = "text"): string {
   if (value === null || value === undefined || value === "") return "";
   if (kind === "money" && typeof value === "number") return `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -105,7 +101,7 @@ export default function ReconManualEntryPage() {
   const [uploading, setUploading] = useState(false);
   const [search, setSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState<string[]>([]);
-  const [dateRange, setDateRange] = useState<DateRange | undefined>(() => getDefaultDateRange());
+  const { dateRange, setDateRange } = useReconDateRange();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
