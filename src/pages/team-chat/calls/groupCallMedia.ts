@@ -30,6 +30,8 @@ export interface GroupRemoteTrack {
 export interface GroupCallMediaHandlers {
   onRemoteTrack: (track: GroupRemoteTrack) => void;
   onRemoteProducerClosed: (producerId: string) => void;
+  onRemotePeerLeft: (userId: string) => void;
+  onRemoteMediaState: (state: { userId: string; kind: MediaKind; enabled: boolean }) => void;
   onStatus: (status: string) => void;
   onError: (error: Error) => void;
 }
@@ -246,6 +248,21 @@ export class GroupCallMediaSession {
     if (message.type === "producer-closed") {
       const producerId = stringValue(message.producerId);
       if (producerId) this.closeConsumerForProducer(producerId);
+      return;
+    }
+
+    if (message.type === "peer-left") {
+      const userId = stringValue(message.userId);
+      if (userId) this.handlers.onRemotePeerLeft(userId);
+      return;
+    }
+
+    if (message.type === "media-state") {
+      const userId = stringValue(message.userId);
+      const kind = mediaKind(message.kind);
+      if (userId && kind && typeof message.enabled === "boolean") {
+        this.handlers.onRemoteMediaState({ userId, kind, enabled: message.enabled });
+      }
     }
   }
 
@@ -450,6 +467,10 @@ export class GroupCallMediaSession {
       });
       this.send({ type, requestId, ...payload });
     });
+  }
+
+  setMediaState(kind: MediaKind, enabled: boolean): Promise<unknown> {
+    return this.request("media-state", { kind, enabled });
   }
 
   private send(message: JsonObject): void {

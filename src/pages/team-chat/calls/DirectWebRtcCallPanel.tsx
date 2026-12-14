@@ -29,6 +29,7 @@ type Props = {
 };
 
 type SignalDescription = RTCSessionDescriptionInit;
+type DirectMediaKind = "audio" | "video";
 
 function getMediaErrorMessage(error: unknown, videoCall: boolean): string {
   const errorName = error instanceof DOMException ? error.name : "";
@@ -78,6 +79,7 @@ export default function DirectWebRtcCallPanel({
   const [cameraEnabled, setCameraEnabled] = useState(activeCall.type === "video");
   const [status, setStatus] = useState("Connecting");
   const [error, setError] = useState("");
+  const [remoteMediaState, setRemoteMediaState] = useState({ audio: true, video: true });
   const [mediaRetryKey, setMediaRetryKey] = useState(0);
   const [audioPlaybackBlocked, setAudioPlaybackBlocked] = useState(false);
   const mediaRetryAttemptsRef = useRef(0);
@@ -117,6 +119,7 @@ export default function DirectWebRtcCallPanel({
     const remoteStream = new MediaStream();
     offerSentRef.current = false;
     pendingCandidatesRef.current = [];
+    setRemoteMediaState({ audio: true, video: true });
     remoteStreamRef.current = remoteStream;
 
     const attachRemoteStream = () => {
@@ -125,7 +128,10 @@ export default function DirectWebRtcCallPanel({
       void playRemoteAudio();
     };
 
-    const sendSignal = async (signalType: "ready" | "offer" | "answer" | "candidate", data: unknown) => {
+    const sendSignal = async (
+      signalType: "ready" | "offer" | "answer" | "candidate" | "media-state",
+      data: unknown,
+    ) => {
       try {
         await socketRef.current?.sendSignal({
           callId: activeCall.id,
@@ -150,8 +156,11 @@ export default function DirectWebRtcCallPanel({
       }
     };
 
-    const createOffer = async () => {
-      if (disposed || !peer || !isCaller || offerSentRef.current) return;
+    const createOffer = async (remoteUserId?: string) => {
+      const shouldInitiate = remoteUserId
+        ? String(currentUserId).localeCompare(String(remoteUserId)) < 0
+        : isCaller;
+      if (disposed || !peer || !localStreamRef.current || !shouldInitiate || offerSentRef.current) return;
       const activePeer = peer;
       offerSentRef.current = true;
       try {
@@ -164,10 +173,15 @@ export default function DirectWebRtcCallPanel({
       }
     };
 
-    const handleSignal = async (signal: { callId: string; signalType: string; signalData: string }) => {
+    const handleSignal = async (signal: {
+      callId: string;
+      fromUserId: string;
+      signalType: string;
+      signalData: string;
+    }) => {
       if (disposed || !peer || signal.callId !== activeCall.id) return;
       const activePeer = peer;
-      let data: any = {};
+      let data: unknown = {};
       try {
         data = signal.signalData ? JSON.parse(signal.signalData) : {};
       } catch {
@@ -177,7 +191,7 @@ export default function DirectWebRtcCallPanel({
 
       try {
         if (signal.signalType === "ready") {
-          await createOffer();
+          await createOffer(signal.fromUserId);
         } else if (signal.signalType === "offer") {
           offerSentRef.current = false;
           await activePeer.setRemoteDescription(data as SignalDescription);
@@ -188,9 +202,14 @@ export default function DirectWebRtcCallPanel({
         } else if (signal.signalType === "answer") {
           await activePeer.setRemoteDescription(data as SignalDescription);
           await flushCandidates();
-        } else if (signal.signalType === "candidate" && data?.candidate) {
-          if (activePeer.remoteDescription) await activePeer.addIceCandidate(data as RTCIceCandidateInit);
-          else pendingCandidatesRef.current.push(data as RTCIceCandidateInit);
+        } else if (signal.signalType === "candidate" && isIceCandidateData(data)) {
+          if (activePeer.remoteDescription) await activePeer.addIceCandidate(data);
+          else pendingCandidatesRef.current.push(data);
+        } else if (signal.signalType === "media-state" && isDirectMediaState(data)) {
+          setRemoteMediaState((previous) => ({
+            ...previous,
+            [data.kind]: data.enabled,
+          }));
         }
       } catch (signalError) {
         if (!disposed) setError(signalError instanceof Error ? signalError.message : "Unable to negotiate the call");
@@ -200,6 +219,17 @@ export default function DirectWebRtcCallPanel({
     const sendReady = () => {
       if (!socketRef.current?.connected) return;
       void sendSignal("ready", {});
+      const stream = localStreamRef.current;
+      if (stream) {
+        void sendSignal("media-state", {
+          kind: "audio",
+          enabled: stream.getAudioTracks().some((track) => track.enabled),
+        });
+        void sendSignal("media-state", {
+          kind: "video",
+          enabled: isVideoCall && stream.getVideoTracks().some((track) => track.enabled),
+        });
+      }
     };
 
     const scheduleMediaRetry = (message: string) => {
@@ -352,19 +382,35 @@ export default function DirectWebRtcCallPanel({
     socketRef,
   ]);
 
+  const publishMediaState = useCallback(
+    (kind: DirectMediaKind, enabled: boolean) => {
+      if (!socketRef.current?.connected) return;
+      void socketRef.current
+        .sendSignal({
+          callId: activeCall.id,
+          signalType: "media-state",
+          signalData: JSON.stringify({ kind, enabled }),
+        })
+        .catch(() => undefined);
+    },
+    [activeCall.id, socketRef],
+  );
+
   const toggleMicrophone = useCallback(() => {
     const track = localStreamRef.current?.getAudioTracks()[0];
     if (!track) return;
     track.enabled = !track.enabled;
     setMicEnabled(track.enabled);
-  }, []);
+    publishMediaState("audio", track.enabled);
+  }, [publishMediaState]);
 
   const toggleCamera = useCallback(() => {
     const track = localStreamRef.current?.getVideoTracks()[0];
     if (!track) return;
     track.enabled = !track.enabled;
     setCameraEnabled(track.enabled);
-  }, []);
+    publishMediaState("video", track.enabled);
+  }, [publishMediaState]);
 
   const retryMedia = useCallback(() => {
     mediaRetryAttemptsRef.current = 0;
@@ -441,10 +487,50 @@ export default function DirectWebRtcCallPanel({
       <div className={`relative p-2 ${isVideoCall ? (modal ? "h-[min(68vh,620px)] min-h-[360px]" : "h-[420px]") : (modal ? "min-h-[320px]" : "min-h-[220px]")}`}>
         {isVideoCall ? (
           <>
-            <video ref={remoteVideoRef} autoPlay playsInline className="h-full w-full rounded-2xl bg-slate-900 object-cover shadow-inner" />
+            <div className="relative h-full w-full overflow-hidden rounded-2xl bg-slate-900 shadow-inner">
+              <video
+                ref={remoteVideoRef}
+                autoPlay
+                playsInline
+                className={`h-full w-full object-cover transition-opacity ${remoteMediaState.video ? "" : "opacity-0"}`}
+              />
+              {!remoteMediaState.video && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900 text-slate-300">
+                  <VideoOff className="h-10 w-10" />
+                  <span className="text-sm">Camera off</span>
+                </div>
+              )}
+              {!remoteMediaState.audio && (
+                <span className="absolute right-3 top-3 flex items-center gap-1.5 rounded-full bg-black/65 px-3 py-1.5 text-xs text-red-100 backdrop-blur-md">
+                  <MicOff className="h-3.5 w-3.5" />
+                  Muted
+                </span>
+              )}
+            </div>
             <div className="pointer-events-none absolute inset-x-5 bottom-5 flex items-end justify-between">
               <span className="rounded-full bg-black/35 px-3 py-1 text-xs text-slate-200 backdrop-blur-md">Private call</span>
-              <video ref={localVideoRef} autoPlay muted playsInline className="pointer-events-auto h-28 w-40 rounded-2xl border border-white/20 bg-slate-800 object-cover shadow-2xl sm:h-32 sm:w-44" />
+              <div className="pointer-events-auto relative h-28 w-40 overflow-hidden rounded-2xl border border-white/20 bg-slate-800 shadow-2xl sm:h-32 sm:w-44">
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className={`h-full w-full object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
+                />
+                {!cameraEnabled && (
+                  <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-300">
+                    <VideoOff className="h-6 w-6" />
+                  </div>
+                )}
+                {!micEnabled && (
+                  <span className="absolute right-2 top-2 rounded-full bg-black/65 p-1.5 text-red-100" title="You are muted">
+                    <MicOff className="h-3.5 w-3.5" />
+                  </span>
+                )}
+                <span className="absolute bottom-2 left-2 rounded-full bg-black/55 px-2 py-1 text-[10px] text-white">
+                  You
+                </span>
+              </div>
             </div>
           </>
         ) : (
@@ -468,6 +554,12 @@ export default function DirectWebRtcCallPanel({
               <span className="relative mt-1 text-sm text-slate-400">
                 {status === "Connected" ? "Your microphone is active" : "Preparing secure audio"}
               </span>
+              {!remoteMediaState.audio && (
+                <span className="relative mt-4 flex items-center gap-1.5 rounded-full bg-black/35 px-3 py-1.5 text-xs text-red-100">
+                  <MicOff className="h-3.5 w-3.5" />
+                  Participant muted
+                </span>
+              )}
               {audioPlaybackBlocked && (
                 <Button
                   variant="ghost"
@@ -507,5 +599,23 @@ export default function DirectWebRtcCallPanel({
         <Button variant="destructive" className="h-12 rounded-full px-6" onClick={onEnd}><PhoneOff /> End call</Button>
       </div>
     </div>
+  );
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isIceCandidateData(value: unknown): value is RTCIceCandidateInit {
+  return isRecord(value) && typeof value.candidate === "string";
+}
+
+function isDirectMediaState(
+  value: unknown,
+): value is { kind: DirectMediaKind; enabled: boolean } {
+  return (
+    isRecord(value) &&
+    (value.kind === "audio" || value.kind === "video") &&
+    typeof value.enabled === "boolean"
   );
 }

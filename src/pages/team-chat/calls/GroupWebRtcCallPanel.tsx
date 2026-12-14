@@ -42,7 +42,11 @@ export default function GroupWebRtcCallPanel({
   const localStreamRef = useRef<MediaStream | null>(null);
   const sessionRef = useRef<GroupCallMediaSession | null>(null);
   const remoteAudioTracksRef = useRef(new Map<string, MediaStreamTrack>());
+  const remoteProducerUsersRef = useRef(new Map<string, string>());
   const [remoteTiles, setRemoteTiles] = useState<RemoteTile[]>([]);
+  const [remoteMediaStates, setRemoteMediaStates] = useState<
+    Record<string, { audio: boolean; video: boolean }>
+  >({});
   const [micEnabled, setMicEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(activeCall.type === "video");
   const [status, setStatus] = useState("Connecting");
@@ -64,6 +68,7 @@ export default function GroupWebRtcCallPanel({
 
   const handleRemoteTrack = useCallback(
     (remote: GroupRemoteTrack) => {
+      remoteProducerUsersRef.current.set(remote.producerId, remote.userId);
       if (remote.kind === "audio") {
         remoteAudioTracksRef.current.set(remote.producerId, remote.track);
         attachRemoteAudio();
@@ -89,6 +94,39 @@ export default function GroupWebRtcCallPanel({
       attachRemoteAudio();
     },
     [attachRemoteAudio],
+  );
+
+  const handleRemotePeerLeft = useCallback(
+    (userId: string) => {
+      for (const [producerId, ownerId] of remoteProducerUsersRef.current.entries()) {
+        if (ownerId !== userId) continue;
+        remoteProducerUsersRef.current.delete(producerId);
+        remoteAudioTracksRef.current.delete(producerId);
+      }
+      setRemoteTiles((previous) => previous.filter((tile) => tile.userId !== userId));
+      setRemoteMediaStates((previous) => {
+        if (!(userId in previous)) return previous;
+        const next = { ...previous };
+        delete next[userId];
+        return next;
+      });
+      attachRemoteAudio();
+    },
+    [attachRemoteAudio],
+  );
+
+  const handleRemoteMediaState = useCallback(
+    ({ userId, kind, enabled }: { userId: string; kind: "audio" | "video"; enabled: boolean }) => {
+      setRemoteMediaStates((previous) => ({
+        ...previous,
+        [userId]: {
+          audio: previous[userId]?.audio ?? true,
+          video: previous[userId]?.video ?? true,
+          [kind]: enabled,
+        },
+      }));
+    },
+    [],
   );
 
   useEffect(() => {
@@ -145,6 +183,8 @@ export default function GroupWebRtcCallPanel({
         session = new GroupCallMediaSession({
           onRemoteTrack: handleRemoteTrack,
           onRemoteProducerClosed: handleRemoteProducerClosed,
+          onRemotePeerLeft: handleRemotePeerLeft,
+          onRemoteMediaState: handleRemoteMediaState,
           onStatus: (nextStatus) => {
             if (disposed) return;
             if (nextStatus === "Connected") {
@@ -164,6 +204,10 @@ export default function GroupWebRtcCallPanel({
         });
         sessionRef.current = session;
         await session.connect(details.serverUrl, details.token, stream, details.iceServers ?? []);
+        void Promise.all([
+          session.setMediaState("audio", stream.getAudioTracks().some((track) => track.enabled)),
+          session.setMediaState("video", isVideoCall && stream.getVideoTracks().some((track) => track.enabled)),
+        ]).catch(() => undefined);
       } catch (connectionError) {
         session?.close();
         if (sessionRef.current === session) sessionRef.current = null;
@@ -183,6 +227,7 @@ export default function GroupWebRtcCallPanel({
     };
 
     const audioTracks = remoteAudioTracksRef.current;
+    const producerUsers = remoteProducerUsersRef.current;
     void initialize();
     return () => {
       disposed = true;
@@ -192,15 +237,26 @@ export default function GroupWebRtcCallPanel({
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
       audioTracks.clear();
+      producerUsers.clear();
       setRemoteTiles([]);
+      setRemoteMediaStates({});
     };
-  }, [activeCall.id, handleRemoteProducerClosed, handleRemoteTrack, isVideoCall, mediaRetryKey]);
+  }, [
+    activeCall.id,
+    handleRemoteMediaState,
+    handleRemotePeerLeft,
+    handleRemoteProducerClosed,
+    handleRemoteTrack,
+    isVideoCall,
+    mediaRetryKey,
+  ]);
 
   const toggleMicrophone = useCallback(() => {
     const track = localStreamRef.current?.getAudioTracks()[0];
     if (!track) return;
     track.enabled = !track.enabled;
     setMicEnabled(track.enabled);
+    void sessionRef.current?.setMediaState("audio", track.enabled).catch(() => undefined);
   }, []);
 
   const toggleCamera = useCallback(() => {
@@ -208,6 +264,7 @@ export default function GroupWebRtcCallPanel({
     if (!track) return;
     track.enabled = !track.enabled;
     setCameraEnabled(track.enabled);
+    void sessionRef.current?.setMediaState("video", track.enabled).catch(() => undefined);
   }, []);
 
   const retryMedia = useCallback(() => {
@@ -244,7 +301,7 @@ export default function GroupWebRtcCallPanel({
       <div className={`relative p-1.5 sm:p-2 ${modal ? "min-h-[430px]" : "min-h-[340px]"}`}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
         {isVideoCall ? (
-          <div className="grid min-h-[390px] grid-cols-2 gap-2 rounded-2xl bg-slate-900 p-2 sm:grid-cols-3">
+          <div className="grid min-h-[390px] grid-cols-1 gap-2 rounded-2xl bg-slate-900 p-2 sm:grid-cols-2 lg:grid-cols-3">
             {remoteTiles.map((tile) => {
               const participant = findParticipant(tile.userId);
               return (
@@ -252,23 +309,35 @@ export default function GroupWebRtcCallPanel({
                   key={tile.producerId}
                   tile={tile}
                   participant={participant?.user}
+                  mediaState={remoteMediaStates[tile.userId]}
                 />
               );
             })}
-            <div className="relative min-h-40 overflow-hidden rounded-xl bg-slate-800">
+            <div className="relative aspect-video min-h-40 overflow-hidden rounded-xl bg-slate-800">
               <video
                 ref={localVideoRef}
                 autoPlay
                 muted
                 playsInline
-                className="h-full min-h-40 w-full object-cover"
+                className={`h-full w-full object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
               />
+              {!cameraEnabled && (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900 text-slate-300">
+                  <VideoOff className="h-8 w-8" />
+                  <span className="text-xs">Camera off</span>
+                </div>
+              )}
               <span className="absolute bottom-2 left-2 rounded-full bg-black/50 px-2 py-1 text-[11px] text-white">
                 You
               </span>
+              {!micEnabled && (
+                <span className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-red-200" title="You are muted">
+                  <MicOff className="h-3.5 w-3.5" />
+                </span>
+              )}
             </div>
             {remoteTiles.length === 0 && (
-              <div className="col-span-2 flex min-h-40 items-center justify-center rounded-xl bg-white/5 text-sm text-slate-400 sm:col-span-3">
+              <div className="col-span-full flex min-h-40 items-center justify-center rounded-xl bg-white/5 text-sm text-slate-400">
                 Waiting for other participants…
               </div>
             )}
@@ -346,12 +415,16 @@ export default function GroupWebRtcCallPanel({
 function RemoteVideoTile({
   tile,
   participant,
+  mediaState,
 }: {
   tile: RemoteTile;
   participant?: { name?: string; profileImage?: string | null } | null;
+  mediaState?: { audio: boolean; video: boolean };
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const name = participant?.name || "Participant";
+  const audioEnabled = mediaState?.audio ?? true;
+  const videoEnabled = mediaState?.video ?? true;
 
   useEffect(() => {
     const videoElement = videoRef.current;
@@ -362,8 +435,25 @@ function RemoteVideoTile({
   }, [tile.stream]);
 
   return (
-    <div className="relative min-h-40 overflow-hidden rounded-xl bg-slate-800">
-      <video ref={videoRef} autoPlay playsInline className="h-full min-h-40 w-full object-cover" />
+    <div className="relative aspect-video min-h-40 overflow-hidden rounded-xl bg-slate-800">
+      <video
+        ref={videoRef}
+        autoPlay
+        playsInline
+        className={`h-full w-full object-cover transition-opacity ${videoEnabled ? "" : "opacity-0"}`}
+      />
+      {!videoEnabled && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900 text-slate-300">
+          <VideoOff className="h-8 w-8" />
+          <span className="text-xs">Camera off</span>
+        </div>
+      )}
+      {!audioEnabled && (
+        <span className="absolute right-2 top-2 flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[11px] text-red-100">
+          <MicOff className="h-3.5 w-3.5" />
+          Muted
+        </span>
+      )}
       <div className="absolute bottom-2 left-2 flex items-center gap-2 rounded-full bg-black/50 px-2 py-1 text-[11px] text-white">
         <Avatar className="h-5 w-5">
           <AvatarImage src={participant?.profileImage || undefined} alt={name} />

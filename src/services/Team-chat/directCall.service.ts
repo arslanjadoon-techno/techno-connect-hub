@@ -35,7 +35,7 @@ export interface DirectCall {
 export interface DirectCallSignal {
   callId: string;
   fromUserId: string;
-  signalType: "ready" | "offer" | "answer" | "candidate";
+  signalType: "ready" | "offer" | "answer" | "candidate" | "media-state";
   signalData: string;
 }
 
