@@ -16,3 +16,10 @@ export interface SelectedChat {
 }
 
 export type CurrentUser = ChatParticipant;
+
+export interface CallMediaControls {
+  micEnabled: boolean;
+  cameraEnabled: boolean;
+  toggleMicrophone: () => void;
+  toggleCamera: () => void;
+}

@@ -4,7 +4,7 @@ import {
   CheckCheck,
   Mic,
   MicOff,
-  MonitorDown,
+  Minimize2,
   Phone,
   PhoneOff,
   Volume2,
@@ -18,6 +18,7 @@ import {
   type DirectCall,
 } from "@/services/Team-chat/directCall.service";
 import type { DirectCallSocket } from "../useDirectCallRealtime";
+import type { CallMediaControls } from "./callTypes";
 
 type Props = {
   activeCall: DirectCall;
@@ -26,6 +27,7 @@ type Props = {
   modal?: boolean;
   onMinimize?: () => void;
   onEnd: () => void;
+  onMediaControlsChange?: (controls: CallMediaControls | null) => void;
 };
 
 type SignalDescription = RTCSessionDescriptionInit;
@@ -66,6 +68,7 @@ export default function DirectWebRtcCallPanel({
   modal = false,
   onMinimize,
   onEnd,
+  onMediaControlsChange,
 }: Props) {
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -77,6 +80,7 @@ export default function DirectWebRtcCallPanel({
   const offerSentRef = useRef(false);
   const [micEnabled, setMicEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(activeCall.type === "video");
+  const [mediaReady, setMediaReady] = useState(false);
   const [status, setStatus] = useState("Connecting");
   const [error, setError] = useState("");
   const [remoteMediaState, setRemoteMediaState] = useState({ audio: true, video: true });
@@ -311,6 +315,7 @@ export default function DirectWebRtcCallPanel({
       try {
         setStatus("Requesting media");
         setError("");
+        setMediaReady(false);
         setAudioPlaybackBlocked(false);
         const iceConfig = await getDirectCallIceConfig(activeCall.id);
         peer = new RTCPeerConnection({
@@ -339,6 +344,7 @@ export default function DirectWebRtcCallPanel({
           return;
         }
         localStreamRef.current = stream;
+        setMediaReady(true);
         if (localVideoRef.current) localVideoRef.current.srcObject = stream;
         stream.getTracks().forEach((track) => activePeer.addTrack(track, stream));
 
@@ -346,6 +352,7 @@ export default function DirectWebRtcCallPanel({
         sendReady();
         readyInterval = window.setInterval(sendReady, 1_000);
       } catch (connectionError) {
+        setMediaReady(false);
         if (!disposed) setError(getMediaErrorMessage(connectionError, isVideoCall));
         setStatus("Unavailable");
       }
@@ -368,6 +375,7 @@ export default function DirectWebRtcCallPanel({
       pendingCandidatesRef.current = [];
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
+      setMediaReady(false);
       remoteStream.getTracks().forEach((track) => track.stop());
       remoteStreamRef.current = null;
     };
@@ -412,6 +420,22 @@ export default function DirectWebRtcCallPanel({
     publishMediaState("video", track.enabled);
   }, [publishMediaState]);
 
+  useEffect(() => {
+    if (!mediaReady) {
+      onMediaControlsChange?.(null);
+      return undefined;
+    }
+    onMediaControlsChange?.({
+      micEnabled,
+      cameraEnabled,
+      toggleMicrophone,
+      toggleCamera,
+    });
+    return undefined;
+  }, [cameraEnabled, mediaReady, micEnabled, onMediaControlsChange, toggleCamera, toggleMicrophone]);
+
+  useEffect(() => () => onMediaControlsChange?.(null), [onMediaControlsChange]);
+
   const retryMedia = useCallback(() => {
     mediaRetryAttemptsRef.current = 0;
     setError("");
@@ -452,7 +476,7 @@ export default function DirectWebRtcCallPanel({
         <div className="relative flex items-center justify-center gap-3 border-t border-white/10 pt-5">
           {onMinimize && (
             <Button size="icon" variant="ghost" className="h-11 w-11 rounded-full text-slate-200 hover:bg-white/10 hover:text-white" onClick={onMinimize}>
-              <MonitorDown />
+            <Minimize2 aria-hidden="true" />
             </Button>
           )}
           <Button variant="destructive" className="h-11 rounded-full px-6" onClick={onEnd}>
@@ -515,7 +539,7 @@ export default function DirectWebRtcCallPanel({
                   autoPlay
                   muted
                   playsInline
-                  className={`h-full w-full object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
+                  className={`h-full w-full -scale-x-100 object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
                 />
                 {!cameraEnabled && (
                   <div className="absolute inset-0 flex items-center justify-center bg-slate-900 text-slate-300">
@@ -595,7 +619,18 @@ export default function DirectWebRtcCallPanel({
             {cameraEnabled ? <Video /> : <VideoOff />}
           </Button>
         )}
-        {onMinimize && <Button size="icon" variant="ghost" className="h-12 w-12 rounded-full bg-white/10 text-white hover:bg-white/20" onClick={onMinimize}><MonitorDown /></Button>}
+        {onMinimize && (
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-12 w-12 rounded-full bg-white/10 text-white hover:bg-white/20"
+            onClick={onMinimize}
+            aria-label="Minimize call"
+            title="Minimize call"
+          >
+            <Minimize2 aria-hidden="true" />
+          </Button>
+        )}
         <Button variant="destructive" className="h-12 rounded-full px-6" onClick={onEnd}><PhoneOff /> End call</Button>
       </div>
     </div>

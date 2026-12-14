@@ -1,4 +1,4 @@
-import { Phone, PhoneOff, Video } from "lucide-react";
+import { Maximize2, Mic, Minimize2, Phone, PhoneOff, Video } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -38,8 +38,12 @@ export default function GroupIncomingCallDialog({
           Group call
           <span className="block truncate text-xs text-slate-400">{callerName} is calling</span>
         </span>
-        <Button size="sm" variant="outline" className="shrink-0" onClick={onRestore}>
-          Restore
+        <span className="flex shrink-0 items-center gap-1 text-slate-300" aria-label="Camera and microphone">
+          {isVideo && <Video className="h-4 w-4" aria-hidden="true" />}
+          <Mic className="h-4 w-4" aria-hidden="true" />
+        </span>
+        <Button size="icon" variant="outline" className="shrink-0" onClick={onRestore} aria-label="Maximize call" title="Maximize call">
+          <Maximize2 className="h-4 w-4" />
         </Button>
       </div>
     );
@@ -47,7 +51,7 @@ export default function GroupIncomingCallDialog({
 
   return (
     <Dialog open onOpenChange={() => undefined}>
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm overflow-hidden rounded-3xl border-0 bg-slate-950 p-0 text-white shadow-2xl [&>button]:text-white">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm overflow-hidden rounded-3xl border-0 bg-slate-950 p-0 text-white shadow-2xl [&>button]:hidden">
         <div className="relative overflow-hidden bg-gradient-to-br from-sky-950 via-indigo-950 to-slate-950 p-4 sm:p-6">
           <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-sky-400/20 blur-3xl" />
           <div className="relative flex flex-col items-center text-center">
@@ -80,7 +84,8 @@ export default function GroupIncomingCallDialog({
               disabled={responding}
               onClick={onMinimize}
             >
-              Later
+              <Minimize2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span className="sr-only">Minimize call</span>
             </Button>
             <Button
               className="h-11 min-w-0 gap-1 rounded-full bg-emerald-500 px-2 text-xs text-white hover:bg-emerald-400 sm:h-12 sm:px-3 sm:text-sm"

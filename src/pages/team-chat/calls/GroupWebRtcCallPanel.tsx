@@ -3,7 +3,7 @@ import {
   CheckCheck,
   Mic,
   MicOff,
-  MonitorDown,
+  Minimize2,
   PhoneOff,
   UsersRound,
   Video,
@@ -14,6 +14,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { getGroupCallJoinDetails, type GroupCall } from "@/services/Team-chat/groupCall.service";
 import { GroupCallMediaSession, type GroupRemoteTrack } from "./groupCallMedia";
+import type { CallMediaControls } from "./callTypes";
 
 interface Props {
   activeCall: GroupCall;
@@ -21,6 +22,7 @@ interface Props {
   modal?: boolean;
   onMinimize?: () => void;
   onEnd: () => void;
+  onMediaControlsChange?: (controls: CallMediaControls | null) => void;
 }
 
 interface RemoteTile {
@@ -36,6 +38,7 @@ export default function GroupWebRtcCallPanel({
   modal = false,
   onMinimize,
   onEnd,
+  onMediaControlsChange,
 }: Props) {
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
@@ -49,6 +52,7 @@ export default function GroupWebRtcCallPanel({
   >({});
   const [micEnabled, setMicEnabled] = useState(true);
   const [cameraEnabled, setCameraEnabled] = useState(activeCall.type === "video");
+  const [mediaReady, setMediaReady] = useState(false);
   const [status, setStatus] = useState("Connecting");
   const [error, setError] = useState("");
   const [mediaRetryKey, setMediaRetryKey] = useState(0);
@@ -58,6 +62,13 @@ export default function GroupWebRtcCallPanel({
   const isStarter = String(activeCall.startedBy?.id || "") === String(currentUserId);
   const joinedCount =
     activeCall.participants?.filter((participant) => participant.status === "joined").length || 0;
+  const videoTileCount = remoteTiles.length + 1;
+  const videoGridColumns =
+    videoTileCount === 1
+      ? "grid-cols-1"
+      : videoTileCount === 2 || videoTileCount === 4
+        ? "grid-cols-1 sm:grid-cols-2"
+        : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3";
 
   const attachRemoteAudio = useCallback(() => {
     const audio = remoteAudioRef.current;
@@ -157,6 +168,7 @@ export default function GroupWebRtcCallPanel({
       try {
         setStatus("Preparing secure media");
         setError("");
+        setMediaReady(false);
         const details = await getGroupCallJoinDetails(activeCall.id);
         if (details.provider !== "mediasoup_sfu" || !details.serverUrl || !details.token) {
           throw new Error("This group-call media provider is not available in the frontend.");
@@ -176,6 +188,7 @@ export default function GroupWebRtcCallPanel({
         }
 
         localStreamRef.current = stream;
+        setMediaReady(true);
         if (localVideoRef.current) localVideoRef.current.srcObject = stream;
         setMicEnabled(stream.getAudioTracks().some((track) => track.enabled));
         setCameraEnabled(isVideoCall && stream.getVideoTracks().some((track) => track.enabled));
@@ -209,6 +222,7 @@ export default function GroupWebRtcCallPanel({
           session.setMediaState("video", isVideoCall && stream.getVideoTracks().some((track) => track.enabled)),
         ]).catch(() => undefined);
       } catch (connectionError) {
+        setMediaReady(false);
         session?.close();
         if (sessionRef.current === session) sessionRef.current = null;
         if (stream && localStreamRef.current === stream) {
@@ -236,6 +250,7 @@ export default function GroupWebRtcCallPanel({
       sessionRef.current = null;
       localStreamRef.current?.getTracks().forEach((track) => track.stop());
       localStreamRef.current = null;
+      setMediaReady(false);
       audioTracks.clear();
       producerUsers.clear();
       setRemoteTiles([]);
@@ -266,6 +281,20 @@ export default function GroupWebRtcCallPanel({
     setCameraEnabled(track.enabled);
     void sessionRef.current?.setMediaState("video", track.enabled).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!mediaReady) {
+      onMediaControlsChange?.(null);
+      return undefined;
+    }
+    onMediaControlsChange?.({
+      micEnabled,
+      cameraEnabled,
+      toggleMicrophone,
+      toggleCamera,
+    });
+    return () => onMediaControlsChange?.(null);
+  }, [cameraEnabled, mediaReady, micEnabled, onMediaControlsChange, toggleCamera, toggleMicrophone]);
 
   const retryMedia = useCallback(() => {
     mediaRetryAttemptsRef.current = 0;
@@ -301,7 +330,7 @@ export default function GroupWebRtcCallPanel({
       <div className={`relative p-1.5 sm:p-2 ${modal ? "min-h-[430px]" : "min-h-[340px]"}`}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
         {isVideoCall ? (
-          <div className="grid min-h-[390px] grid-cols-1 gap-2 rounded-2xl bg-slate-900 p-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div className={`grid min-h-[390px] ${videoGridColumns} gap-2 rounded-2xl bg-slate-900 p-2`}>
             {remoteTiles.map((tile) => {
               const participant = findParticipant(tile.userId);
               return (
@@ -319,7 +348,7 @@ export default function GroupWebRtcCallPanel({
                 autoPlay
                 muted
                 playsInline
-                className={`h-full w-full object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
+                className={`h-full w-full -scale-x-100 object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
               />
               {!cameraEnabled && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-slate-900 text-slate-300">
@@ -400,8 +429,10 @@ export default function GroupWebRtcCallPanel({
             variant="ghost"
             className="h-12 w-12 shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20"
             onClick={onMinimize}
+            aria-label="Minimize call"
+            title="Minimize call"
           >
-            <MonitorDown />
+            <Minimize2 aria-hidden="true" />
           </Button>
         )}
         <Button variant="destructive" className="h-12 shrink-0 rounded-full px-4 sm:px-6" onClick={onEnd}>

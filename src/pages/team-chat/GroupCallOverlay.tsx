@@ -1,8 +1,10 @@
-import { Phone, Video } from "lucide-react";
+import { useCallback, useState } from "react";
+import { Maximize2, Mic, MicOff, Phone, Video, VideoOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import type { GroupCall } from "@/services/Team-chat/groupCall.service";
 import GroupWebRtcCallPanel from "./calls/GroupWebRtcCallPanel";
+import type { CallMediaControls } from "./calls/callTypes";
 
 interface Props {
   activeCall: GroupCall | null;
@@ -21,6 +23,11 @@ export default function GroupCallOverlay({
   onRestore,
   onEnd,
 }: Props) {
+  const [mediaControls, setMediaControls] = useState<CallMediaControls | null>(null);
+  const handleMediaControlsChange = useCallback(
+    (controls: CallMediaControls | null) => setMediaControls(controls),
+    [],
+  );
   if (!activeCall) return null;
   const isVideoCall = activeCall.type === "video";
 
@@ -28,8 +35,10 @@ export default function GroupCallOverlay({
     <>
       <Dialog open modal={!minimized} onOpenChange={() => undefined}>
         <DialogContent
+          forceMount
+          overlayClassName={minimized ? "hidden" : undefined}
           aria-hidden={minimized}
-          className={`max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[min(94vw,980px)] ${minimized ? "pointer-events-none invisible opacity-0" : ""} gap-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl shadow-slate-950/50 transition-opacity [&>button]:z-30 [&>button]:rounded-full [&>button]:bg-white/10 [&>button]:p-2 [&>button]:text-white [&>button]:opacity-80 [&>button]:hover:bg-white/20`}
+          className={`max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[min(94vw,980px)] ${minimized ? "pointer-events-none invisible opacity-0" : ""} gap-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl shadow-slate-950/50 transition-opacity [&>button]:hidden`}
         >
           <GroupWebRtcCallPanel
             activeCall={activeCall}
@@ -37,6 +46,7 @@ export default function GroupCallOverlay({
             modal
             onMinimize={onMinimize}
             onEnd={onEnd}
+            onMediaControlsChange={handleMediaControlsChange}
           />
         </DialogContent>
       </Dialog>
@@ -53,8 +63,32 @@ export default function GroupCallOverlay({
               </span>
             </span>
           </div>
-          <Button size="sm" variant="outline" className="shrink-0" onClick={onRestore}>
-            Restore
+          {isVideoCall && (
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-9 w-9 shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20"
+              onClick={() => mediaControls?.toggleCamera()}
+              disabled={!mediaControls}
+              aria-label={mediaControls?.cameraEnabled === false ? "Turn camera on" : "Turn camera off"}
+              title={mediaControls?.cameraEnabled === false ? "Turn camera on" : "Turn camera off"}
+            >
+              {mediaControls?.cameraEnabled === false ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+            </Button>
+          )}
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-9 w-9 shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20"
+            onClick={() => mediaControls?.toggleMicrophone()}
+            disabled={!mediaControls}
+            aria-label={mediaControls?.micEnabled === false ? "Unmute microphone" : "Mute microphone"}
+            title={mediaControls?.micEnabled === false ? "Unmute microphone" : "Mute microphone"}
+          >
+            {mediaControls?.micEnabled === false ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+          </Button>
+          <Button size="icon" variant="outline" className="shrink-0" onClick={onRestore} aria-label="Maximize call" title="Maximize call">
+            <Maximize2 className="h-4 w-4" />
           </Button>
           <Button size="sm" variant="destructive" className="shrink-0" onClick={onEnd}>
             End
