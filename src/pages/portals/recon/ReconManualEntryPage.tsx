@@ -39,7 +39,9 @@ import {
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
 import { MultiSelect } from "@/components/multi-select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { ReconAttachmentList, ReconAttachmentsDialog, attachmentKeys } from "./components/ReconAttachmentsDialog";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 import { useReconDateRange } from "./useReconDateRange";
@@ -106,6 +108,8 @@ export default function ReconManualEntryPage() {
   const [form, setForm] = useState<Record<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ReconManualEntry | null>(null);
+  const [attachId, setAttachId] = useState<number | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
   const [deleteAllText, setDeleteAllText] = useState("");
   const [deletingAll, setDeletingAll] = useState(false);
@@ -154,6 +158,7 @@ export default function ReconManualEntryPage() {
 
   const openAdd = () => {
     setEditingId(null);
+    setPendingFiles([]);
     setForm(Object.fromEntries(inputFields.map((f) => [f, ""])));
   };
 
@@ -179,7 +184,9 @@ export default function ReconManualEntryPage() {
     try {
       setSaving(true);
       if (editingId == null) {
-        await reconAdminService.addManualEntry(request);
+        const added = await reconAdminService.addManualEntry(request);
+        if (pendingFiles.length && added?.id) await reconAdminService.uploadManualEntryAttachments(added.id, pendingFiles).catch((error) => toast.error(error instanceof Error ? error.message : "Entry saved, but files failed to upload."));
+        setPendingFiles([]);
         toast.success("Entry added successfully.");
       } else {
         await reconAdminService.updateManualEntry(editingId, request);
@@ -248,6 +255,10 @@ export default function ReconManualEntryPage() {
     }
   };
 
+  const isEnvelope = selectedType?.name === "Envelope";
+  const attachEntry = rows.find((r) => r.id === attachId) ?? null;
+  const editingEntry = rows.find((r) => r.id === editingId) ?? null;
+
   const columns: Column<ReconManualEntry>[] = [
     ...fields.map((f) => ({
       key: f,
@@ -256,6 +267,19 @@ export default function ReconManualEntryPage() {
       accessor: (r: ReconManualEntry) => formatValue(r[f], FIELDS[f].kind) || "—",
       sum: FIELDS[f].kind === "money" || FIELDS[f].kind === "number" ? (total: number) => formatValue(total, FIELDS[f].kind) : undefined,
     })),
+    ...(isEnvelope ? [{
+      key: "attachments",
+      header: "Attachments",
+      className: "whitespace-nowrap text-center",
+      accessor: (r: ReconManualEntry) => {
+        const count = attachmentKeys(r).length;
+        return (
+          <Button variant="ghost" size="sm" className={cn("h-8 gap-1", count ? "text-primary" : "text-muted-foreground")} onClick={() => setAttachId(r.id)}>
+            <Paperclip className="h-4 w-4" /> {count || (access.edit ? "Add" : "—")}
+          </Button>
+        );
+      },
+    }] : []),
     ...(access.edit || access.remove ? [{
       key: "actions",
       header: "",
@@ -352,6 +376,8 @@ export default function ReconManualEntryPage() {
         )}
       </Card>
 
+      <ReconAttachmentsDialog title={attachEntry ? `${attachEntry.storeCode} · ${String(attachEntry.entryDate ?? "").slice(0, 10)}` : null} entries={attachEntry ? [attachEntry] : []} canEdit={access.edit} onChanged={loadEntries} onClose={() => setAttachId(null)} />
+
       <Dialog open={form != null} onOpenChange={(open) => !open && setForm(null)}>
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
@@ -371,6 +397,17 @@ export default function ReconManualEntryPage() {
                   />
                 </div>
               ))}
+            </div>
+          )}
+          {form && isEnvelope && (
+            <div className="space-y-1.5 border-t pt-3">
+              <Label>Attachments</Label>
+              {editingEntry ? <ReconAttachmentList entry={editingEntry} canEdit={access.edit} onChanged={loadEntries} /> : (
+                <div className="space-y-1.5">
+                  <Input type="file" multiple accept="image/*,application/pdf" onChange={(e) => setPendingFiles(Array.from(e.target.files ?? []))} className="h-9" />
+                  {pendingFiles.length > 0 && <p className="text-xs text-muted-foreground">{pendingFiles.length} file(s) will be attached after save.</p>}
+                </div>
+              )}
             </div>
           )}
           <DialogFooter>

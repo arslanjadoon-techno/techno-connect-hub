@@ -10,14 +10,16 @@ import { cn } from "@/lib/utils";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
-import type { ReconAdjustmentDetail, ReconManualAdjustment, ReconMapping, ReconMappingType } from "@/services/portals/recon/types";
+import type { ReconAdjustmentDetail, ReconManualAdjustment, ReconManualEntry, ReconMapping, ReconMappingType } from "@/services/portals/recon/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
+import { ReconAttachNew, ReconAttachmentList, ReconAttachmentsDialog, attachmentKeys } from "./components/ReconAttachmentsDialog";
+
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
 import { usersService } from "@/services/user-manager/users.service";
-import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, BadgeCheck, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, Pencil, RefreshCw, RotateCcw, Scale, Settings2 } from "lucide-react";
+import { ArrowDown, ArrowLeftRight, ArrowUp, ArrowUpDown, BadgeCheck, Paperclip, Banknote, ChevronLeft, CreditCard, ChevronRight, ChevronsUpDown, Download, FileText, Loader2, Minus, Plus, Pencil, RefreshCw, RotateCcw, Scale, Settings2 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
@@ -26,6 +28,8 @@ import { FIELD_TYPE_IDS, MANUAL_FIELDS, MODES, OTHER, RECON_TYPE_IDS, fieldKeyBy
 import { useReconDateRange } from "./useReconDateRange";
 
 const SMALL_BALANCE_SETTING = 1;
+const ENVELOPE_ENTRY_TYPE = 2;
+const POPUP_HIDDEN = ["loomis", "twg", "brinks", "superior"];
 let TOLERANCE = 3;
 const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
 const HIDDEN_KEY = "salesReconHiddenColumns";
@@ -232,8 +236,12 @@ export default function SalesReconPage() {
   const [monthsLoading, setMonthsLoading] = useState(0);
   const [report, setReport] = useState<string | null>(null);
   const [employees, setEmployees] = useState<Map<string, string> | null>(null);
+  const [envelopeEntries, setEnvelopeEntries] = useState<ReconManualEntry[]>([]);
+  const [attachKey, setAttachKey] = useState<string | null>(null);
   const [hiddenColumns, setHiddenColumns] = useState<Record<string, string[]>>(readHidden);
   const [movedOnly, setMovedOnly] = useState(false);
+  const [goTarget, setGoTarget] = useState<{ key: string; mode: Mode } | null>(null);
+  const [highlightKey, setHighlightKey] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: string; desc: boolean } | null>(null);
   const [showAdjustments, setShowAdjustments] = useState(false);
   const [moves, setMoves] = useState<MachineMove[]>([]);
@@ -244,6 +252,22 @@ export default function SalesReconPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef(0);
   const reconCache = useRef(new Map<string, ReturnType<typeof reconAdminService.getRecords>>());
+
+  const loadEnvelopes = useCallback(async () => {
+    if (!dateRange?.from || !dateRange.to) return;
+    const from = formatApiDate(dateRange.from), to = formatApiDate(dateRange.to);
+    const all = [await reconAdminService.getManualEntries(ENVELOPE_ENTRY_TYPE, from, to).catch(() => [] as ReconManualEntry[])];
+    setEnvelopeEntries(all.flat());
+  }, [dateRange]);
+
+  const envelopes = useMemo(() => {
+    const map = new Map<string, ReconManualEntry[]>();
+    envelopeEntries.filter((e) => Number(e.entryType) === ENVELOPE_ENTRY_TYPE).forEach((e) => {
+      const key = `${String(e.storeCode ?? "").trim().toUpperCase()}|${String(e.entryDate ?? "").slice(0, 10)}`;
+      map.set(key, [...(map.get(key) ?? []), e]);
+    });
+    return map;
+  }, [envelopeEntries]);
 
   const loadRows = useCallback(async (force = false) => {
     if (!dateRange?.from || !dateRange.to) return;
@@ -267,6 +291,7 @@ export default function SalesReconPage() {
       }
       setSplits(toSplits(details, mode));
       setTransfers(toTransfers(otherDetails, mode));
+      if (mode === "Cash") void loadEnvelopes();
       setMonths({});
       monthLoads.current.clear();
       setOther({ rows: baseRows(recon, otherAdjustments, otherMode), splits: toSplits(otherDetails, otherMode) });
@@ -278,7 +303,7 @@ export default function SalesReconPage() {
     } finally {
       if (requestId === requestRef.current) setLoading(false);
     }
-  }, [dateRange, mode]);
+  }, [dateRange, mode, loadEnvelopes]);
 
   useEffect(() => {
     void loadRows();
@@ -332,6 +357,26 @@ export default function SalesReconPage() {
   const pageCount = Math.max(1, Math.ceil(visibleRows.length / pageSize));
   const pageRows = visibleRows.slice(page * pageSize, page * pageSize + pageSize);
   useStickyThead(tableRef, !loading && visibleRows.length > 0);
+  useEffect(() => {
+    if (!goTarget || loading || mode !== goTarget.mode) return;
+    const index = visibleRows.findIndex((r) => r.key === goTarget.key);
+    if (index < 0 && (marketFilter.length || storeFilter.length || cashFilter !== "all" || bankFilter !== "all" || movedOnly)) { setMarketFilter([]); setStoreFilter([]); setCashFilter("all"); setBankFilter("all"); setMovedOnly(false); return; }
+    setGoTarget(null);
+    if (index < 0) { toast.error("Record is not in the selected date range."); return; }
+    setPage(Math.floor(index / pageSize));
+    setHighlightKey(goTarget.key);
+  }, [goTarget, loading, mode, visibleRows]);
+  useEffect(() => {
+    if (!highlightKey) return;
+    const frame = requestAnimationFrame(() => document.getElementById(`recon-row-${highlightKey}`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    const timer = setTimeout(() => setHighlightKey(null), 4000);
+    return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [highlightKey, page]);
+  const goToRecord = (key: string, target: string) => {
+    setPanel(null);
+    setGoTarget({ key, mode: target as Mode });
+    if (target !== mode) { setLoading(true); setMode(target as Mode); }
+  };
 
   const statusFilter = (label: string, value: string, onChange: (value: string) => void, statuses: string[], field: "cashStatus" | "bankStatus") => (
     <select value={value} onChange={(e) => { onChange(e.target.value); e.target.blur(); }} onWheel={(e) => e.currentTarget.blur()} className="cursor-pointer bg-transparent text-xs font-semibold outline-none">
@@ -389,11 +434,16 @@ export default function SalesReconPage() {
   const isManual = (field: string) => (MANUAL_FIELDS as readonly string[]).includes(field);
   const cellValue = (r: ReconRow, field: string) => (isManual(field) ? num(r.manual[field as ManualField]) : r.values[field] ?? 0);
 
+  const canEditEnvelope = access.canItem(ReconPage.ManualEntries, ReconAccess.Edit, "2");
   const adjCell = (r: ReconRow, field: string, className?: string) => {
     const adjustment = r.adj?.[field] ?? 0;
+    const files = field === "envelope" ? (envelopes.get(r.key) ?? []).reduce((s, e) => s + attachmentKeys(e).length, 0) : 0;
     return (
       <td className={cn(td, "cursor-pointer hover:bg-primary/10", className)} onClick={(e) => { e.stopPropagation(); openPanel(r.key, field); }}>
-        <div className={cn(adjustment && "font-semibold text-amber-700 dark:text-amber-400")}>{money(cellValue(r, field))}</div>
+        <div className={cn("inline-flex items-center gap-1", adjustment && "font-semibold text-amber-700 dark:text-amber-400")}>
+          {money(cellValue(r, field))}
+          {files > 0 && <button type="button" title="View attachments" onClick={(e) => { e.stopPropagation(); setAttachKey(r.key); }} className="inline-flex cursor-pointer items-center text-[11px] font-medium text-primary hover:underline"><Paperclip className="h-3 w-3" />{files}</button>}
+        </div>
         {adjustment ? <div className="text-[10px] font-normal text-muted-foreground">Upl {money(round2(cellValue(r, field) - adjustment))} · Adj {money(adjustment)}</div> : null}
       </td>
     );
@@ -408,8 +458,8 @@ export default function SalesReconPage() {
   const panelIncoming = panel ? Object.entries(splits).flatMap(([splitKey, fields]) => {
     const [splitMode, rowKey] = splitKey.split("#");
     if (splitMode !== mode || rowKey === panel.key) return [];
-    return Object.entries(fields).flatMap(([field, split]) => split.lines.filter((l) => !l.mode && `${l.storeCode}|${l.date}` === panel.key).map((l) => ({ label: panelFields.find(([f]) => f === field)?.[1] ?? field, from: rowKey.replace("|", " · "), amount: num(l.amount), type: splitTypes.find((t) => String(t.id) === l.typeId)?.name ?? "" })));
-  }).concat(transfers.filter((t) => t.key === panel.key).map((t) => ({ label: panelFields.find(([f]) => f === t.field)?.[1] ?? t.field, from: `${otherModeOf(mode)} ${t.from}`, amount: t.amount, type: splitTypes.find((x) => String(x.id) === t.typeId)?.name ?? "" }))) : [];
+    return Object.entries(fields).flatMap(([field, split]) => split.lines.filter((l) => !l.mode && `${l.storeCode}|${l.date}` === panel.key).map((l) => ({ label: panelFields.find(([f]) => f === field)?.[1] ?? field, from: rowKey.replace("|", " · "), amount: num(l.amount), type: splitTypes.find((t) => String(t.id) === l.typeId)?.name ?? "", goKey: rowKey, goMode: mode })));
+  }).concat(transfers.filter((t) => t.key === panel.key).map((t) => ({ label: panelFields.find(([f]) => f === t.field)?.[1] ?? t.field, from: `${otherModeOf(mode)} ${t.from}`, amount: t.amount, type: splitTypes.find((x) => String(x.id) === t.typeId)?.name ?? "", goKey: t.from.replace(" · ", "|"), goMode: otherModeOf(mode) }))) : [];
 
   const previewSplit = (field: string, lines: SplitLine[]) => {
     if (!panel || !panelOriginal) return [];
@@ -508,12 +558,22 @@ export default function SalesReconPage() {
     return added;
   };
 
+  const updateAdjustmentType = async (id: number, name: string) => {
+    const updated = await reconAdminService.updateAdjustmentType(id, name);
+    setAdjustmentTypes((prev) => prev.map((t) => (t.id === id ? updated : t)));
+  };
+
+  const deleteAdjustmentType = async (id: number) => {
+    await reconAdminService.deleteAdjustmentType(id);
+    setAdjustmentTypes((prev) => prev.filter((t) => t.id !== id));
+  };
+
   const sourceBanks = config.banks.filter(([key]) => !config.handGroup.includes(key));
   const handBanks = config.banks.filter(([key]) => config.handGroup.includes(key));
   const storeCell = (r: ReconRow) => {
     const note = moveNote(r);
     return (
-      <td className={cn(td, fixStore, "text-left font-medium", note && "bg-violet-50 dark:bg-violet-950")} title={note ? `${r.address}\n\nMachine moved:\n${note}` : r.address}>
+      <td className={cn(td, fixStore, "text-left font-medium", note && "bg-violet-100 dark:bg-violet-900")} title={note ? `${r.address}\n\nMachine moved:\n${note}` : r.address}>
         <span className="inline-flex items-center gap-1">{r.storeCode}{note && <ArrowLeftRight className="h-3 w-3 shrink-0 text-violet-600 dark:text-violet-400" />}</span>
       </td>
     );
@@ -897,14 +957,14 @@ export default function SalesReconPage() {
                   </tr>
                 )}
                 {view === "Verified" ? pageRows.map((r) => (
-                  <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => openPanel(r.key, "")}>
+                  <tr key={r.key} id={`recon-row-${r.key}`} className={cn("cursor-pointer hover:bg-muted/40", moveNote(r) && "bg-violet-100 text-violet-950 dark:bg-violet-900/50 dark:text-violet-100 [&>td.sticky]:bg-violet-100 dark:[&>td.sticky]:bg-violet-900 [&>td:first-child]:border-l-4 [&>td:first-child]:border-l-violet-500", highlightKey === r.key && "bg-amber-100 outline outline-2 outline-amber-400 dark:bg-amber-500/20 [&>td.sticky]:bg-amber-100")} onClick={() => openPanel(r.key, "")}>
                     <td className={cn(td, fixDate, "text-left")}>{r.salesDate}</td>
                     {storeCell(r)}
                     <td className={cn(td, fixMarket, "text-left")} title={r.market}>{r.market || "-"}</td>
                     {verifiedCells(r)}
                   </tr>
                 )) : pageRows.map((r) => (
-                    <tr key={r.key} className="cursor-pointer hover:bg-muted/40" onClick={() => openPanel(r.key, "")}>
+                    <tr key={r.key} id={`recon-row-${r.key}`} className={cn("cursor-pointer hover:bg-muted/40", moveNote(r) && "bg-violet-100 text-violet-950 dark:bg-violet-900/50 dark:text-violet-100 [&>td.sticky]:bg-violet-100 dark:[&>td.sticky]:bg-violet-900 [&>td:first-child]:border-l-4 [&>td:first-child]:border-l-violet-500", highlightKey === r.key && "bg-amber-100 outline outline-2 outline-amber-400 dark:bg-amber-500/20 [&>td.sticky]:bg-amber-100")} onClick={() => openPanel(r.key, "")}>
                       <td className={cn(td, fixDate, "text-left")}>{r.salesDate}</td>
                       {storeCell(r)}
                       <td className={cn(td, fixMarket, "text-left")} title={r.market}>{r.market || "-"}</td>
@@ -912,7 +972,7 @@ export default function SalesReconPage() {
                         <Fragment key={key}>{adjCell(r, key, "font-medium")}</Fragment>
                       ))}
                       {shown(salesKey) && <td className={cn(td, "font-medium")}>{money(r.values[salesKey])}</td>}
-                      {showDsiCol && <td className={cn(td, "font-medium")}>{money(r.values.dsiSales ?? 0)}</td>}
+                      {showDsiCol && adjCell(r, "dsiSales", "font-medium")}
                       {sourceGroups.filter((g) => shown(groupId(g.label))).map((g) => (
                         <Fragment key={g.label}>
                           <td className={cn(td, "font-medium")}>{money(g.sources.reduce((s, [key]) => s + r.values[key], 0))}</td>
@@ -968,7 +1028,7 @@ export default function SalesReconPage() {
         salesDate={panelRow?.salesDate ?? ""}
         initialField={panel?.field ?? ""}
         summary={panelRow ? (view === "Verified" ? [["Source", money(panelRow.source)], ["Bank TOTAL", money(panelRow.bankTotal)], ["Difference", money(panelRow.bankDifference)], ["Status", panelRow.bankStatus]] : [[config.salesLabel, money(panelRow.sales)], ["TOTAL", money(panelRow.total)], ["Difference", money(panelRow.difference)], ["Status", panelRow.cashStatus]]) : []}
-        cells={panelRow && panelOriginal ? panelFields.map(([field, label]) => ({ field, label, uploaded: cellValue(panelOriginal, field), adjustment: panelRow.adj?.[field] ?? 0, manual: isManual(field), free: field === OTHER || config.salesParts.slice(1).some(([key]) => key === field) })) : []}
+        cells={panelRow && panelOriginal ? panelFields.filter(([field]) => !POPUP_HIDDEN.includes(field)).map(([field, label]) => ({ field, label, uploaded: cellValue(panelOriginal, field), adjustment: panelRow.adj?.[field] ?? 0, manual: isManual(field), free: field === OTHER || field === "envelope" || field === "dsiSales" || config.salesParts.slice(1).some(([key]) => key === field) })) : []}
         splits={panel ? splits[`${mode}#${panel.key}`] ?? {} : {}}
         incoming={panelIncoming}
         types={splitTypes}
@@ -980,9 +1040,14 @@ export default function SalesReconPage() {
         preview={previewSplit}
         previewLoading={monthsLoading > 0}
         onAddType={addAdjustmentType}
+        onUpdateType={updateAdjustmentType}
+        onDeleteType={deleteAdjustmentType}
+        onGoTo={goToRecord}
+        extra={panel && panelRow && mode === "Cash" ? <div className="space-y-2">{envelopes.get(panel.key)?.length ? (envelopes.get(panel.key) ?? []).map((entry) => <ReconAttachmentList key={entry.id} entry={entry} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />) : <ReconAttachNew storeCode={panelRow.storeCode} salesDate={panelRow.salesDate} market={panelRow.market} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />}</div> : null}
         onClose={() => setPanel(null)}
         access={{ canEdit: (field) => access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) }}
       />
+      <ReconAttachmentsDialog title={attachKey ? attachKey.replace("|", " · ") : null} entries={attachKey ? envelopes.get(attachKey) ?? [] : []} canEdit={canEditEnvelope} onChanged={loadEnvelopes} onClose={() => setAttachKey(null)} />
     </div>
   );
 }
