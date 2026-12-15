@@ -221,6 +221,7 @@ export interface ReconManualEntryRequest {
 
 export interface ReconManualEntry extends ReconManualEntryRequest {
   id: number;
+  attachments?: string | null;
 }
 
 export interface ReconMappingType {

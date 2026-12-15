@@ -36,10 +36,10 @@ export function salesReconFields(mode: Mode, view: SalesReconView): [string, str
   const config = MODES[mode];
   const sourceLabel = (key: string) => config.sources.find(([k]) => k === key)?.[1] ?? key;
   if (view === "Verified") return [...config.sources.filter(([key]) => config.handGroup.includes(key)).map(([key, label]) => [key, label] as [string, string]), ...config.banks.filter(([key, bankKey]) => key !== bankKey).map(([key, bankKey]) => [bankKey, `${sourceLabel(key)} Bank`] as [string, string]), ...(config.cashInHand ? [["cashInHand", "Cash in Hand"] as [string, string]] : [])];
-  return [...config.salesParts.slice(1).map(([key, label]) => [key, label] as [string, string]), ...config.sources.map(([key, label]) => [key, label] as [string, string]), ...salesReconManualLabels(mode).map(([label, field]) => [field, label.charAt(0) + label.slice(1).toLowerCase()] as [string, string]), [OTHER, "Other Adjustment"]];
+  return [...config.salesParts.slice(1).map(([key, label]) => [key, label] as [string, string]), ...(config.dsi ? [["dsiSales", "DSI Sales"] as [string, string]] : []), ...config.sources.map(([key, label]) => [key, label] as [string, string]), ...salesReconManualLabels(mode).map(([label, field]) => [field, label.charAt(0) + label.slice(1).toLowerCase()] as [string, string]), [OTHER, "Other Adjustment"]];
 }
 
-export const FIELD_TYPE_IDS: Record<string, number> = { batchClosing: 1, loomis: 2, twg: 3, brinks: 4, superior: 5, envelope: 6, chargeback: 7, expense: 8, short: 9, over: 10, [OTHER]: 11, loomisBank: 12, twgBank: 13, brinksBank: 14, cashInHand: 15, cardPoint: 16, pioneer: 17, clover: 18, cardPointBank: 19, cloverBank: 20, accCoverage: 27 };
+export const FIELD_TYPE_IDS: Record<string, number> = { batchClosing: 1, loomis: 2, twg: 3, brinks: 4, superior: 5, envelope: 6, chargeback: 7, expense: 8, short: 9, over: 10, [OTHER]: 11, loomisBank: 12, twgBank: 13, brinksBank: 14, cashInHand: 15, cardPoint: 16, pioneer: 17, clover: 18, cardPointBank: 19, cloverBank: 20, dsiSales: 24, accCoverage: 27 };
 export const fieldKeyById = (id?: number | null) => Object.keys(FIELD_TYPE_IDS).find((key) => FIELD_TYPE_IDS[key] === id) ?? "";
 export const RECON_TYPE_IDS: Record<Mode, number> = { Cash: 1, Card: 2 };
 export const otherModeOf = (mode: Mode): Mode => (mode === "Cash" ? "Card" : "Cash");

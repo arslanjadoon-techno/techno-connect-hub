@@ -51,6 +51,20 @@ export class ReconAdminService {
     return response.data;
   }
 
+  async updateAdjustmentType(id: number, name: string): Promise<ReconMappingType> {
+    const response = await this.http.put<ReconMappingType>(`${RECON_API_PATHS.updateAdjustmentType}/${id}`, { name });
+    return response.data;
+  }
+
+  async deleteAdjustmentType(id: number): Promise<void> {
+    await this.http.delete(`${RECON_API_PATHS.deleteAdjustmentType}/${id}`);
+  }
+
+  async getBankAccountTypes(): Promise<{ account: string; reconTypeId: number }[]> {
+    const response = await this.http.get<{ account: string; reconTypeId: number }[]>(RECON_API_PATHS.getBankAccountTypes);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
   async getReconAdjustmentDetails(reconType: "Cash" | "Card", fromDate: string, toDate: string): Promise<ReconAdjustmentDetail[]> {
     const response = await this.http.get<ReconAdjustmentDetail[]>(RECON_API_PATHS.getReconAdjustmentDetails, { reconType, fromDate, toDate });
     return Array.isArray(response.data) ? response.data : [];
@@ -119,6 +133,21 @@ export class ReconAdminService {
 
   async deleteManualEntry(id: number): Promise<void> {
     await this.http.delete(`${RECON_API_PATHS.deleteManualEntry}/${id}`);
+  }
+
+  async uploadManualEntryAttachments(id: number, files: File[]): Promise<void> {
+    const formData = new FormData();
+    files.forEach((file) => formData.append("files", file));
+    await this.postForm(`${RECON_API_PATHS.uploadManualEntryAttachments}/${id}`, formData);
+  }
+
+  async deleteManualEntryAttachment(id: number, key: string): Promise<void> {
+    await this.http.delete(`${RECON_API_PATHS.deleteManualEntryAttachment}/${id}?${new URLSearchParams({ key })}`);
+  }
+
+  async getManualEntryAttachmentUrl(id: number, key: string): Promise<string> {
+    const response = await this.http.get<string>(`${RECON_API_PATHS.getManualEntryAttachmentUrl}/${id}`, { key });
+    return String(response.data ?? "");
   }
 
   async deleteManualEntries(ids: number[]): Promise<void> {

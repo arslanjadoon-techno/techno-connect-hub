@@ -36,9 +36,10 @@ import {
   type ReconMappingType,
 } from "@/services/portals/recon";
 import { MultiSelect } from "@/components/multi-select";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Copy, Download, FileSpreadsheet, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ChevronDown, Copy, Download, FileSpreadsheet, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
+import { storesService } from "@/services/user-manager/stores.service";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 const MAPPING_KEY_LABELS: Record<string, string> = {
@@ -69,16 +70,22 @@ const EMPTY_FORM: ReconMappingRequest = {
   effectiveTo: "",
 };
 
+const BANK_MAPPING_TYPE = "7";
+const BANK_VIEWS = [["2", "Card"], ["1", "Cash"]] as const;
+
 export default function ReconMappingPage() {
   const [mappingTypes, setMappingTypes] = useState<ReconMappingType[]>([]);
   const [mappingTypeId, setMappingTypeId] = useState<string>("");
+  const [bankView, setBankView] = useState("all");
+  const [bankTypes, setBankTypes] = useState<Map<string, number> | null>(null);
   const access = useReconAccess(ReconPage.Mapping, mappingTypeId);
   const allowedTypes = mappingTypes.filter((type) => access.canItem(ReconPage.Mapping, ReconAccess.View, String(type.id)));
   const [mappings, setMappings] = useState<ReconMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState<string[]>([]);
-  const [dupColumn, setDupColumn] = useState("none");
+  const [dupColumns, setDupColumns] = useState<string[]>([]);
+  const [umStores, setUmStores] = useState<{ techId?: string; marketName?: string; address?: string; name: string }[]>([]);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [form, setForm] = useState<ReconMappingRequest | null>(null);
   const [saving, setSaving] = useState(false);
@@ -88,6 +95,10 @@ export default function ReconMappingPage() {
   const [deletingAll, setDeletingAll] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    storesService.getStoreDropdownList().then((res) => setUmStores(res.success && Array.isArray(res.data) ? res.data : [])).catch(() => setUmStores([]));
+  }, []);
+
   useEffect(() => {
     reconAdminService
       .getMappingTypes()
@@ -120,25 +131,42 @@ export default function ReconMappingPage() {
   }, [loadMappings]);
 
   const selectedType = mappingTypes.find((x) => String(x.id) === mappingTypeId);
+  const isBank = mappingTypeId === BANK_MAPPING_TYPE;
+
+  useEffect(() => {
+    if (!isBank || bankTypes) return;
+    reconAdminService.getBankAccountTypes().then((list) => setBankTypes(new Map(list.map((x) => [x.account.trim(), x.reconTypeId])))).catch(() => { setBankTypes(new Map()); toast.error("Failed to load bank account types."); });
+  }, [isBank, bankTypes]);
   const keyLabel = (selectedType && MAPPING_KEY_LABELS[selectedType.name]) || "Mapping Key";
   const storeNameLabel = selectedType?.name === "Responsible" ? "Responsible" : "Address";
   const hiddenFields = (selectedType && HIDDEN_FIELDS[selectedType.name]) || [];
 
   const marketOptions = useMemo(() => Array.from(new Set(mappings.map((m) => (m.market ?? "").trim().toUpperCase()).filter(Boolean))).sort(), [mappings]);
 
-  const filteredMappings = useMemo(() => {
+  const baseMappings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const rows = mappings.filter((m) =>
+    const bankType = (m: ReconMapping) => bankTypes?.get((m.mappingKey ?? "").trim());
+    return mappings.filter((m) =>
+      (!isBank || bankView === "all" || bankType(m) === Number(bankView)) &&
       (marketFilter.length === 0 || marketFilter.includes((m.market ?? "").trim().toUpperCase())) &&
       (!q || [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q))),
     );
-    if (dupColumn === "none") return rows;
-    const value = (m: ReconMapping) => String(m[dupColumn as keyof ReconMapping] ?? "").trim().toUpperCase();
-    const counts = rows.reduce((map, m) => map.set(value(m), (map.get(value(m)) ?? 0) + 1), new Map<string, number>());
-    return rows.filter((m) => value(m) && (counts.get(value(m)) ?? 0) > 1).sort((a, b) => value(a).localeCompare(value(b), undefined, { numeric: true }) || (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? ""));
-  }, [mappings, search, marketFilter, dupColumn]);
+  }, [mappings, search, marketFilter, isBank, bankView, bankTypes]);
 
-  const dupValues = dupColumn === "none" ? 0 : new Set(filteredMappings.map((m) => String(m[dupColumn as keyof ReconMapping] ?? "").trim().toUpperCase())).size;
+  const cellValue = (m: ReconMapping, field: string) => String(m[field as keyof ReconMapping] ?? "").trim().toUpperCase();
+  const dupCount = (field: string) => { const counts = baseMappings.reduce((map, m) => (cellValue(m, field) ? map.set(cellValue(m, field), (map.get(cellValue(m, field)) ?? 0) + 1) : map), new Map<string, number>()); return [...counts.values()].filter((c) => c > 1).length; };
+
+  const filteredMappings = useMemo(() => {
+    if (dupColumns.length === 0) return baseMappings;
+    const value = (m: ReconMapping) => dupColumns.map((field) => cellValue(m, field)).join("|");
+    const counts = baseMappings.reduce((map, m) => map.set(value(m), (map.get(value(m)) ?? 0) + 1), new Map<string, number>());
+    return baseMappings.filter((m) => dupColumns.every((field) => cellValue(m, field)) && (counts.get(value(m)) ?? 0) > 1).sort((a, b) => value(a).localeCompare(value(b), undefined, { numeric: true }) || (a.effectiveFrom ?? "").localeCompare(b.effectiveFrom ?? ""));
+  }, [baseMappings, dupColumns]);
+
+  const dupValues = dupColumns.length === 0 ? 0 : new Set(filteredMappings.map((m) => dupColumns.map((field) => cellValue(m, field)).join("|"))).size;
+  const pair = (m: ReconMapping) => `${cellValue(m, "mappingKey")}|${cellValue(m, "storeCode")}`;
+  const pairCounts = useMemo(() => mappings.reduce((map, m) => map.set(pair(m), (map.get(pair(m)) ?? 0) + 1), new Map<string, number>()), [mappings]);
+  const dupText = (m: ReconMapping) => ((pairCounts.get(pair(m)) ?? 0) > 1 ? `Yes (${pairCounts.get(pair(m))})` : "");
 
   const openAdd = () => {
     setEditingId(null);
@@ -205,11 +233,12 @@ export default function ReconMappingPage() {
     ["effectiveFrom", "Effective From"],
     ["effectiveTo", "Effective To"],
   ] as [keyof ReconMapping, string][]).filter(([field]) => !hiddenFields.includes(field));
+  const dupOptions = exportFields.filter(([field]) => field !== "market" && field !== "effectiveFrom" && field !== "effectiveTo");
 
   const handleExport = () => {
     if (!selectedType) return;
-    const rows = filteredMappings.map((m) => Object.fromEntries(exportFields.map(([field]) => [field, field === "effectiveFrom" || field === "effectiveTo" ? (m[field] as string | null)?.slice(0, 10) ?? "" : m[field] ?? ""])));
-    exportToExcel(rows, exportFields.map(([field]) => field), Object.fromEntries(exportFields), { sheetName: selectedType.name, fileName: `${selectedType.name} Mapping` });
+    const rows = filteredMappings.map((m) => ({ ...Object.fromEntries(exportFields.map(([field]) => [field, field === "effectiveFrom" || field === "effectiveTo" ? (m[field] as string | null)?.slice(0, 10) ?? "" : m[field] ?? ""])), duplicate: dupText(m) }));
+    exportToExcel(rows, [...exportFields.map(([field]) => field as string), "duplicate"], { ...Object.fromEntries(exportFields), duplicate: "Duplicate" }, { sheetName: selectedType.name, fileName: `${selectedType.name} Mapping` });
   };
 
   const handleUpload = async (file: File | undefined) => {
@@ -245,7 +274,7 @@ export default function ReconMappingPage() {
       await reconAdminService.deleteMappings(filteredMappings.map((r) => r.id));
       toast.success(`${filteredMappings.length} mappings deleted.`);
       setDeleteAllOpen(false);
-      setDupColumn("none");
+      setDupColumns([]);
       await loadMappings();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to delete mappings.");
@@ -256,6 +285,7 @@ export default function ReconMappingPage() {
 
   const columns = useMemo(() => ([
     { key: "mappingKey", header: keyLabel, className: "whitespace-nowrap", accessor: (r) => <span className="font-mono text-xs">{r.mappingKey}</span> },
+    { key: "bankType", header: "Type", className: "whitespace-nowrap", accessor: (r) => { const type = bankTypes?.get((r.mappingKey ?? "").trim()); return type ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${type === 2 ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"}`}>{type === 2 ? "Card" : "Cash"}</span> : "—"; } },
     { key: "market", header: "Market", className: "whitespace-nowrap", accessor: (r) => r.market || "—" },
     { key: "storeCode", header: "Store Code", className: "whitespace-nowrap", accessor: (r) => r.storeCode || "—" },
     { key: "storeName", header: storeNameLabel, className: "whitespace-nowrap", accessor: (r) => r.storeName || "—" },
@@ -276,7 +306,7 @@ export default function ReconMappingPage() {
         </div>
       ),
     },
-  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove]);
+  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "bankType" || isBank) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove, isBank, bankTypes]);
 
   const mappingTable = useMemo(() => (
     <DataTable<ReconMapping>
@@ -289,6 +319,10 @@ export default function ReconMappingPage() {
       emptyMessage="No mappings found."
     />
   ), [filteredMappings, columns]);
+
+  const storeSuggestions = useMemo(() => { const map = new Map<string, string>(); umStores.forEach((s) => s.techId && map.set(s.techId.trim().toUpperCase(), [s.marketName, s.address || s.name].filter(Boolean).join(" · "))); mappings.forEach((m) => { const code = (m.storeCode ?? "").trim().toUpperCase(); if (code && !map.has(code)) map.set(code, [m.market, m.storeName].filter(Boolean).join(" · ")); }); return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })); }, [umStores, mappings]);
+  const marketSuggestions = useMemo(() => [...new Set([...umStores.map((s) => (s.marketName ?? "").trim().toUpperCase()), ...marketOptions].filter(Boolean))].sort(), [umStores, marketOptions]);
+  const pickStore = (code: string) => { const store = umStores.find((s) => (s.techId ?? "").trim().toUpperCase() === code); if (store) return { market: (store.marketName ?? "").toUpperCase(), storeName: store.address || store.name }; const mapping = mappings.find((m) => (m.storeCode ?? "").trim().toUpperCase() === code); return mapping ? { market: mapping.market ?? "", storeName: mapping.storeName ?? "" } : null; };
 
   const formFields = ([
     ["mappingKey", keyLabel],
@@ -342,7 +376,7 @@ export default function ReconMappingPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter([]); setDupColumn("none"); }}>
+        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setBankView("all"); setSearch(""); setMarketFilter([]); setDupColumns([]); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
@@ -354,6 +388,17 @@ export default function ReconMappingPage() {
             ))}
           </SelectContent>
         </Select>
+        {isBank && (
+          <Select value={bankView} onValueChange={setBankView}>
+            <SelectTrigger className="h-9 w-32">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All types</SelectItem>
+              {BANK_VIEWS.map(([view, label]) => <SelectItem key={view} value={view}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        )}
         <MultiSelect options={marketOptions.map((market) => ({ value: market, label: market }))} value={marketFilter} onChange={setMarketFilter} placeholder="All markets" className="w-56" />
         <Input
           value={search}
@@ -361,25 +406,28 @@ export default function ReconMappingPage() {
           placeholder={`Search ${keyLabel.toLowerCase()}, market, store...`}
           className="h-9 min-w-[220px] flex-1"
         />
-        <div className={`flex h-9 items-center rounded-md border pl-2.5 ${dupColumn !== "none" ? "border-amber-400 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-500/10" : "bg-background"}`}>
-          <Copy className={`h-4 w-4 shrink-0 ${dupColumn !== "none" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
-          <Select value={dupColumn} onValueChange={setDupColumn}>
-            <SelectTrigger className="h-8 w-44 border-0 bg-transparent shadow-none focus:ring-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Find duplicates</SelectItem>
-              {exportFields.filter(([field]) => field !== "market" && field !== "effectiveFrom" && field !== "effectiveTo").map(([field, label]) => (
-                <SelectItem key={field} value={field}>
-                  Duplicate {label}
-                </SelectItem>
+        <div className={`flex h-9 items-center rounded-md border pl-2.5 ${dupColumns.length > 0 ? "border-amber-400 bg-amber-50 dark:border-amber-500/60 dark:bg-amber-500/10" : "bg-background"}`}>
+          <Copy className={`h-4 w-4 shrink-0 ${dupColumns.length > 0 ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"}`} />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" className="h-8 w-48 justify-between px-2 font-normal hover:bg-transparent">
+                <span className={`truncate ${dupColumns.length ? "" : "text-muted-foreground"}`}>{dupColumns.length ? dupOptions.filter(([field]) => dupColumns.includes(field)).map(([, label]) => label).join(" + ") : "Find duplicates"}</span>
+                <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-56">
+              {dupOptions.map(([field, label]) => (
+                <DropdownMenuCheckboxItem key={field} checked={dupColumns.includes(field)} onSelect={(e) => e.preventDefault()} onCheckedChange={(checked) => setDupColumns((prev) => (checked ? [...prev, field] : prev.filter((f) => f !== field)))}>
+                  <span className="flex-1">{label}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">{dupCount(field)}</span>
+                </DropdownMenuCheckboxItem>
               ))}
-            </SelectContent>
-          </Select>
-          {dupColumn !== "none" && (
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {dupColumns.length > 0 && (
             <>
-              <span className={`mr-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${dupValues ? "bg-amber-500 text-white" : "bg-emerald-500 text-white"}`}>{dupValues ? `${dupValues} values · ${filteredMappings.length} rows` : "No duplicates"}</span>
-              <Button variant="ghost" size="icon" className="mr-0.5 h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setDupColumn("none")}>
+              <span className={`mr-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${dupValues ? "bg-amber-500 text-white" : "bg-emerald-500 text-white"}`}>{dupValues ? `${dupValues} ${dupColumns.length > 1 ? "combinations" : "values"} · ${filteredMappings.length} rows` : "No duplicates"}</span>
+              <Button variant="ghost" size="icon" className="mr-0.5 h-7 w-7 text-muted-foreground hover:text-foreground" onClick={() => setDupColumns([])}>
                 <X className="h-4 w-4" />
               </Button>
             </>
@@ -411,9 +459,12 @@ export default function ReconMappingPage() {
                   <Input
                     type={field === "effectiveFrom" || field === "effectiveTo" ? "date" : "text"}
                     value={String(form[field] ?? "")}
-                    onChange={(e) => setForm({ ...form, [field]: field === "storeCode" ? e.target.value.toUpperCase() : e.target.value })}
+                    list={field === "storeCode" || field === "market" ? `mapping-${field}-list` : undefined}
+                    onChange={(e) => { const value = field === "storeCode" ? e.target.value.toUpperCase() : e.target.value; setForm({ ...form, [field]: value, ...(field === "storeCode" ? Object.fromEntries(Object.entries(pickStore(value) ?? {}).filter(([, v]) => v)) : {}) }); }}
                     className="h-9"
                   />
+                  {field === "storeCode" && <datalist id="mapping-storeCode-list">{storeSuggestions.map(([code, info]) => <option key={code} value={code}>{info}</option>)}</datalist>}
+                  {field === "market" && <datalist id="mapping-market-list">{marketSuggestions.map((market) => <option key={market} value={market} />)}</datalist>}
                 </div>
               ))}
             </div>
