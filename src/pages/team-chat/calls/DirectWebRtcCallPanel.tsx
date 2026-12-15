@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import {
   getDirectCallIceConfig,
   type DirectCall,
+  type WebRtcIceServer,
 } from "@/services/Team-chat/directCall.service";
 import type { DirectCallSocket } from "../useDirectCallRealtime";
 import type { CallMediaControls } from "./callTypes";
@@ -59,6 +60,18 @@ function getMediaErrorMessage(error: unknown, videoCall: boolean): string {
         ? error.message
         : "Unable to access the microphone or camera.";
   }
+}
+
+function isUsableIceServer(server: WebRtcIceServer): boolean {
+  const urls = Array.isArray(server.urls)
+    ? server.urls.filter((url): url is string => typeof url === "string" && url.trim().length > 0)
+    : [];
+  if (urls.length === 0) return false;
+
+  const isTurnServer = urls.some((url) => /^turns?:/i.test(url.trim()));
+  if (!isTurnServer) return true;
+
+  return Boolean(server.username?.trim() && server.credential?.trim());
 }
 
 export default function DirectWebRtcCallPanel({
@@ -318,8 +331,16 @@ export default function DirectWebRtcCallPanel({
         setMediaReady(false);
         setAudioPlaybackBlocked(false);
         const iceConfig = await getDirectCallIceConfig(activeCall.id);
+        const iceServers = (Array.isArray(iceConfig.iceServers) ? iceConfig.iceServers : []).filter(
+          isUsableIceServer,
+        );
+        if (iceServers.length === 0) {
+          throw new Error(
+            "No usable STUN/TURN servers are configured. Configure a TURN username and credential on the backend.",
+          );
+        }
         peer = new RTCPeerConnection({
-          iceServers: iceConfig.iceServers.map((server) => ({
+          iceServers: iceServers.map((server) => ({
             urls: server.urls,
             ...(server.username ? { username: server.username } : {}),
             ...(server.credential ? { credential: server.credential } : {}),

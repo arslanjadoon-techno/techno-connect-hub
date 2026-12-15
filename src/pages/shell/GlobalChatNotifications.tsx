@@ -229,8 +229,12 @@ export default function GlobalChatNotifications() {
         type: item.type,
         title: item.title || "Notification",
         body: item.message ?? item.body ?? "",
-        link:
-          item.link || getNotificationLink(item.type, item.requestId, item.chatId ?? item.chat_id),
+        link: getNotificationLink(
+          item.type,
+          item.requestId,
+          item.chatId ?? item.chat_id,
+          messageId || undefined,
+        ) || item.link,
         createdAt: item.createdAt || new Date().toISOString(),
         read: Boolean(item.isRead ?? item.read),
       };
@@ -318,7 +322,9 @@ export default function GlobalChatNotifications() {
             : notification.chatNotificationId
               ? `chat-notification:${notification.chatNotificationId}`
               : `notification:${id}`),
-        url: notification.link,
+        url:
+          notification.link ||
+          getChatRoute(notification.chatId, notification.messageId),
       });
       if (shown) playMessageNotificationSound();
     },

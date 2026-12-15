@@ -49,6 +49,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         : "conversations";
   const showConversationSidebar = bodyView === "conversations" && !groupPage;
   const routeParams = useParams();
+  const targetMessageId = new URLSearchParams(location.search).get("messageId")?.trim() || undefined;
   const wildcardSegments = String(routeParams["*"] || "")
     .split("/")
     .filter(Boolean);
@@ -522,6 +523,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         creatingGroup,
         currentMessages,
         currentUser,
+        targetMessageId,
         deleteNote,
         editingMessage,
         fetchChatData,

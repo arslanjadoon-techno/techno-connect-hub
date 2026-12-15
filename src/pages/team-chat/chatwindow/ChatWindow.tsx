@@ -26,6 +26,7 @@ import ChatMessageList, { type ChatMessageListHandle } from "./ChatMessageList";
 import ChatComposerPanel from "./ChatComposerPanel";
 import { searchChatMessagesService } from "@/services/Team-chat/chat.service";
 import { getConversationType } from "../chatConversationKeys";
+import { getMessageServerId } from "../chatMessageState";
 
 type ChatRecord = Record<string, any>;
 type MessageRecord = Record<string, any>;
@@ -37,6 +38,7 @@ interface ChatWindowProps {
   callSocketRef?: RefObject<any>;
   currentUser?: ChatRecord;
   currentMessages?: MessageRecord[];
+  targetMessageId?: string;
   messageInfoVersions?: Record<string, number>;
   editingMessage?: MessageRecord | null;
   handleFileUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
@@ -161,6 +163,7 @@ export default function ChatWindow({
   chatBoxRef,
   currentUser,
   currentMessages = EMPTY_LIST,
+  targetMessageId,
   messageInfoVersions = EMPTY_OBJECT,
   editingMessage,
   handleFileUpload,
@@ -242,6 +245,8 @@ export default function ChatWindow({
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const discardRecording = useRef(false);
+  const notificationJumpKeyRef = useRef<string | null>(null);
+  const notificationLoadMessageCountRef = useRef<number | null>(null);
 
   const chatId = selectedChat?.chatId || selectedChat?.id;
   const selectedType = String(selectedChat?.type ?? selectedChat?.raw?.type ?? "")
@@ -374,6 +379,68 @@ export default function ChatWindow({
     },
     [scrollToMessage],
   );
+
+  useEffect(() => {
+    notificationJumpKeyRef.current = null;
+    notificationLoadMessageCountRef.current = null;
+  }, [chatId, targetMessageId]);
+
+  useEffect(() => {
+    const normalizedTargetMessageId = String(targetMessageId || "").trim();
+    const normalizedChatId = String(chatId || "").trim();
+    if (!normalizedTargetMessageId || !normalizedChatId) return;
+
+    const jumpKey = `${normalizedChatId}:${normalizedTargetMessageId}`;
+    if (notificationJumpKeyRef.current === jumpKey) return;
+
+    const hasTargetMessage = currentMessages.some(
+      (message) => getMessageServerId(message) === normalizedTargetMessageId,
+    );
+
+    if (!hasTargetMessage) {
+      const canLoadOlderMessages =
+        currentMessages.length > 0 &&
+        hasOlderMessages &&
+        !loadingOlderMessages &&
+        Boolean(onLoadOlderMessages) &&
+        notificationLoadMessageCountRef.current !== currentMessages.length;
+
+      if (canLoadOlderMessages) {
+        notificationLoadMessageCountRef.current = currentMessages.length;
+        onLoadOlderMessages?.();
+      }
+      return;
+    }
+
+    let cancelled = false;
+    let timeoutId: number | undefined;
+    let attempts = 0;
+    const tryScrollToMessage = () => {
+      if (cancelled) return;
+      if (scrollToMessage(normalizedTargetMessageId)) {
+        notificationJumpKeyRef.current = jumpKey;
+        return;
+      }
+      if (attempts >= 5) return;
+      attempts += 1;
+      timeoutId = window.setTimeout(tryScrollToMessage, 50);
+    };
+    const frameId = requestAnimationFrame(tryScrollToMessage);
+
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(frameId);
+      if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+    };
+  }, [
+    chatId,
+    currentMessages,
+    hasOlderMessages,
+    loadingOlderMessages,
+    onLoadOlderMessages,
+    scrollToMessage,
+    targetMessageId,
+  ]);
 
   // Send "typing" once when the user starts, and "stopped" after a pause. Not on every keystroke.
   const signalTyping = useCallback(

@@ -352,7 +352,7 @@ export function useChatRealtimeMessage({
             // localKey is a participant/user key used by the local message
             // store. Desktop notification links must use the persisted
             // conversation ID from the realtime event.
-            url: getChatRoute(chatId),
+            url: getChatRoute(chatId, normalizedMessageId || messageId),
           });
 
           if (shown) playMessageNotificationSound();

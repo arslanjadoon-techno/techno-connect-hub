@@ -4,6 +4,7 @@ export const getNotificationLink = (
   type?: string,
   requestId?: string | number,
   chatId?: string | number,
+  messageId?: string | number,
 ): string | undefined => {
   const normalizedType = String(type || "").toLowerCase();
   const explicitChatId = String(chatId ?? "").trim();
@@ -16,7 +17,7 @@ export const getNotificationLink = (
     normalizedType.startsWith("otp:");
 
   if (isChatNotification && explicitChatId) {
-    return getChatRoute(explicitChatId);
+    return getChatRoute(explicitChatId, messageId);
   }
 
   if (normalizedType === "otp_manager") return "/otp/manager";

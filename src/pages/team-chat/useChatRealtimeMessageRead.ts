@@ -24,6 +24,7 @@ export function useChatRealtimeMessageRead({
       const userId = event.userId ?? event.user_id;
       const readAt = event.readAt ?? event.read_at;
       const status = String(event.status || "").toLowerCase();
+      const isDirect = event.isDirect === true || event.is_direct === true;
       const readStates = event.readStates ?? event.read_states ?? [];
       const messageIds = event.messageIds ?? event.message_ids ?? [];
       if (!chatId || (!readAt && status !== "read") || String(userId) === currentUserId) return;
@@ -42,10 +43,17 @@ export function useChatRealtimeMessageRead({
           (reader.userId ?? reader.user_id) &&
           String(reader.userId ?? reader.user_id) !== currentUserId,
       );
-      // Direct-chat read events can contain only the reader's watermark. Use
-      // that timestamp as a fallback when a legacy/server path does not send
-      // messageIds or readStates.
-      const effectiveReaders = otherReaders.length > 0 ? otherReaders : readAt ? [{ readAt }] : [];
+      // Direct-chat read events can contain only the reader's watermark. A group
+      // event without explicit fully-read message IDs must not mark every own
+      // message as seen: the backend only emits message IDs when all recipients
+      // have read that message.
+      const effectiveReaders = isDirect
+        ? otherReaders.length > 0
+          ? otherReaders
+          : readAt
+            ? [{ readAt }]
+            : []
+        : [];
       const messageIsSeen = (message: any) => {
         if (!isMessageFromCurrentUser(message, currentUser, currentUserId, currentUserEmail)) {
           return false;

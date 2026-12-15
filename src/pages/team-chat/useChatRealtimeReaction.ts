@@ -208,6 +208,9 @@ export function useChatRealtimeReaction({
       const actorName =
         actor?.name || actor?.display_name || actor?.displayName || actor?.email || "Someone";
       const messagePreview = getMessageText(message);
+      const reactionNotificationBody = messagePreview
+        ? `Reacted ${reactionEmoji} to: ${messagePreview}`
+        : `Reacted ${reactionEmoji} to your message`;
       const dedupeKey = getChatReactionDedupeKey({
         eventKey: notificationEventKey,
         chatId: String(chatId),
@@ -216,14 +219,14 @@ export function useChatRealtimeReaction({
       });
       showChatNotification({
         title: String(actorName),
-        body: messagePreview,
+        body: reactionNotificationBody,
         icon: getImageUrl(actor),
         tag: dedupeKey,
         dedupeKey,
         // chatId is the persisted conversation ID. The local message store
         // may use a participant/user ID for direct chats, but that ID must
         // never be used as the notification route.
-        url: getChatRoute(chatId),
+        url: getChatRoute(chatId, messageId),
       });
     },
     [

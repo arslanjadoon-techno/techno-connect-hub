@@ -65,7 +65,13 @@ export default function AppLayout() {
         const chatNotificationId = String(
           item.chatNotificationId ?? item.chat_notification_id ?? "",
         ).trim();
-        const link = getNotificationLink(item.type, item.requestId, item.chatId ?? item.chat_id);
+        const messageId = item.messageId ?? item.message_id ?? undefined;
+        const link = getNotificationLink(
+          item.type,
+          item.requestId,
+          item.chatId ?? item.chat_id,
+          messageId,
+        );
 
         return {
           id: chatNotificationId ? `chat:${chatNotificationId}` : String(item.id),
@@ -74,7 +80,7 @@ export default function AppLayout() {
           userId: String(item.userId ?? user.id),
           requestId: item.requestId,
           chatId: item.chatId ?? item.chat_id,
-          messageId: item.messageId ?? item.message_id ?? undefined,
+          messageId,
           type: item.type,
           title: item.title ?? "Notification",
           body: item.message ?? item.body ?? "",

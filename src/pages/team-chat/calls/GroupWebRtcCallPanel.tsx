@@ -329,6 +329,12 @@ export default function GroupWebRtcCallPanel({
 
       <div className={`relative p-1.5 sm:p-2 ${modal ? "min-h-[430px]" : "min-h-[340px]"}`}>
         <audio ref={remoteAudioRef} autoPlay playsInline />
+        <GroupParticipantMuteStrip
+          participants={activeCall.participants ?? []}
+          currentUserId={currentUserId}
+          currentUserAudioEnabled={micEnabled}
+          remoteMediaStates={remoteMediaStates}
+        />
         {isVideoCall ? (
           <div className={`grid min-h-[390px] ${videoGridColumns} gap-2 rounded-2xl bg-slate-900 p-2`}>
             {remoteTiles.map((tile) => {
@@ -439,6 +445,58 @@ export default function GroupWebRtcCallPanel({
           <PhoneOff /> {isStarter ? "End call" : "Leave call"}
         </Button>
       </div>
+    </div>
+  );
+}
+
+function GroupParticipantMuteStrip({
+  participants,
+  currentUserId,
+  currentUserAudioEnabled,
+  remoteMediaStates,
+}: {
+  participants: GroupCall["participants"];
+  currentUserId: string;
+  currentUserAudioEnabled: boolean;
+  remoteMediaStates: Record<string, { audio: boolean; video: boolean }>;
+}) {
+  const joinedParticipants = participants.filter((participant) => participant.status === "joined");
+  if (joinedParticipants.length === 0) return null;
+
+  return (
+    <div
+      className="mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-black/25 px-3 py-2"
+      aria-label="Call participants and microphone status"
+    >
+      {joinedParticipants.map((participant) => {
+        const userId = String(participant.userId);
+        const isCurrentUser = userId === String(currentUserId);
+        const audioEnabled = isCurrentUser
+          ? currentUserAudioEnabled
+          : (remoteMediaStates[userId]?.audio ?? true);
+        const name = participant.user?.name || (isCurrentUser ? "You" : "Participant");
+
+        return (
+          <span
+            key={userId}
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] text-slate-200"
+            title={`${name}: ${audioEnabled ? "microphone on" : "muted"}`}
+          >
+            <Avatar className="h-5 w-5">
+              <AvatarImage src={participant.user?.profileImage || undefined} alt={name} />
+              <AvatarFallback className="bg-white/20 text-[9px] text-white">
+                {name.charAt(0)}
+              </AvatarFallback>
+            </Avatar>
+            <span className="max-w-28 truncate">{name}</span>
+            {audioEnabled ? (
+              <Mic className="h-3.5 w-3.5 text-emerald-300" />
+            ) : (
+              <MicOff className="h-3.5 w-3.5 text-red-200" />
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }

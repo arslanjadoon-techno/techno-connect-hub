@@ -35,6 +35,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     creatingGroup,
     currentMessages,
     currentUser,
+    targetMessageId,
     deleteNote,
     editingMessage,
     fetchChatData,
@@ -240,6 +241,7 @@ export default function ChatSystemView(props: Record<string, any>) {
                 messageInfoVersions={messageInfoVersions}
                 editingMessage={editingMessage}
                 currentMessages={currentMessages}
+                targetMessageId={targetMessageId}
                 typingUser={typingUsersByChat[String(selectedChat?.chatId || selectedChat?.id)]}
                 onTyping={(typing) =>
                   callSocketRef.current?.emit("typing:update", {
