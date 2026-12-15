@@ -99,3 +99,38 @@ export function exportToExcel<T extends Record<string, unknown>>(
 
   saveAs(blob, `${fileName}.xlsx`);
 }
+
+/**
+ * Generic "array of objects -> downloaded .csv" helper using SheetJS (xlsx)
+ * and file-saver for RFC-4180 compliant CSV escaping.
+ */
+export function exportToCsv<T extends Record<string, unknown>>(
+  data: T[],
+  columns: string[],
+  headerMap: Record<string, string>,
+  options: {
+    fileName?: string;
+  } = {},
+): boolean {
+  if (!data || data.length === 0) {
+    return false;
+  }
+
+  const { fileName = "Export" } = options;
+
+  const headers = columns.map(
+    (key) => headerMap[key] || key.charAt(0).toUpperCase() + key.slice(1),
+  );
+  const dataRows = data.map((item) =>
+    columns.map((key) => (item[key] as string | number | boolean | undefined) ?? ""),
+  );
+
+  const worksheet = XLSX.utils.aoa_to_sheet([headers, ...dataRows]);
+  const csvContent = XLSX.utils.sheet_to_csv(worksheet);
+  const blob = new Blob(["\uFEFF" + csvContent], {
+    type: "text/csv;charset=utf-8;",
+  });
+
+  saveAs(blob, `${fileName}.csv`);
+  return true;
+}
