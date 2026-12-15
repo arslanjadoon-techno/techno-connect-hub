@@ -60,6 +60,11 @@ export class ReconAdminService {
     await this.http.delete(`${RECON_API_PATHS.deleteAdjustmentType}/${id}`);
   }
 
+  async getBankAccountTypes(): Promise<{ account: string; reconTypeId: number }[]> {
+    const response = await this.http.get<{ account: string; reconTypeId: number }[]>(RECON_API_PATHS.getBankAccountTypes);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
   async getReconAdjustmentDetails(reconType: "Cash" | "Card", fromDate: string, toDate: string): Promise<ReconAdjustmentDetail[]> {
     const response = await this.http.get<ReconAdjustmentDetail[]>(RECON_API_PATHS.getReconAdjustmentDetails, { reconType, fromDate, toDate });
     return Array.isArray(response.data) ? response.data : [];
