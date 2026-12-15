@@ -56,7 +56,7 @@ const HIDDEN_FIELDS: Record<string, string[]> = {
   Superior: ["account"],
   Brinks: ["account"],
   "Card Point": ["account"],
-  Responsible: ["effectiveFrom", "effectiveTo"],
+  Responsible: ["effectiveFrom", "effectiveTo", "bankAccount"],
 };
 
 const EMPTY_FORM: ReconMappingRequest = {
@@ -66,20 +66,19 @@ const EMPTY_FORM: ReconMappingRequest = {
   storeCode: "",
   storeName: "",
   account: "",
+  bankAccount: "",
   effectiveFrom: "",
   effectiveTo: "",
 };
 
 const BANK_MAPPING_TYPE = "7";
-const BANK_VIEWS = [["2", "Card"], ["1", "Cash"]] as const;
+const maskAccount = (value: string) => { const v = value.trim(); return v.length > 4 ? `${"*".repeat(v.length - 4)}${v.slice(-4)}` : v; };
 
 export default function ReconMappingPage() {
   const [mappingTypes, setMappingTypes] = useState<ReconMappingType[]>([]);
   const [mappingTypeId, setMappingTypeId] = useState<string>("");
-  const [bankView, setBankView] = useState("all");
-  const [bankTypes, setBankTypes] = useState<Map<string, number> | null>(null);
   const access = useReconAccess(ReconPage.Mapping, mappingTypeId);
-  const allowedTypes = mappingTypes.filter((type) => access.canItem(ReconPage.Mapping, ReconAccess.View, String(type.id)));
+  const allowedTypes = mappingTypes.filter((type) => String(type.id) !== BANK_MAPPING_TYPE && access.canItem(ReconPage.Mapping, ReconAccess.View, String(type.id)));
   const [mappings, setMappings] = useState<ReconMapping[]>([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
@@ -131,12 +130,6 @@ export default function ReconMappingPage() {
   }, [loadMappings]);
 
   const selectedType = mappingTypes.find((x) => String(x.id) === mappingTypeId);
-  const isBank = mappingTypeId === BANK_MAPPING_TYPE;
-
-  useEffect(() => {
-    if (!isBank || bankTypes) return;
-    reconAdminService.getBankAccountTypes().then((list) => setBankTypes(new Map(list.map((x) => [x.account.trim(), x.reconTypeId])))).catch(() => { setBankTypes(new Map()); toast.error("Failed to load bank account types."); });
-  }, [isBank, bankTypes]);
   const keyLabel = (selectedType && MAPPING_KEY_LABELS[selectedType.name]) || "Mapping Key";
   const storeNameLabel = selectedType?.name === "Responsible" ? "Responsible" : "Address";
   const hiddenFields = (selectedType && HIDDEN_FIELDS[selectedType.name]) || [];
@@ -145,13 +138,11 @@ export default function ReconMappingPage() {
 
   const baseMappings = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const bankType = (m: ReconMapping) => bankTypes?.get((m.mappingKey ?? "").trim());
     return mappings.filter((m) =>
-      (!isBank || bankView === "all" || bankType(m) === Number(bankView)) &&
       (marketFilter.length === 0 || marketFilter.includes((m.market ?? "").trim().toUpperCase())) &&
-      (!q || [m.mappingKey, m.market, m.storeCode, m.storeName, m.account].some((v) => (v ?? "").toLowerCase().includes(q))),
+      (!q || [m.mappingKey, m.market, m.storeCode, m.storeName, m.account, m.bankAccount].some((v) => (v ?? "").toLowerCase().includes(q))),
     );
-  }, [mappings, search, marketFilter, isBank, bankView, bankTypes]);
+  }, [mappings, search, marketFilter]);
 
   const cellValue = (m: ReconMapping, field: string) => String(m[field as keyof ReconMapping] ?? "").trim().toUpperCase();
   const dupCount = (field: string) => { const counts = baseMappings.reduce((map, m) => (cellValue(m, field) ? map.set(cellValue(m, field), (map.get(cellValue(m, field)) ?? 0) + 1) : map), new Map<string, number>()); return [...counts.values()].filter((c) => c > 1).length; };
@@ -181,7 +172,9 @@ export default function ReconMappingPage() {
       market: mapping.market ?? "",
       storeCode: mapping.storeCode ?? "",
       storeName: mapping.storeName ?? "",
-      account: mapping.account ?? "",      effectiveFrom: mapping.effectiveFrom?.slice(0, 10) ?? "",
+      account: mapping.account ?? "",
+      bankAccount: mapping.bankAccount ?? "",
+      effectiveFrom: mapping.effectiveFrom?.slice(0, 10) ?? "",
       effectiveTo: mapping.effectiveTo?.slice(0, 10) ?? "",
     });
   };
@@ -216,6 +209,7 @@ export default function ReconMappingPage() {
     ["market", "Market", "MARKET"],
     ["storeName", "Store Name", "Name"],
     ["account", "Account", "1234"],
+    ["bankAccount", "Bank Account", "3316967110"],
   ] as [string, string, string][]).filter(([field]) => !hiddenFields.includes(field));
 
   const handleDownloadTemplate = () => {
@@ -230,6 +224,7 @@ export default function ReconMappingPage() {
     ["storeCode", "Store Code"],
     ["storeName", storeNameLabel],
     ["account", "Account"],
+    ["bankAccount", "Bank Account"],
     ["effectiveFrom", "Effective From"],
     ["effectiveTo", "Effective To"],
   ] as [keyof ReconMapping, string][]).filter(([field]) => !hiddenFields.includes(field));
@@ -285,11 +280,12 @@ export default function ReconMappingPage() {
 
   const columns = useMemo(() => ([
     { key: "mappingKey", header: keyLabel, className: "whitespace-nowrap", accessor: (r) => <span className="font-mono text-xs">{r.mappingKey}</span> },
-    { key: "bankType", header: "Type", className: "whitespace-nowrap", accessor: (r) => { const type = bankTypes?.get((r.mappingKey ?? "").trim()); return type ? <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${type === 2 ? "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" : "bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"}`}>{type === 2 ? "Card" : "Cash"}</span> : "—"; } },
     { key: "market", header: "Market", className: "whitespace-nowrap", accessor: (r) => r.market || "—" },
     { key: "storeCode", header: "Store Code", className: "whitespace-nowrap", accessor: (r) => r.storeCode || "—" },
     { key: "storeName", header: storeNameLabel, className: "whitespace-nowrap", accessor: (r) => r.storeName || "—" },
-    { key: "account", header: "Account", className: "whitespace-nowrap", accessor: (r) => r.account || "—" },    { key: "effectiveFrom", header: "Effective From", className: "whitespace-nowrap", accessor: (r) => r.effectiveFrom?.slice(0, 10) || "—" },
+    { key: "account", header: "Account", className: "whitespace-nowrap", accessor: (r) => r.account || "—" },
+    { key: "bankAccount", header: "Bank Account", className: "whitespace-nowrap", accessor: (r) => (r.bankAccount ? <span className="font-mono text-xs">{maskAccount(r.bankAccount)}</span> : "—") },
+    { key: "effectiveFrom", header: "Effective From", className: "whitespace-nowrap", accessor: (r) => r.effectiveFrom?.slice(0, 10) || "—" },
     { key: "effectiveTo", header: "Effective To", className: "whitespace-nowrap", accessor: (r) => r.effectiveTo?.slice(0, 10) || "—" },
     {
       key: "actions",
@@ -306,7 +302,7 @@ export default function ReconMappingPage() {
         </div>
       ),
     },
-  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "bankType" || isBank) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove, isBank, bankTypes]);
+  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove]);
 
   const mappingTable = useMemo(() => (
     <DataTable<ReconMapping>
@@ -329,7 +325,9 @@ export default function ReconMappingPage() {
     ["market", "Market"],
     ["storeCode", "Store Code"],
     ["storeName", storeNameLabel],
-    ["account", "Account"],    ["effectiveFrom", "Effective From"],
+    ["account", "Account"],
+    ["bankAccount", "Bank Account"],
+    ["effectiveFrom", "Effective From"],
     ["effectiveTo", "Effective To"],
   ] as [keyof ReconMappingRequest, string][]).filter(([field]) => !hiddenFields.includes(field));
 
@@ -376,7 +374,7 @@ export default function ReconMappingPage() {
       </div>
 
       <Card className="p-4 flex flex-wrap items-center gap-3">
-        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setBankView("all"); setSearch(""); setMarketFilter([]); setDupColumns([]); }}>
+        <Select value={mappingTypeId} onValueChange={(value) => { setMappingTypeId(value); setSearch(""); setMarketFilter([]); setDupColumns([]); }}>
           <SelectTrigger className="h-9 w-48">
             <SelectValue placeholder="Select vendor" />
           </SelectTrigger>
@@ -388,17 +386,6 @@ export default function ReconMappingPage() {
             ))}
           </SelectContent>
         </Select>
-        {isBank && (
-          <Select value={bankView} onValueChange={setBankView}>
-            <SelectTrigger className="h-9 w-32">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All types</SelectItem>
-              {BANK_VIEWS.map(([view, label]) => <SelectItem key={view} value={view}>{label}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        )}
         <MultiSelect options={marketOptions.map((market) => ({ value: market, label: market }))} value={marketFilter} onChange={setMarketFilter} placeholder="All markets" className="w-56" />
         <Input
           value={search}
