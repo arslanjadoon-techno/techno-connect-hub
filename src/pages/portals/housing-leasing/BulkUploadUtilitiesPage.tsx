@@ -19,7 +19,18 @@ import BulkUploadCard from "./components/BulkUploadCard";
 // that's how the user's source Mastersheet identifies each house.
 // "Status" is optional: Active / Inactive; blank keeps the current status
 // (new rows default to Active).
-const COLUMNS = ["Code", "Vendor", "Account Number", "User Name", "Password", "Auto Pay", "Acc Name", "Status"];
+const COLUMNS = [
+  "Code",
+  "Vendor",
+  "Account Number",
+  "User Name",
+  "Password",
+  "Auto Pay",
+  "Acc Name",
+  "Contract Rate",
+  "Expiry",
+  "Status",
+];
 
 function downloadTemplate(utilityType: string) {
   const groupRow = ["", ...COLUMNS.slice(1).map((_, i) => (i === 0 ? utilityType : ""))];

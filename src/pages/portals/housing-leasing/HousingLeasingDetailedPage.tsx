@@ -22,21 +22,17 @@ import {
   type HousingOccupant,
 } from "@/services/portals/housing-leasing";
 import { housesService } from "@/services/portals/commission";
+import { marketsService, districtsService } from "@/services/user-manager";
 import { usersService } from "@/services/user-manager/users.service";
-import type { BackendUser } from "@/lib/api/client";
+import { usersApi } from "@/lib/api/client";
+import type { BackendUser, ManagerCandidate } from "@/lib/api/client";
 import EditableField from "./components/EditableField";
 import MonthlyBillingActivitySection from "./components/MonthlyBillingActivitySection";
 import AttachmentsSection from "./components/AttachmentsSection";
 import MissingDocumentsSection from "./components/MissingDocumentsSection";
 import { useCanShow, useCanWrite } from "@/lib/housing-leasing-permissions";
 
-const LEASE_TYPE_OPTIONS = [
-  "Month to Month",
-  "Master Lease",
-  "Assignment",
-  "Extension/Amendment",
-  "Option Period",
-];
+const LEASE_TYPE_OPTIONS = ["Annual", "Month to Month"];
 // Default appliance checklist - always shown even before anything's been
 // saved for a unit, so admins see the full list to assign on first edit.
 // Custom rows (added via the "Add item" control) are appended after these.
@@ -122,6 +118,17 @@ export default function HousingLeasingDetailedPage() {
   const [formData, setFormData] = useState<HousingLeaseRecord | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // Market/District - these belong to the House registry (House.MarketId/
+  // DistrictId), not HousingLeaseData, so they're saved via housesService
+  // alongside the HousingLeaseData save below (see handleSave). District is
+  // a child of Market (District.MarketId), so District options are filtered
+  // by the selected Market - same hierarchy/pattern as the Users page.
+  const [marketOptions, setMarketOptions] = useState<{ value: string; label: string }[]>([]);
+  const [districtOptions, setDistrictOptions] = useState<{ value: string; label: string }[]>([]);
+  const [loadingDistricts, setLoadingDistricts] = useState(false);
+  const [selectedMarketId, setSelectedMarketId] = useState("");
+  const [selectedDistrictId, setSelectedDistrictId] = useState("");
+
   const [agreementEditKey, setAgreementEditKey] = useState<string | null>(null);
   const [agreementForm, setAgreementForm] = useState<Partial<HousingLeaseRentAgreement>>({});
   const [addingAgreement, setAddingAgreement] = useState(false);
@@ -130,7 +137,6 @@ export default function HousingLeasingDetailedPage() {
     camCharges: "",
     otherCharges: "",
     utilities: "",
-    rentDueDate: "",
     paymentFrequency: "",
     startDate: "",
     endDate: "",
@@ -153,7 +159,8 @@ export default function HousingLeasingDetailedPage() {
     new Date().toISOString().slice(0, 10),
   );
   const [newOccupantRemarks, setNewOccupantRemarks] = useState("");
-  const [newOccupantIsPoc, setNewOccupantIsPoc] = useState(false);
+  const [newOccupantPocUserId, setNewOccupantPocUserId] = useState("");
+  const [marketManagers, setMarketManagers] = useState<ManagerCandidate[]>([]);
   const [savingOccupant, setSavingOccupant] = useState(false);
   const [togglingPocId, setTogglingPocId] = useState<number | null>(null);
   const [shiftingOccupantId, setShiftingOccupantId] = useState<number | null>(null);
@@ -277,6 +284,53 @@ export default function HousingLeasingDetailedPage() {
     if (leaseData) setFormData({ ...leaseData });
   }, [leaseData]);
 
+  useEffect(() => {
+    marketsService.getAll().then((res) => {
+      if (!res.success) return;
+      setMarketOptions(
+        res.data
+          .map((m) => ({ value: String(m.id), label: m.name }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      );
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!house) return;
+    setSelectedMarketId(house.market?.id ? String(house.market.id) : "");
+    setSelectedDistrictId(house.district?.id ? String(house.district.id) : "");
+  }, [house]);
+
+  // Market sets up the valid District list (District.MarketId) - same
+  // cascading pattern as the Users page's Market/District selectors.
+  useEffect(() => {
+    if (!selectedMarketId) {
+      setDistrictOptions([]);
+      return;
+    }
+    setLoadingDistricts(true);
+    districtsService
+      .getAll({ market: selectedMarketId })
+      .then((res) => {
+        if (!res.success) return;
+        setDistrictOptions(
+          res.data
+            .map((d) => ({ value: String(d.id), label: d.name }))
+            .sort((a, b) => a.label.localeCompare(b.label)),
+        );
+        // Keep the current district selected only if it's still valid for
+        // this market - otherwise this is a genuine market change, so clear
+        // it and make the user pick a district again.
+        if (house?.market?.id && String(house.market.id) === selectedMarketId) {
+          setSelectedDistrictId(house.district?.id ? String(house.district.id) : "");
+        } else if (!res.data.some((d) => String(d.id) === selectedDistrictId)) {
+          setSelectedDistrictId("");
+        }
+      })
+      .finally(() => setLoadingDistricts(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedMarketId]);
+
   const set = (key: keyof HousingLeaseRecord, value: unknown) =>
     setFormData((f) => (f ? { ...f, [key]: value } : f));
 
@@ -295,6 +349,10 @@ export default function HousingLeasingDetailedPage() {
 
   const handleSave = async () => {
     if (!formData || !leaseData) return;
+    if (canWriteGeneralInfo && (!selectedMarketId || !selectedDistrictId)) {
+      toast.error("Market and District are required.");
+      return;
+    }
     setSaving(true);
     try {
       const payload: HousingLeaseRecord = {
@@ -320,7 +378,39 @@ export default function HousingLeasingDetailedPage() {
         isDeleted: false,
       };
       await housingLeasingService.postHousingLeasingInfo(payload);
-      setAllLeases((prev) => prev.map((l) => (l.unitId === unitId ? { ...l, ...payload } : l)));
+
+      // Market/District live on the House registry, not HousingLeaseData -
+      // save them separately, only if actually changed.
+      const marketChanged = selectedMarketId && selectedMarketId !== String(house?.market?.id ?? "");
+      const districtChanged =
+        selectedDistrictId && selectedDistrictId !== String(house?.district?.id ?? "");
+      let marketName = leaseData.marketName;
+      let districtName = leaseData.districtName;
+      if (marketChanged || districtChanged) {
+        await housesService.update({
+          id: unitId,
+          marketId: Number(selectedMarketId),
+          districtId: Number(selectedDistrictId),
+        } as any);
+        marketName = marketOptions.find((m) => m.value === selectedMarketId)?.label ?? marketName;
+        districtName =
+          districtOptions.find((d) => d.value === selectedDistrictId)?.label ?? districtName;
+        setHouse((prev) =>
+          prev
+            ? {
+                ...prev,
+                marketId: Number(selectedMarketId),
+                districtId: Number(selectedDistrictId),
+                market: { id: Number(selectedMarketId), name: marketName ?? "" },
+                district: { id: Number(selectedDistrictId), name: districtName ?? "" },
+              }
+            : prev,
+        );
+      }
+
+      setAllLeases((prev) =>
+        prev.map((l) => (l.unitId === unitId ? { ...l, ...payload, marketName, districtName } : l)),
+      );
       toast.success("Housing leasing data updated successfully!");
       setIsEditing(false);
     } catch (error) {
@@ -379,7 +469,6 @@ export default function HousingLeasingDetailedPage() {
         camCharges: "",
         otherCharges: "",
         utilities: "",
-        rentDueDate: "",
         paymentFrequency: "",
         startDate: "",
         endDate: "",
@@ -421,6 +510,18 @@ export default function HousingLeasingDetailedPage() {
   }, [unitId]);
 
   useEffect(() => {
+    const marketId = house?.market?.id ?? house?.marketId;
+    if (!marketId) {
+      setMarketManagers([]);
+      return;
+    }
+    usersApi
+      .getMarketManagers(marketId)
+      .then((res) => setMarketManagers(res.data ?? []))
+      .catch(() => setMarketManagers([]));
+  }, [house]);
+
+  useEffect(() => {
     loadOccupants();
   }, [loadOccupants]);
 
@@ -455,7 +556,7 @@ export default function HousingLeasingDetailedPage() {
     setSelectedEmployee(null);
     setNewOccupantMoveIn(new Date().toISOString().slice(0, 10));
     setNewOccupantRemarks("");
-    setNewOccupantIsPoc(false);
+    setNewOccupantPocUserId("");
   };
 
   const handleAddOccupant = async () => {
@@ -470,7 +571,7 @@ export default function HousingLeasingDetailedPage() {
         userId: selectedEmployee.id,
         moveInDate: newOccupantMoveIn,
         remarks: newOccupantRemarks || null,
-        isPointOfContact: newOccupantIsPoc,
+        pointOfContactUserId: newOccupantPocUserId ? Number(newOccupantPocUserId) : null,
       });
       toast.success(`${selectedEmployee.fullName} added as an occupant.`);
       resetAddOccupantForm();
@@ -531,15 +632,21 @@ export default function HousingLeasingDetailedPage() {
     }
   };
 
-  const handleTogglePoc = async (occupant: HousingOccupant) => {
+  const handleSetPoc = async (occupant: HousingOccupant, managerUserId: string) => {
     setTogglingPocId(occupant.id);
+    const pointOfContactUserId = managerUserId ? Number(managerUserId) : null;
     try {
       await housingLeasingService.setHousingOccupantPointOfContact({
         occupantId: occupant.id,
-        isPointOfContact: !occupant.isPointOfContact,
+        pointOfContactUserId,
       });
+      const managerName = marketManagers.find((m) => m.id === pointOfContactUserId)?.fullName;
       setOccupants((prev) =>
-        prev.map((o) => (o.id === occupant.id ? { ...o, isPointOfContact: !o.isPointOfContact } : o)),
+        prev.map((o) =>
+          o.id === occupant.id
+            ? { ...o, pointOfContactUserId, pointOfContactName: managerName ?? null }
+            : o,
+        ),
       );
     } catch (error) {
       toast.error((error as Error).message || "Failed to update Point of Contact.");
@@ -553,23 +660,24 @@ export default function HousingLeasingDetailedPage() {
     setLoadingAppliances(true);
     try {
       const data = await housingLeasingService.getHousingAppliances(unitId);
-      // Merge the 8 fixed defaults (so they always show up, even unsaved yet)
-      // with whatever's already saved - saved rows win, in whichever order
-      // the fixed list defines, followed by any custom rows already saved.
-      const byName = new Map(data.map((a) => [a.applianceName, a]));
-      const merged: HousingAppliance[] = FIXED_APPLIANCES.map(
-        (name) =>
-          byName.get(name) ?? {
-            unitId,
-            applianceName: name,
-            responsibleParty: "Landlord",
-            isCustom: false,
-          },
-      );
-      for (const row of data) {
-        if (!FIXED_APPLIANCES.includes(row.applianceName)) merged.push(row);
+      if (data.length > 0) {
+        // Something's already been saved for this unit - that save represents
+        // the complete current list, so a fixed appliance missing from it was
+        // deliberately removed/unselected. Don't force it back in (otherwise
+        // removing a predefined item would never stick across a reload).
+        setAppliances(data);
+        return;
       }
-      setAppliances(merged);
+      // Nothing saved yet for this unit - show the full default checklist so
+      // admins see every option to assign on first edit.
+      setAppliances(
+        FIXED_APPLIANCES.map((name) => ({
+          unitId,
+          applianceName: name,
+          responsibleParty: "Landlord",
+          isCustom: false,
+        })),
+      );
     } catch (error) {
       console.error("Error loading appliances:", error);
     } finally {
@@ -601,7 +709,7 @@ export default function HousingLeasingDetailedPage() {
     setNewApplianceName("");
   };
 
-  const removeCustomAppliance = (name: string) => {
+  const removeAppliance = (name: string) => {
     setAppliances((prev) => prev.filter((a) => a.applianceName !== name));
   };
 
@@ -684,7 +792,11 @@ export default function HousingLeasingDetailedPage() {
                   size="sm"
                   className={isEditing ? "text-destructive" : ""}
                   onClick={() => {
-                    if (isEditing && leaseData) setFormData({ ...leaseData });
+                    if (isEditing && leaseData) {
+                      setFormData({ ...leaseData });
+                      setSelectedMarketId(house?.market?.id ? String(house.market.id) : "");
+                      setSelectedDistrictId(house?.district?.id ? String(house.district.id) : "");
+                    }
                     setIsEditing((v) => !v);
                   }}
                 >
@@ -759,11 +871,48 @@ export default function HousingLeasingDetailedPage() {
                 editing={isEditing && canWriteGeneralInfo}
                 onChange={(v) => set("leaseSignedBy", v)}
               />
-              <EditableField
-                label="District"
-                value={leaseData.districtName ?? ""}
-                editing={false}
-              />
+              <div>
+                <div className="mb-1 text-xs font-semibold text-muted-foreground">Market</div>
+                {isEditing && canWriteGeneralInfo ? (
+                  <Select value={selectedMarketId} onValueChange={setSelectedMarketId}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="Select market" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {marketOptions.map((m) => (
+                        <SelectItem key={m.value} value={m.value}>
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="text-sm">{leaseData.marketName || "—"}</p>
+                )}
+              </div>
+              <div>
+                <div className="mb-1 text-xs font-semibold text-muted-foreground">District</div>
+                {isEditing && canWriteGeneralInfo ? (
+                  <Select
+                    value={selectedDistrictId}
+                    onValueChange={setSelectedDistrictId}
+                    disabled={!selectedMarketId || loadingDistricts}
+                  >
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder={!selectedMarketId ? "Choose market" : "Select district"} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {districtOptions.map((d) => (
+                        <SelectItem key={d.value} value={d.value}>
+                          {d.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                ) : (
+                  <p className="text-sm">{leaseData.districtName || "—"}</p>
+                )}
+              </div>
               <EditableField
                 label="Lease Status"
                 value={f.leaseStatus ?? ""}
@@ -975,7 +1124,6 @@ export default function HousingLeasingDetailedPage() {
                 label="Password"
                 value={f.portalPassword ?? ""}
                 editing={isEditing && canWriteBilling}
-                type="password"
                 onChange={(v) => set("portalPassword", v)}
               />
               <EditableField
@@ -1043,12 +1191,6 @@ export default function HousingLeasingDetailedPage() {
               onChange={(v) => setNewAgreement((a) => ({ ...a, otherCharges: v }))}
             />
             <EditableField
-              label="Rent Due Date"
-              value={newAgreement.rentDueDate}
-              editing
-              onChange={(v) => setNewAgreement((a) => ({ ...a, rentDueDate: v }))}
-            />
-            <EditableField
               label="Payment Frequency"
               value={newAgreement.paymentFrequency}
               editing
@@ -1099,7 +1241,6 @@ export default function HousingLeasingDetailedPage() {
                   "Total",
                   "Start Date",
                   "End Date",
-                  "Rent Due Date",
                   "Payment Frequency",
                   "Comments",
                   "",
@@ -1116,7 +1257,7 @@ export default function HousingLeasingDetailedPage() {
             <tbody className="divide-y">
               {agreements.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-8 text-center text-sm text-muted-foreground">
+                  <td colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
                     No records added yet.
                   </td>
                 </tr>
@@ -1202,15 +1343,6 @@ export default function HousingLeasingDetailedPage() {
                             />
                           </td>
                           <td className="px-3 py-1.5">
-                            <input
-                              className="h-8 w-28 rounded border border-input px-2 text-sm"
-                              value={(agreementForm.rentDueDate as string) ?? ""}
-                              onChange={(e) =>
-                                setAgreementForm((p) => ({ ...p, rentDueDate: e.target.value }))
-                              }
-                            />
-                          </td>
-                          <td className="px-3 py-1.5">
                             <select
                               className="h-8 w-32 rounded border border-input px-2 text-sm"
                               value={(agreementForm.paymentFrequency as string) ?? ""}
@@ -1263,7 +1395,6 @@ export default function HousingLeasingDetailedPage() {
                           <td className="px-3 py-2 font-medium">{money(AGREEMENT_TOTAL(a))}</td>
                           <td className="px-3 py-2">{a.startDate?.split("T")[0] || "—"}</td>
                           <td className="px-3 py-2">{a.endDate?.split("T")[0] || "—"}</td>
-                          <td className="px-3 py-2">{(a.rentDueDate as string) || "—"}</td>
                           <td className="px-3 py-2">{(a.paymentFrequency as string) || "—"}</td>
                           <td className="max-w-[20ch] whitespace-normal break-words px-3 py-2">
                             {(a.comments as string) || "—"}
@@ -1333,6 +1464,12 @@ export default function HousingLeasingDetailedPage() {
               editing={isEditing && canWriteOtherDetails}
               type="number"
               onChange={(v) => set("lastMonthRentDeposit", v)}
+            />
+            <EditableField
+              label="Rent Due Date"
+              value={f.rentDueDate ?? ""}
+              editing={isEditing && canWriteOtherDetails}
+              onChange={(v) => set("rentDueDate", v)}
             />
             <EditableField
               label="Notice to Vacate"
@@ -1434,12 +1571,12 @@ export default function HousingLeasingDetailedPage() {
                       ) : (
                         <Badge variant="outline">{a.responsibleParty}</Badge>
                       )}
-                      {canWriteClauses && a.isCustom && (
+                      {canWriteClauses && (
                         <Button
                           size="icon"
                           variant="ghost"
                           className="h-7 w-7 shrink-0 text-destructive"
-                          onClick={() => removeCustomAppliance(a.applianceName)}
+                          onClick={() => removeAppliance(a.applianceName)}
                         >
                           <X className="h-3.5 w-3.5" />
                         </Button>
@@ -1608,16 +1745,22 @@ export default function HousingLeasingDetailedPage() {
               <div className="mb-1 text-xs font-semibold text-muted-foreground">
                 Point of Contact
               </div>
-              <Select
-                value={newOccupantIsPoc ? "Yes" : "No"}
-                onValueChange={(v) => setNewOccupantIsPoc(v === "Yes")}
-              >
-                <SelectTrigger className="h-9 w-32">
-                  <SelectValue />
+              <Select value={newOccupantPocUserId} onValueChange={setNewOccupantPocUserId}>
+                <SelectTrigger className="h-9 w-56">
+                  <SelectValue placeholder="Select a market manager" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Yes">Yes</SelectItem>
-                  <SelectItem value="No">No</SelectItem>
+                  {marketManagers.length === 0 ? (
+                    <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                      No market managers found for this house's market.
+                    </div>
+                  ) : (
+                    marketManagers.map((m) => (
+                      <SelectItem key={m.id} value={String(m.id)}>
+                        {m.fullName}
+                      </SelectItem>
+                    ))
+                  )}
                 </SelectContent>
               </Select>
             </div>
@@ -1670,20 +1813,23 @@ export default function HousingLeasingDetailedPage() {
                         <td className="px-3 py-2">
                           {canWriteOccupants ? (
                             <Select
-                              value={o.isPointOfContact ? "Yes" : "No"}
-                              onValueChange={() => handleTogglePoc(o)}
+                              value={o.pointOfContactUserId ? String(o.pointOfContactUserId) : ""}
+                              onValueChange={(v) => handleSetPoc(o, v)}
                               disabled={togglingPocId === o.id}
                             >
-                              <SelectTrigger className="h-8 w-20">
-                                <SelectValue />
+                              <SelectTrigger className="h-8 w-40">
+                                <SelectValue placeholder="—" />
                               </SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="Yes">Yes</SelectItem>
-                                <SelectItem value="No">No</SelectItem>
+                                {marketManagers.map((m) => (
+                                  <SelectItem key={m.id} value={String(m.id)}>
+                                    {m.fullName}
+                                  </SelectItem>
+                                ))}
                               </SelectContent>
                             </Select>
                           ) : (
-                            <span className="text-sm">{o.isPointOfContact ? "Yes" : "No"}</span>
+                            <span className="text-sm">{o.pointOfContactName ?? "—"}</span>
                           )}
                         </td>
                         <td className="px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>

@@ -77,6 +77,10 @@ export interface HousingLeaseRecord {
   noticeToVacate?: string | null;
   penaltyForBreakingLease?: string | null;
   lastMonthRentDeposit?: number | null;
+  // Lives on the "Lease Agreement" card - moved here from the per-agreement
+  // rent table (HousingLeaseRentAgreement also still has a rentDueDate field,
+  // left unused, non-destructive).
+  rentDueDate?: string | null;
   gracePeriodForRent?: string | null;
   renewalOption?: string | null;
   terminationNoticePeriod?: string | null;
@@ -270,7 +274,8 @@ export interface HousingOccupant {
   moveOutDate?: string | null;
   status?: string | null;
   remarks?: string | null;
-  isPointOfContact: boolean;
+  pointOfContactUserId?: number | null;
+  pointOfContactName?: string | null;
 }
 
 export interface AddHousingOccupantRequest {
@@ -278,12 +283,12 @@ export interface AddHousingOccupantRequest {
   userId: number;
   moveInDate: string;
   remarks?: string | null;
-  isPointOfContact?: boolean;
+  pointOfContactUserId?: number | null;
 }
 
 export interface SetHousingOccupantPointOfContactRequest {
   occupantId: number;
-  isPointOfContact: boolean;
+  pointOfContactUserId?: number | null;
 }
 
 export interface ShiftHousingOccupantRequest {
@@ -349,6 +354,8 @@ export interface HousingUtilityRow {
   password?: string | null;
   autoPay?: string | null;
   accName?: string | null;
+  contractRate?: string | null;
+  expiry?: string | null;
   isActive: boolean;
 }
 
@@ -361,6 +368,8 @@ export interface SaveHousingUtilityRequest {
   password?: string | null;
   autoPay?: string | null;
   accName?: string | null;
+  contractRate?: string | null;
+  expiry?: string | null;
   /** Omit to leave the current status unchanged. */
   isActive?: boolean;
 }

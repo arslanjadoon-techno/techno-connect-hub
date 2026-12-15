@@ -19,7 +19,7 @@ const SECTIONS = [
   "Landlord Details",
   "Rent Details/Method",
   "Billing Details",
-  "Other Details",
+  "Lease Agreement",
   "Room Specification",
 ] as const;
 
@@ -31,13 +31,15 @@ const SECTIONS = [
 const SECTION_COLUMNS: Record<string, string[]> = {
   "General Information": [
     "UNIT ID",
+    "Market",
+    "District",
     "Lease Start Date",
     "Lease Expiry Date",
-    "Assignment Date",
     "Take Over Date",
     "Commencement Date Rent",
     "Lease Type",
     "Lease Signed By",
+    "Lease Status",
     "Status Date",
   ],
   "Tenant Details": [
@@ -57,7 +59,6 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Other Charges",
     "Rent Start Date",
     "Rent End Date",
-    "Rent Due Date",
     "Payment Frequency",
   ],
   "Billing Details": [
@@ -72,12 +73,20 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Password",
     "Portal Link",
   ],
-  "Other Details": [
+  "Lease Agreement": [
     "UNIT ID",
     "Security Deposit",
     "Notice to Vacate",
     "Penalty for Breaking Lease",
     "Last Month Rent Deposit",
+    "Rent Due Date",
+    "Grace Period for Rent",
+    "Renewal Option",
+    "Termination Notice Period",
+    "Early Termination by Tenant",
+    "House Owner Association",
+    "Emergency Repair/Maintenance Contact",
+    "Moving-in Assets (Keys, Remotes)",
   ],
   "Room Specification": ["UNIT ID", "No. of Rooms", "No. of Restrooms", "Total Sq.Ft."],
 };

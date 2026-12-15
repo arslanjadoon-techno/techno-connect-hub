@@ -39,6 +39,7 @@ export const USER_API_PATHS = {
   getAll: "/api/users/get-all",
   search: "/api/users/search",
   managerCandidates: "/api/users/manager-candidates",
+  marketManagers: "/api/users/market-managers",
   user: (id: string | number) => `/api/users/${id}`,
   addUser: "/api/users/add",
   updateUser: "/api/users/update",
