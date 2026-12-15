@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
-import { ArrowLeftRight, Check, ChevronsUpDown, Copy, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronsUpDown, Copy, ExternalLink, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { usersService } from "@/services/user-manager/users.service";
 import type { BackendUser } from "@/lib/api/client";
@@ -46,6 +46,8 @@ export interface IncomingLine {
   from: string;
   amount: number;
   type: string;
+  goKey: string;
+  goMode: string;
 }
 
 interface PreviewState {
@@ -73,8 +75,12 @@ interface Props {
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   previewLoading?: boolean;
   onAddType: (name: string) => Promise<AdjustmentType>;
+  onUpdateType: (id: number, name: string) => Promise<void>;
+  onDeleteType: (id: number) => Promise<void>;
   onClose: () => void;
   access: { canEdit: (field: string) => boolean };
+  extra?: ReactNode;
+  onGoTo?: (key: string, mode: string) => void;
 }
 
 const num = (value: unknown) => Number(value) || 0;
@@ -86,13 +92,17 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
-export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, mode, sendFields, onSave, preview, previewLoading, onAddType, onClose, access }: Props) {
+export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, mode, sendFields, onSave, preview, previewLoading, onAddType, onUpdateType, onDeleteType, onClose, access, extra, onGoTo }: Props) {
   const canOpen = (f: string) => access.canEdit(f);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
   const [remarks, setRemarks] = useState("");
   const [newType, setNewType] = useState("");
   const [addingType, setAddingType] = useState<number | null>(null);
+  const [managingTypes, setManagingTypes] = useState(false);
+  const [typeNames, setTypeNames] = useState<Record<number, string>>({});
+  const [confirmTypeId, setConfirmTypeId] = useState<number | null>(null);
+  const [typeBusy, setTypeBusy] = useState<number | null>(null);
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [sendRow, setSendRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -111,6 +121,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const canSend = sendFields.some(([f]) => f === field);
   const sendLabel = (f: string) => sendFields.find(([key]) => key === f)?.[1] ?? f;
 
+  const goLink = (key: string, target: string) => (onGoTo ? <button type="button" className="ml-2 inline-flex items-center gap-0.5 text-xs font-medium text-primary hover:underline" onClick={() => onGoTo(key, target)}>Go to record <ExternalLink className="h-3 w-3" /></button> : null);
   const employeeName = (ntid: string) => employees?.find((u) => u.email === ntid)?.fullName ?? "";
 
   useEffect(() => {
@@ -143,7 +154,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const linesTotal = round2((lines ?? []).reduce((s, l) => s + num(l.amount), 0));
   const balanced = !cell || cell.manual || cell.free ||linesTotal === round2(cell.uploaded);
   const missingTarget = (lines ?? []).some((l) => !hasData(l));
-  const missingEmployee = (lines ?? []).some((l) => num(l.amount) && needsEmployee(lineType(l)) && !l.ntid);
+  const missingEmployee = (lines ?? []).some((l) => (ntidOnly || num(l.amount)) && needsEmployee(lineType(l)) && !l.ntid);
   const changes = lines ? preview(field, lines.filter((l) => num(l.amount) || l.mode)) : [];
   const updateLine =(index: number, patch: Partial<SplitLine>) => setLines((prev) => prev?.map((l, i) => (i === index ? { ...l, ...patch } : l)) ?? null);
 
@@ -160,6 +171,18 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
     const clean = lines.filter((l) => num(l.amount)).map((l) => ({ ...l, typeId: lineType(l) }));
     const untouched = !cell.manual && clean.length === 1 && num(clean[0].amount) === round2(cell.uploaded) &&clean[0].storeCode === storeCode && clean[0].date === salesDate && !clean[0].mode && !clean[0].typeId && !remarks.trim();
     void persist(untouched ? null : { base: cell.uploaded, lines: clean, remarks: remarks.trim() });
+  };
+
+  const openManageTypes = () => { setTypeNames(Object.fromEntries(types.map((t) => [t.id, t.name]))); setConfirmTypeId(null); setManagingTypes(true); };
+  const renameType = async (id: number) => {
+    const name = (typeNames[id] ?? "").trim();
+    if (!name) return;
+    setTypeBusy(id);
+    try { await onUpdateType(id, name); toast.success("Type updated."); } catch (error) { toast.error(error instanceof Error ? error.message : "Failed to update type."); } finally { setTypeBusy(null); }
+  };
+  const removeType = async (id: number) => {
+    setTypeBusy(id);
+    try { await onDeleteType(id); setLines((prev) => prev?.map((l) => (l.typeId === String(id) ? { ...l, typeId: "" } : l)) ?? null); setConfirmTypeId(null); toast.success("Type deleted."); } catch (error) { toast.error(error instanceof Error ? error.message : "Failed to delete type."); } finally { setTypeBusy(null); }
   };
 
   const addType = async (index: number) => {
@@ -222,7 +245,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                 <div key={c.field} className="rounded-md border p-2 text-sm">
                   <p className="font-medium">{c.label}: {money(splits[c.field].base)} split</p>
                   {splits[c.field].lines.map((l, i) => (
-                    <p key={i} className="text-muted-foreground">{money(num(l.amount))} → {l.mode ? `${l.mode} · ${l.storeCode} · ${l.date} · ${sendLabel(l.field)}` : l.storeCode === storeCode && l.date === salesDate ? "kept here" : `${l.storeCode} · ${l.date}`}{l.typeId && ` · ${typeName(l.typeId)}`}{l.ntid && ` · ${l.ntid}`}</p>
+                    <p key={i} className="text-muted-foreground">{money(num(l.amount))} → {l.mode ? `${l.mode} · ${l.storeCode} · ${l.date} · ${sendLabel(l.field)}` : l.storeCode === storeCode && l.date === salesDate ? "kept here" : `${l.storeCode} · ${l.date}`}{l.typeId && ` · ${typeName(l.typeId)}`}{l.ntid && ` · ${l.ntid}`}{(l.mode || l.storeCode !== storeCode || l.date !== salesDate) && goLink(`${l.storeCode}|${l.date}`, l.mode || mode)}</p>
                   ))}
                   {splits[c.field].remarks && <p className="mt-1 text-xs italic">{splits[c.field].remarks}</p>}
                 </div>
@@ -230,7 +253,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
               {incoming.map((l, i) => (
                 <div key={i} className="rounded-md border border-emerald-300 p-2 text-sm">
                   <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: {money(l.amount)} received</p>
-                  <p className="text-muted-foreground">from {l.from}{l.type && ` · ${l.type}`}</p>
+                  <p className="text-muted-foreground">from {l.from}{l.type && ` · ${l.type}`}{goLink(l.goKey, l.goMode)}</p>
                 </div>
               ))}
             </div>
@@ -251,7 +274,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             {incoming.filter((l) => l.label === cell?.label).map((l, i) => (
               <div key={i} className="rounded-md border border-emerald-300 bg-emerald-50/50 px-3 py-2 text-sm dark:bg-emerald-950/20">
                 <span className="font-medium text-emerald-700 dark:text-emerald-400">{money(l.amount)} received</span>
-                <span className="text-muted-foreground"> from {l.from}{l.type && ` · ${l.type}`}</span>
+                <span className="text-muted-foreground"> from {l.from}{l.type && ` · ${l.type}`}</span>{goLink(l.goKey, l.goMode)}
               </div>
             ))}
             <div className="space-y-2">
@@ -284,12 +307,13 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     </PopoverContent>
                   </Popover>
                   <Input type="date" value={l.date} onChange={(e) => updateLine(i, { date: e.target.value })} className="h-9 px-1 text-sm" />
-                  {ntidOnly ? <div className="flex h-9 items-center rounded-md border bg-muted px-2 text-xs text-muted-foreground">{EMPLOYEE_TYPE}</div> : <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
+                  {ntidOnly ? <div className="flex h-9 items-center rounded-md border bg-muted px-2 text-xs text-muted-foreground">{EMPLOYEE_TYPE}</div> : <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : e.target.value === "manage" ? openManageTypes() : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
                     <option value="">Type</option>
                     {types.map((t) => (
                       <option key={t.id} value={String(t.id)}>{t.name}</option>
                     ))}
                     <option value="new">+ New type</option>
+                    <option value="manage">✎ Edit / delete types</option>
                   </select>}
                   <div className="flex">
                     {canSend && <Button variant="ghost" size="icon" className={cn("h-9 w-9", l.mode && "text-primary")} title="Send to" onClick={() => setSendRow(sendRow === i ? null : i)}><ArrowLeftRight className="h-3.5 w-3.5" /></Button>}
@@ -356,6 +380,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             </div>
 
             <Textarea placeholder="Remarks (optional)" value={remarks} onChange={(e) => setRemarks(e.target.value)} rows={4} className="text-sm" />
+            {field === "envelope" && extra && <div className="rounded-md border bg-muted/30 p-3">{extra}</div>}
 
             <div className="flex justify-between gap-2">
               {splits[field] ? <Button variant="ghost" className="text-rose-600" disabled={saving} onClick={() => setConfirmRemove(true)}>Remove adjustment</Button> : <span />}
@@ -391,6 +416,26 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
           <DialogFooter>
             <Button variant="outline" onClick={() => { setAddingType(null); setNewType(""); }}>Cancel</Button>
             <Button onClick={() => addingType !== null && addType(addingType)} disabled={!newType.trim()}>Add</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={managingTypes} onOpenChange={(value) => !value && typeBusy === null && setManagingTypes(false)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Edit / delete types</DialogTitle>
+          </DialogHeader>
+          <div className="max-h-[60vh] space-y-2 overflow-y-auto">
+            {types.filter((t) => t.name !== EMPLOYEE_TYPE).map((t) => (
+              <div key={t.id} className="flex items-center gap-2">
+                <Input value={typeNames[t.id] ?? t.name} maxLength={100} className="h-9" onChange={(e) => setTypeNames((prev) => ({ ...prev, [t.id]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && void renameType(t.id)} />
+                <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Save name" disabled={typeBusy !== null || !(typeNames[t.id] ?? "").trim() || (typeNames[t.id] ?? "").trim() === t.name} onClick={() => void renameType(t.id)}>{typeBusy === t.id && confirmTypeId !== t.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</Button>
+                {confirmTypeId === t.id ? <Button variant="destructive" size="sm" className="h-9 shrink-0" disabled={typeBusy !== null} onClick={() => void removeType(t.id)}>{typeBusy === t.id ? <Loader2 className="h-4 w-4 animate-spin" /> : "Delete"}</Button> : <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-rose-600" title="Delete type" disabled={typeBusy !== null} onClick={() => setConfirmTypeId(t.id)}><Trash2 className="h-4 w-4" /></Button>}
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">A type used in saved adjustments cannot be deleted, but you can rename it.</p>
+          <DialogFooter>
+            <Button variant="outline" disabled={typeBusy !== null} onClick={() => setManagingTypes(false)}>Close</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
