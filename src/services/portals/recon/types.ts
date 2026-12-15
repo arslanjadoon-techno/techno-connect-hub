@@ -236,6 +236,7 @@ export interface ReconMappingRequest {
   storeCode?: string | null;
   storeName?: string | null;
   account?: string | null;
+  bankAccount?: string | null;
   effectiveFrom?: string | null;
   effectiveTo?: string | null;
 }

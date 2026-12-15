@@ -367,7 +367,6 @@ export const RECON_API_PATHS = {
   getAdjustmentTypes: "/api/recon/GetAdjustmentTypes",
   addAdjustmentType: "/api/recon/AddAdjustmentType",
   updateAdjustmentType: "/api/recon/UpdateAdjustmentType",
-  getBankAccountTypes: "/api/recon/GetBankAccountTypes",
   deleteAdjustmentType: "/api/recon/DeleteAdjustmentType",
   getReconAdjustmentDetails: "/api/recon/GetReconAdjustmentDetails",
   saveReconAdjustmentDetails: "/api/recon/SaveReconAdjustmentDetails",
