@@ -41,13 +41,31 @@ export function useChatComposer() {
     setPendingFiles(value);
   }, []);
 
+  const appendPendingFiles = useCallback(
+    (files: File[], selectedChat: any) => {
+      if (!files.length || !selectedChat) return;
+      if (editingMessage) {
+        setSendError("Media messages cannot be added while editing.");
+        return;
+      }
+      setComposerPendingFiles((previous) => [...previous, ...files]);
+      setSendError("");
+    },
+    [editingMessage, setComposerPendingFiles],
+  );
+
   const handleFileUpload = (event: ChangeEvent<HTMLInputElement>, selectedChat: any) => {
     const files = Array.from(event.target.files || []);
     event.target.value = "";
-    if (!files.length || !selectedChat) return;
-    setComposerPendingFiles((previous) => [...previous, ...files]);
-    setSendError("");
+    appendPendingFiles(files, selectedChat);
   };
+
+  const handlePastedFiles = useCallback(
+    (files: File[], selectedChat: any) => {
+      appendPendingFiles(files, selectedChat);
+    },
+    [appendPendingFiles],
+  );
 
   const removePendingFile = (fileIndex: number) => {
     setComposerPendingFiles((previous) => previous.filter((_, index) => index !== fileIndex));
@@ -101,6 +119,7 @@ export function useChatComposer() {
     sendError,
     setSendError,
     handleFileUpload,
+    handlePastedFiles,
     removePendingFile,
     handleVoiceMessage,
     handleReplyToMessage,

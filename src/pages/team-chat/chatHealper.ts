@@ -567,4 +567,64 @@ export const formatMessageDateLabel = (value: string | number | Date): string =>
     year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
   }).format(date);
 };
+
+const IMAGE_FILE_EXTENSION_PATTERN = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+const GENERIC_PASTED_IMAGE_NAME_PATTERN = /^image\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+
+const isImageFile = (file: File): boolean =>
+  file.type.startsWith("image/") || (!file.type && IMAGE_FILE_EXTENSION_PATTERN.test(file.name));
+
+const normalizePastedImageFile = (file: File, index: number, timestamp: number): File => {
+  const mimeType = file.type && file.type.startsWith("image/") ? file.type : "image/png";
+  const rawExt = mimeType.split("/")[1]?.split(";")[0]?.toLowerCase() || "png";
+  const ext = rawExt === "jpeg" ? "jpg" : rawExt.replace(/[^a-z0-9]/g, "") || "png";
+  const trimmedName = file.name.trim();
+  const isGenericName =
+    !trimmedName ||
+    trimmedName.toLowerCase() === "blob" ||
+    GENERIC_PASTED_IMAGE_NAME_PATTERN.test(trimmedName);
+
+  if (!isGenericName) {
+    return file.type
+      ? file
+      : new File([file], trimmedName, {
+          type: mimeType,
+          lastModified: file.lastModified || timestamp,
+        });
+  }
+
+  const suffix = index > 0 ? `-${index + 1}` : "";
+  return new File([file], `pasted-image-${timestamp}${suffix}.${ext}`, {
+    type: mimeType,
+    lastModified: file.lastModified || timestamp,
+  });
+};
+
+export const extractPastedImageFiles = (clipboardData: DataTransfer | null | undefined): File[] => {
+  if (!clipboardData) return [];
+
+  const itemFiles: File[] = [];
+  const items = Array.from(clipboardData.items || []);
+  for (const item of items) {
+    if (item.kind !== "file") continue;
+    const file = item.getAsFile();
+    if (file) itemFiles.push(file);
+  }
+
+  const candidateFiles = itemFiles.length > 0 ? itemFiles : Array.from(clipboardData.files || []);
+  const imageFiles = candidateFiles.filter(isImageFile);
+  if (!imageFiles.length) return [];
+
+  const plainText = clipboardData.getData("text/plain").trim();
+  if (plainText.length > 0) {
+    const html = clipboardData.getData("text/html");
+    const isImageUrlCopy = /^https?:\/\/\S+$/i.test(plainText) && /<img\b/i.test(html);
+    if (!isImageUrlCopy) {
+      return [];
+    }
+  }
+
+  const timestamp = Date.now();
+  return imageFiles.map((file, index) => normalizePastedImageFile(file, index, timestamp));
+};
 // End of chat helper exports.

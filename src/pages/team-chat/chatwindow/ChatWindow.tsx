@@ -13,6 +13,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import {
+  extractPastedImageFiles,
   getAvailability,
   getBuddyEmail,
   getBuddyName,
@@ -42,6 +43,7 @@ interface ChatWindowProps {
   messageInfoVersions?: Record<string, number>;
   editingMessage?: MessageRecord | null;
   handleFileUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
+  onPasteFiles?: (files: File[]) => void;
   onVoiceMessage?: (file: File) => void;
   handleCancelComposerMode?: () => void;
   handleEditMessage?: (message: MessageRecord) => void;
@@ -168,6 +170,7 @@ export default function ChatWindow({
   messageInfoVersions = EMPTY_OBJECT,
   editingMessage,
   handleFileUpload,
+  onPasteFiles,
   onVoiceMessage,
   handleCancelComposerMode,
   handleEditMessage,
@@ -605,6 +608,36 @@ export default function ChatWindow({
     return () => cancelAnimationFrame(frame);
   }, [editingMessage, replyToMessage]);
 
+  // Allow Ctrl+V image pasting in the active group or direct chat even when the
+  // composer textarea is not yet focused, unless another input or modal is active.
+  useEffect(() => {
+    if (!selectedChat || !onPasteFiles) return;
+
+    const handleWindowPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (document.querySelector('[role="dialog"]')) return;
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        target !== composerInputRef.current &&
+        (target.closest("input, textarea, select") || target.isContentEditable)
+      ) {
+        return;
+      }
+
+      const pastedImages = extractPastedImageFiles(event.clipboardData);
+      if (!pastedImages.length) return;
+
+      event.preventDefault();
+      onPasteFiles(pastedImages);
+      composerInputRef.current?.focus();
+    };
+
+    document.addEventListener("paste", handleWindowPaste);
+    return () => document.removeEventListener("paste", handleWindowPaste);
+  }, [onPasteFiles, selectedChat]);
+
   const setText = (value: string) => {
     setInputValue?.(value);
     signalTyping(value.length > 0);
@@ -936,6 +969,7 @@ export default function ChatWindow({
             groupMembers,
             handleComposerChange,
             handleFileUpload,
+            onPasteFiles,
             handleForwardMessage,
             handleReaction,
             handleSend,
