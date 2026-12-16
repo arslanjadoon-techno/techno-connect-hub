@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   ArrowRightLeft,
@@ -8,6 +8,7 @@ import {
   Loader2,
   LogOut,
   Pencil,
+  Search,
   Trash2,
   UserMinus,
   Users,
@@ -179,7 +180,31 @@ export default function GroupActions({
   const [renameTitle, setRenameTitle] = useState("");
   const [renameError, setRenameError] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [memberSearch, setMemberSearch] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!groupInfoOpen) setMemberSearch("");
+  }, [groupInfoOpen]);
+
+  const filteredGroupMembers = useMemo(() => {
+    const query = memberSearch.trim().toLowerCase();
+    if (!query) return groupMembers;
+
+    return groupMembers.filter((member) => {
+      const name = String(getBuddyName(member) || "").toLowerCase();
+      const email = String(getBuddyEmail(member) || "").toLowerCase();
+      const id = String(getBuddySendId(member) || "").toLowerCase();
+      const selfLabel = isSamePerson(member, currentUser) ? "you" : "";
+      return (
+        name.includes(query) ||
+        email.includes(query) ||
+        id.includes(query) ||
+        (selfLabel && selfLabel.includes(query))
+      );
+    });
+  }, [currentUser, groupMembers, isSamePerson, memberSearch]);
+
   useEffect(() => {
     if (!open) return;
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -310,41 +335,61 @@ export default function GroupActions({
           <p className="text-sm text-muted-foreground">
             {groupMembers.length} members{isGroupMuted ? " · Notifications muted" : ""}
           </p>
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold tracking-wide text-muted-foreground">MEMBERS</h3>
+            <Button size="sm" variant="outline" onClick={onOpenAddMembers}>
+              Add people
+            </Button>
+          </div>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label="Search group members"
+              placeholder="Search members by name or email"
+              value={memberSearch}
+              onChange={(event) => setMemberSearch(event.target.value)}
+              className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-            <div className="mb-2 flex items-center justify-between">
-              <h3 className="text-xs font-bold tracking-wide text-muted-foreground">MEMBERS</h3>
-              <Button size="sm" variant="outline" onClick={onOpenAddMembers}>
-                Add people
-              </Button>
-            </div>
-            {groupMembers.map((member) => (
-              <PersonRow
-                key={memberId(member) || getBuddyName(member)}
-                member={member}
-                current={isSamePerson(member, currentUser)}
-                isAdmin={Boolean(
-                  member.isAdmin ||
-                  member.is_admin ||
-                  member.isOwner ||
-                  member.is_owner ||
-                  ["owner", "admin", "administrator"].includes(
-                    String(
-                      member.conversationRole ||
-                        member.conversation_role ||
-                        member.memberRole ||
-                        member.member_role ||
-                        member.role ||
-                        member.roleName ||
-                        member.role_name ||
-                        "",
-                    ).toLowerCase(),
-                  ),
-                )}
-                removable={isGroupAdmin && !isSamePerson(member, currentUser)}
-                onRemove={() => setRemoveMember(member)}
-                onView={() => onViewUser?.(member)}
-              />
-            ))}
+            {filteredGroupMembers.length === 0 ? (
+              <p className="py-8 text-center text-sm text-muted-foreground">
+                No members match your search.
+              </p>
+            ) : (
+              filteredGroupMembers.map((member) => (
+                <PersonRow
+                  key={memberId(member) || getBuddyName(member)}
+                  member={member}
+                  current={isSamePerson(member, currentUser)}
+                  isAdmin={Boolean(
+                    member.isAdmin ||
+                    member.is_admin ||
+                    member.isOwner ||
+                    member.is_owner ||
+                    ["owner", "admin", "administrator"].includes(
+                      String(
+                        member.conversationRole ||
+                          member.conversation_role ||
+                          member.memberRole ||
+                          member.member_role ||
+                          member.role ||
+                          member.roleName ||
+                          member.role_name ||
+                          "",
+                      ).toLowerCase(),
+                    ),
+                  )}
+                  removable={isGroupAdmin && !isSamePerson(member, currentUser)}
+                  onRemove={() => setRemoveMember(member)}
+                  onView={() => onViewUser?.(member)}
+                />
+              ))
+            )}
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={onCloseInfo}>
