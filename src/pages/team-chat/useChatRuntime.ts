@@ -15,7 +15,10 @@ import { useChatClear } from "./useChatClear";
 import { useChatMarkRead } from "./useChatMarkRead";
 import { useChatMute } from "./useChatMute";
 import { useChatOlderMessages } from "./useChatOlderMessages";
-import { getChatMessagesService } from "@/services/Team-chat/chat.service";
+import {
+  getChatMessageInfoService,
+  getChatMessagesService,
+} from "@/services/Team-chat/chat.service";
 import { getStoredUser } from "@/lib/api/client";
 import { normalizeChatMessages, unwrapChatMessagesResponse } from "./chatMessageNormalization";
 import { getMessageClientId, getMessageServerId, mergeChatMessages } from "./chatMessageState";
@@ -60,7 +63,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     managedUsers,
     navigate,
     requestConfirmation,
-    realtimeStartedAtRef,
     selectedChat,
     setBuddies,
     setChannels,
@@ -83,6 +85,9 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     pendingSendRetryRef,
   } = options;
   const reconnectSyncInFlightRef = useRef<Promise<void> | null>(null);
+  const notificationRecoveryTimersRef = useRef<Map<string, number>>(new Map());
+  const realtimeClientRef = useRef<any>(null);
+  const realtimeBootstrapUserRef = useRef("");
   const handleRealtimeMessageUpdated = useChatRealtimeMessageUpdate({
     channels,
     buddies,
@@ -181,7 +186,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     mutedChatIds,
     mentionNotifications,
     handledRealtimeMessageKeysRef,
-    realtimeStartedAtRef,
     selectedChat,
     setBuddies,
     setChannels,
@@ -437,6 +441,95 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setSelectedChat,
   });
 
+  const handleRealtimeNotification = useCallback(
+    (payload: ChatRecord = {}) => {
+      onNotification?.(payload);
+
+      const notification =
+        payload?.notification ||
+        payload?.data?.notification ||
+        (payload?.data && typeof payload.data === "object" ? payload.data : payload);
+      const type = String(notification?.type || "").trim().toLowerCase();
+      const chatId = String(notification?.chatId || notification?.chat_id || "").trim();
+      const messageId = String(notification?.messageId || notification?.message_id || "").trim();
+
+      if (
+        !chatId ||
+        !messageId ||
+        (type !== "chat_message" && !type.startsWith("chat_message:"))
+      ) {
+        return;
+      }
+
+      const recoveryKey = `${chatId}:${messageId}`;
+      if (handledRealtimeMessageKeysRef?.current?.has(recoveryKey)) return;
+      if (notificationRecoveryTimersRef.current.has(recoveryKey)) return;
+
+      const timer = window.setTimeout(() => {
+        notificationRecoveryTimersRef.current.delete(recoveryKey);
+
+        if (handledRealtimeMessageKeysRef?.current?.has(recoveryKey)) return;
+
+        void (async () => {
+          try {
+            // notification:new is durable and contains the canonical message ID.
+            // If message:new was delayed or lost, retrieve only that message and
+            // send the same delivery ACK the normal realtime path would send.
+            const response: any = await getChatMessageInfoService(chatId, messageId);
+            const responseData = response?.data?.data ?? response?.data ?? response;
+            const recoveredMessage =
+              responseData?.message || responseData?.Message || responseData;
+            if (!recoveredMessage || typeof recoveredMessage !== "object") return;
+
+            const recoveredMessageId = String(
+              recoveredMessage.id ||
+                recoveredMessage.messageId ||
+                recoveredMessage.message_id ||
+                "",
+            ).trim();
+            if (!recoveredMessageId) return;
+
+            const result = handleRealtimeMessage({
+              chatId,
+              conversationId: chatId,
+              message: recoveredMessage,
+            });
+
+            if (result?.acknowledgeDelivery) {
+              await realtimeClientRef.current?.emit("message:delivered:ack", {
+                chatId,
+                messageId: recoveredMessageId,
+              });
+            }
+          } catch (error) {
+            // The normal message:new event or reconnect recovery can still repair
+            // the message. Do not interrupt the live SignalR connection here.
+            console.warn("[Chat realtime] Notification message recovery failed", {
+              chatId,
+              messageId,
+              error,
+            });
+          }
+        })();
+      }, 350);
+
+      notificationRecoveryTimersRef.current.set(recoveryKey, timer);
+    },
+    [
+      handledRealtimeMessageKeysRef,
+      handleRealtimeMessage,
+      onNotification,
+    ],
+  );
+
+  useEffect(
+    () => () => {
+      notificationRecoveryTimersRef.current.forEach((timer) => window.clearTimeout(timer));
+      notificationRecoveryTimersRef.current.clear();
+    },
+    [],
+  );
+
   const handleRealtimeConversationUpdated = useCallback(
     (payload: any = {}) => {
       const chatId = String(payload?.chatId || payload?.conversationId || "");
@@ -503,6 +596,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     onMessage: handleRealtimeMessage,
     onMessageAccepted: handleMessageAccepted,
     onMessageFailed: handleMessageFailed,
+    onConnected: handleRealtimeReconnected,
     onReconnected: handleRealtimeReconnected,
     onMessageUpdated: handleRealtimeMessageUpdated,
     onMessageDelivered: handleRealtimeMessageDelivered,
@@ -519,8 +613,25 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     onReactionAdded: handleRealtimeReactionAdded,
     onPresence: handleRealtimePresence,
     onAvatar: handleRealtimeAvatar,
-    onNotification,
+    onNotification: handleRealtimeNotification,
   });
+
+  realtimeClientRef.current = callSocketRef.current;
+
+  useEffect(() => {
+    if (
+      !currentUserId ||
+      !Array.isArray(channels) ||
+      channels.length === 0 ||
+      realtimeBootstrapUserRef.current === String(currentUserId) ||
+      !callSocketRef.current?.connected
+    ) {
+      return;
+    }
+
+    realtimeBootstrapUserRef.current = String(currentUserId);
+    void handleRealtimeReconnected();
+  }, [callSocketRef, channels.length, currentUserId, handleRealtimeReconnected]);
 
   const clearUnreadForChat = useCallback(
     ({ chatId, userId, email }: ChatRecord = {}) => {

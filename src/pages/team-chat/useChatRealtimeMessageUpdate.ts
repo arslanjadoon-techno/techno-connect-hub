@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { normalizeRealtimeMessage, resolveLocalChatKey } from "./chatMessageNormalization";
 import { getCachedChatMessages, saveCachedChatMessages } from "./chatMessageIndexedDb";
 import { mergeChatMessages } from "./chatMessageState";
+import { getChatStateKeys } from "./chatConversationKeys";
 import { getRealtimeConversationId, getRealtimeMessage } from "./chatRealtimePayload";
 
 export function useChatRealtimeMessageUpdate({
@@ -30,9 +31,7 @@ export function useChatRealtimeMessageUpdate({
       if (!normalizedMessage) return;
 
       const stateKeys = Array.from(
-        new Set(
-          [localKey, chatId, selectedChat?.id, selectedChat?.chatId].filter(Boolean).map(String),
-        ),
+        new Set([localKey, chatId, ...getChatStateKeys(selectedChat)].filter(Boolean).map(String)),
       );
 
       setMessagesByChat((previous: Record<string, any[]>) => {

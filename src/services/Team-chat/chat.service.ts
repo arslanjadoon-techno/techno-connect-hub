@@ -313,6 +313,13 @@ export const createGroupChatService = ({
   userIds: UserIdList;
 }) => api.post("/api/v1/chat/groups", { title, userIds }, CHAT_HEADERS);
 
+export const updateGroupConversationService = (chatId: ChatId, title: string) =>
+  api.patch(
+    `/api/v1/chat/${encodeURIComponent(chatId)}/group`,
+    { title },
+    CHAT_HEADERS,
+  );
+
 export const addGroupMembersService = (chatId: ChatId, userIds: UserIdList) =>
   api.post(`/api/v1/chat/${encodeURIComponent(chatId)}/members`, { userIds }, CHAT_HEADERS);
 

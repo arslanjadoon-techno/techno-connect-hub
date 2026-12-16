@@ -6,6 +6,10 @@ import {
   parseChatDate,
 } from "./chatHealper";
 import { dedupeConversationRecords, getConversationRecordId } from "./chatConversationKeys";
+import {
+  getMessageConversationId,
+  messageBelongsToChat,
+} from "./chatMessageNormalization";
 
 type ChatRecord = Record<string, any>;
 type MessageMap = Record<string, ChatRecord[]>;
@@ -15,6 +19,7 @@ export type ConversationIndexes = {
   buddyOrderByIdentity: ReadonlyMap<string, number>;
   directConversationByIdentity: ReadonlyMap<string, ChatRecord>;
   latestMessageByChatKey: ReadonlyMap<string, ChatRecord>;
+  latestMessageByConversationId: ReadonlyMap<string, ChatRecord>;
   peerByConversation: ReadonlyMap<ChatRecord, ChatRecord>;
 };
 
@@ -75,10 +80,17 @@ export function buildConversationIndexes({
   });
 
   const latestMessageByChatKey = new Map<string, ChatRecord>();
+  const latestMessageByConversationId = new Map<string, ChatRecord>();
   const setLatestMessage = (key: string, message: ChatRecord) => {
     const current = latestMessageByChatKey.get(key);
     if (!current || messageTime(message) > messageTime(current)) {
       latestMessageByChatKey.set(key, message);
+    }
+  };
+  const setLatestConversationMessage = (conversationId: string, message: ChatRecord) => {
+    const current = latestMessageByConversationId.get(conversationId);
+    if (!current || messageTime(message) > messageTime(current)) {
+      latestMessageByConversationId.set(conversationId, message);
     }
   };
   Object.entries(messagesByChat).forEach(([key, messages]) => {
@@ -86,6 +98,11 @@ export function buildConversationIndexes({
     (Array.isArray(messages) ? messages : []).forEach((message) => {
       setLatestMessage(key, message);
       if (normalizedKey !== key) setLatestMessage(normalizedKey, message);
+
+      const messageConversationId = getMessageConversationId(message);
+      if (messageConversationId) {
+        setLatestConversationMessage(messageConversationId, message);
+      }
     });
   });
 
@@ -94,6 +111,7 @@ export function buildConversationIndexes({
     buddyOrderByIdentity,
     directConversationByIdentity,
     latestMessageByChatKey,
+    latestMessageByConversationId,
     peerByConversation,
   };
 }
@@ -156,6 +174,11 @@ const toDirectRow = ({
   conversationIndexes: ConversationIndexes;
 }): ChatRecord => {
   const directId = conversationId(conversation) || buddy?.directConversationId || buddy?.chatId;
+  const peer =
+    (conversation ? conversationIndexes.peerByConversation.get(conversation) : undefined) ||
+    (conversation?.participants as ChatRecord[] | undefined)?.find(
+      (participant: ChatRecord) => !isCurrentUserRecord(participant),
+    );
   const cacheKeys = Array.from(
     new Set(
       [
@@ -170,27 +193,43 @@ const toDirectRow = ({
         .map(String),
     ),
   );
+  const directChatScope: ChatRecord = {
+    id: getBuddySendId(buddy) || getBuddySendId(peer),
+    directConversationId: directId || "",
+    chatId: directId || "",
+    type: "direct",
+    isDirect: true,
+  };
+  const belongsToDirectChat = (message: ChatRecord) =>
+    messageBelongsToChat(message, directChatScope);
   const storedLastMessages = [
     conversation?.lastMessage,
     conversation?.last_message,
     buddy?.lastMessage,
     buddy?.last_message,
-  ].filter(Boolean);
-  const cachedLastMessage = cacheKeys.reduce<ChatRecord | undefined>((latest, key) => {
-    const candidate =
-      conversationIndexes.latestMessageByChatKey.get(key) ||
-      conversationIndexes.latestMessageByChatKey.get(key.toLowerCase());
-    if (!candidate || (latest && messageTime(latest) >= messageTime(candidate))) return latest;
-    return candidate;
-  }, undefined);
+  ].filter((message): message is ChatRecord => Boolean(message) && belongsToDirectChat(message));
+  const canonicalCachedMessage = directId
+    ? conversationIndexes.latestMessageByConversationId.get(String(directId).toLowerCase())
+    : undefined;
+  const cachedLastMessage =
+    canonicalCachedMessage && belongsToDirectChat(canonicalCachedMessage)
+      ? canonicalCachedMessage
+      : cacheKeys.reduce<ChatRecord | undefined>((latest, key) => {
+          const candidate =
+            conversationIndexes.latestMessageByChatKey.get(key) ||
+            conversationIndexes.latestMessageByChatKey.get(key.toLowerCase());
+          if (
+            !candidate ||
+            !belongsToDirectChat(candidate) ||
+            (latest && messageTime(latest) >= messageTime(candidate))
+          ) {
+            return latest;
+          }
+          return candidate;
+        }, undefined);
   const latestMessage = [...storedLastMessages, cachedLastMessage]
     .filter(Boolean)
     .sort((first, second) => messageTime(second) - messageTime(first))[0];
-  const peer =
-    (conversation ? conversationIndexes.peerByConversation.get(conversation) : undefined) ||
-    (conversation?.participants as ChatRecord[] | undefined)?.find(
-      (participant: ChatRecord) => !isCurrentUserRecord(participant),
-    );
   const sender = conversation?.lastMessage?.sender || conversation?.last_message?.sender;
   const displayName =
     [peer, sender, buddy]

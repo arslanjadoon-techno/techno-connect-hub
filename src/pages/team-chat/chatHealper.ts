@@ -298,11 +298,11 @@ export const getChannelId = (channel: ChatRecord | null | undefined): ChatId =>
   "";
 
 export const getChannelName = (channel: ChatRecord | null | undefined): string | number =>
+  channel?.title ||
   channel?.name ||
   channel?.display_name ||
   channel?.groupName ||
   channel?.group_name ||
-  channel?.title ||
   getChannelId(channel) ||
   "Group";
 

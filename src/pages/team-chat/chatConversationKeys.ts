@@ -195,6 +195,12 @@ export const getChatStateKeys = (chat: ChatRecord | null | undefined): string[] 
         chat?.conversation_id,
         chat?.directConversationId,
         chat?.id,
+        chat?.raw?.chatId,
+        chat?.raw?.chat_id,
+        chat?.raw?.conversationId,
+        chat?.raw?.conversation_id,
+        chat?.raw?.directConversationId,
+        chat?.raw?.id,
       ]
         .filter(Boolean)
         .map(String),

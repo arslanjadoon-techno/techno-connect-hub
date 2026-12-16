@@ -69,6 +69,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
     onOpenChatMenu,
     onLeaveGroup,
     onDeleteGroup,
+    onRenameGroup,
     onRemoveGroupMember,
     onScheduleCall,
     onStartConversationCall,
@@ -426,6 +427,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           onCloseMenu={() => setGroupMenuAnchor(null)}
           onLeaveGroup={onLeaveGroup}
           onDeleteGroup={onDeleteGroup}
+          onRenameGroup={onRenameGroup}
           onTransferOwnership={onTransferOwnership}
           onRemoveMember={onRemoveGroupMember}
           isGroupAdmin={isGroupAdmin}

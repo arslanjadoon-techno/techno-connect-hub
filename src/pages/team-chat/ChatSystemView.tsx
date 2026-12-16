@@ -60,6 +60,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleForwardMessage,
     handleLeaveGroup,
     handlePinMessage,
+    handleRenameGroup,
     handleReaction,
     handleRemoveGroupMember,
     handleReplyToMessage,
@@ -272,6 +273,7 @@ export default function ChatSystemView(props: Record<string, any>) {
                 handleOTPRequest={handleOTPRequest}
                 onLeaveGroup={handleLeaveGroup}
                 onDeleteGroup={handleDeleteGroup}
+                onRenameGroup={handleRenameGroup}
                 onTransferOwnership={handleTransferOwnership}
                 onRemoveGroupMember={handleRemoveGroupMember}
                 inputValue={inputValue}

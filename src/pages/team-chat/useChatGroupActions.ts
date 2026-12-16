@@ -3,6 +3,7 @@ import {
   leaveGroupConversationService,
   removeGroupMemberService,
   transferGroupOwnershipService,
+  updateGroupConversationService,
   unmuteConversationService,
 } from "@/services/Team-chat/chat.service";
 import { getBuddySendId, getChannelId, normalizeChatError } from "./chatHealper";
@@ -71,11 +72,55 @@ export function useChatGroupActions({
 
       // Refresh in the background instead of blocking the dialog.
       void fetchChatData()
-        .catch((error) => {
+        .catch((error: unknown) => {
           console.error("[Transfer Ownership] Background refresh failed", error);
         });
     } catch (error) {
       console.error("[Transfer Ownership] API failed", error);
+      setSendError(normalizeChatError(error));
+      throw error;
+    }
+  };
+
+  const handleRenameGroup = async (chatId: any, title: string) => {
+    const nextTitle = String(title || "").trim();
+    if (!chatId || !nextTitle) {
+      const error = new Error("Group name is required.");
+      setSendError(error.message);
+      throw error;
+    }
+
+    try {
+      const response: any = await updateGroupConversationService(chatId, nextTitle);
+      const updatedConversation = response?.data?.data || response?.data || {};
+      const resolvedTitle = String(updatedConversation?.title || nextTitle).trim();
+
+      setChannels((previous: any[]) =>
+        previous.map((channel) => {
+          if (String(getChannelId(channel)) !== String(chatId)) return channel;
+          return {
+            ...channel,
+            title: resolvedTitle,
+            raw: { ...(channel.raw || {}), ...updatedConversation, title: resolvedTitle },
+          };
+        }),
+      );
+      setSelectedChat((previous: any) => {
+        if (!previous) return previous;
+        const ids = [previous.id, previous.chatId].filter(Boolean).map(String);
+        if (!ids.includes(String(chatId))) return previous;
+        return {
+          ...previous,
+          title: resolvedTitle,
+          raw: { ...(previous.raw || {}), ...updatedConversation, title: resolvedTitle },
+        };
+      });
+      setSendError("");
+
+      void fetchChatData().catch((error: unknown) => {
+        console.error("[Rename Group] Background refresh failed", error);
+      });
+    } catch (error) {
       setSendError(normalizeChatError(error));
       throw error;
     }
@@ -123,6 +168,7 @@ export function useChatGroupActions({
   return {
     handleLeaveGroup,
     handleDeleteGroup,
+    handleRenameGroup,
     handleTransferOwnership,
     handleRemoveGroupMember,
   };

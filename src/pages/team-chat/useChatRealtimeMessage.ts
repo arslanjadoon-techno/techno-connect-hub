@@ -11,7 +11,7 @@ import {
   normalizeRealtimeMessage,
   resolveLocalChatKey,
 } from "./chatMessageNormalization";
-import { getMessageTimestamp, isMessageReadByUser, messageMentionsUser } from "./ChatSystemUtils";
+import { isMessageReadByUser, messageMentionsUser } from "./ChatSystemUtils";
 import { areChatMessagesSame, getMessageClientId, mergeChatMessages } from "./chatMessageState";
 import { saveCachedChatMessages, updatePendingChatSend } from "./chatMessageIndexedDb";
 import { applyRememberedReceiptStatus } from "./chatReceiptStatus";
@@ -27,7 +27,7 @@ import {
   playMessageNotificationSound,
   showChatNotification,
 } from "./chatNotifications";
-import { updateConversationPreview } from "./chatConversationKeys";
+import { getChatStateKeys, updateConversationPreview } from "./chatConversationKeys";
 
 type ChatRecord = Record<string, any>;
 
@@ -43,7 +43,6 @@ type ChatRealtimeMessageOptions = {
   mutedChatIds: string[];
   mentionNotifications: boolean;
   handledRealtimeMessageKeysRef?: { current: Set<string> };
-  realtimeStartedAtRef: { current: number };
   selectedChat: ChatRecord | null;
   setChannels: (updater: any) => void;
   setBuddies: (updater: any) => void;
@@ -62,7 +61,6 @@ export function useChatRealtimeMessage({
   mutedChatIds,
   mentionNotifications,
   handledRealtimeMessageKeysRef,
-  realtimeStartedAtRef,
   selectedChat,
   setChannels,
   setBuddies,
@@ -154,23 +152,15 @@ export function useChatRealtimeMessage({
         messageKeysRef.current.add(realtimeMessageKey);
       }
 
-      const selectedChatIds = [
-        selectedChat?.id,
-        selectedChat?.chatId,
-        selectedChat?.raw?.id,
-        selectedChat?.raw?.chat_id,
-        selectedChat?.raw?.chatId,
-        selectedChat?.raw?.conversationId,
-        selectedChat?.raw?.conversation_id,
-      ]
-        .filter((value) => value !== undefined && value !== null && String(value).length > 0)
-        .map(String);
+      const selectedChatIds = getChatStateKeys(selectedChat);
 
-      const isActiveChat = selectedChatIds.includes(String(chatId));
+      const isActiveChat =
+        selectedChatIds.includes(String(chatId)) ||
+        (selectedChat?.type === "person" && String(localKey) === String(selectedChat.id));
 
       const chatKeys = Array.from(
         new Set(
-          [localKey, ...(isActiveChat ? [selectedChat?.id, selectedChat?.chatId] : [])]
+          [localKey, ...(isActiveChat ? selectedChatIds : [])]
             .filter((value) => value !== undefined && value !== null && String(value).length > 0)
             .map(String),
         ),
@@ -191,10 +181,6 @@ export function useChatRealtimeMessage({
       const isAlreadyLoaded =
         hasNormalizedMessageId &&
         existingMessages.some((item) => areChatMessagesSame(item, normalizedMessage));
-
-      const messageTimestamp = getMessageTimestamp(message);
-      const isNewSinceRealtimeStarted =
-        !messageTimestamp || messageTimestamp >= realtimeStartedAtRef.current;
 
       const isReadByCurrentUser = isMessageReadByUser(message, currentUserId, currentUserEmail);
       const isMentioned = messageMentionsUser(message, currentUserId, currentUserEmail);
@@ -321,7 +307,6 @@ export function useChatRealtimeMessage({
         !shouldTreatAsRead &&
         !isDoNotDisturb &&
         !isAlreadyLoaded &&
-        isNewSinceRealtimeStarted &&
         !isReadByCurrentUser;
 
       const shouldNotifyMention = shouldNotify && isMentioned && mentionNotifications;
@@ -375,7 +360,6 @@ export function useChatRealtimeMessage({
       mutedChatIds,
       mentionNotifications,
       messageKeysRef,
-      realtimeStartedAtRef,
       selectedChat,
       setChannels,
       setBuddies,

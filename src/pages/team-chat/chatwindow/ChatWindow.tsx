@@ -74,6 +74,7 @@ interface ChatWindowProps {
   }) => void | Promise<void>;
   onLeaveGroup?: (chatId: string | number) => void;
   onDeleteGroup?: (chatId: string | number) => Promise<void>;
+  onRenameGroup?: (chatId: string | number, title: string) => Promise<void>;
   onTransferOwnership?: (chatId: string | number, memberId: string | number) => Promise<void>;
   onRemoveGroupMember?: (chatId: string | number, memberId: string | number) => Promise<void>;
   onLoadOlderMessages?: () => void;
@@ -188,6 +189,7 @@ export default function ChatWindow({
   onStartGroupCall,
   onLeaveGroup,
   onDeleteGroup,
+  onRenameGroup,
   onTransferOwnership,
   onRemoveGroupMember,
   onLoadOlderMessages,
@@ -758,6 +760,7 @@ export default function ChatWindow({
           onOpenChatMenu,
           onLeaveGroup,
           onDeleteGroup,
+          onRenameGroup,
           onRemoveGroupMember,
           isGroupOwner,
           onScheduleCall,

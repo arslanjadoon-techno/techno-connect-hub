@@ -14,7 +14,6 @@ export function useChatPageState() {
   const loadingChatHistoryRef = useRef<Set<string>>(new Set());
   const handledRealtimeMessageKeysRef = useRef<Set<string>>(new Set());
   const chatClearVersionsRef = useRef<Map<string, number>>(new Map());
-  const realtimeStartedAtRef = useRef(Date.now());
 
   const [, setTab] = useState("conversations");
   const [libraryLoading, setLibraryLoading] = useState(false);
@@ -119,7 +118,6 @@ export function useChatPageState() {
     notesError,
     notesLoading,
     profileUser,
-    realtimeStartedAtRef,
     searchTerm,
     selectedChat,
     typingUsersByChat,

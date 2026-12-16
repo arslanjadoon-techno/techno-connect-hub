@@ -1,4 +1,5 @@
 import { getMessageTimestamp } from "./ChatSystemUtils";
+import { getChatStateKeys } from "./chatConversationKeys";
 
 export type ChatRecord = Record<string, any>;
 
@@ -39,15 +40,12 @@ const getMessageUpdatedAt = (message: ChatRecord): number => {
   const value = message?.updatedAt ?? message?.updated_at;
   if (!value) return 0;
 
-  const timestamp = Date.parse(String(value));
+  const timestamp = getMessageTimestamp({ createdAt: value });
   return Number.isFinite(timestamp) ? timestamp : 0;
 };
 
 export const getMessageClientId = (message: ChatRecord | null | undefined): string =>
-  nonEmptyString(
-    message?.clientMessageId ??
-      message?.client_message_id,
-  );
+  nonEmptyString(message?.clientMessageId ?? message?.client_message_id);
 
 export const getMessageServerId = (message: ChatRecord | null | undefined): string =>
   nonEmptyString(
@@ -176,13 +174,34 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
       );
       const firstAuthorId = String(first.message.authorId ?? first.message.author_id ?? "");
       const secondAuthorId = String(second.message.authorId ?? second.message.author_id ?? "");
+      const firstSendState = String(
+        first.message.sendState ?? first.message.send_state ?? "",
+      ).toLowerCase();
+      const secondSendState = String(
+        second.message.sendState ?? second.message.send_state ?? "",
+      ).toLowerCase();
+      const firstDeliveryStatus = String(
+        first.message.deliveryStatus ?? first.message.delivery_status ?? "",
+      ).toLowerCase();
+      const secondDeliveryStatus = String(
+        second.message.deliveryStatus ?? second.message.delivery_status ?? "",
+      ).toLowerCase();
+      const firstIsPending = ["pending", "sending", "retrying"].includes(
+        firstSendState || firstDeliveryStatus,
+      );
+      const secondIsPending = ["pending", "sending", "retrying"].includes(
+        secondSendState || secondDeliveryStatus,
+      );
 
-      // Concurrent sends can receive responses out of order. Keep messages
-      // submitted by the same client in submission order while still using
-      // server timestamps for all other messages.
+      // Keep only still-pending optimistic messages from the same sender in
+      // local submission order. Once a message is accepted, CreatedAt from
+      // the server is the canonical ordering value and must win over any
+      // client-only sequence metadata retained during reconciliation.
       if (
         firstAuthorId &&
         firstAuthorId === secondAuthorId &&
+        firstIsPending &&
+        secondIsPending &&
         Number.isFinite(firstClientSequence) &&
         Number.isFinite(secondClientSequence) &&
         firstClientSequence !== secondClientSequence
@@ -194,6 +213,16 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
         if (first.time === 0) return 1;
         if (second.time === 0) return -1;
         return first.time - second.time;
+      }
+
+      // CreatedAt has microsecond precision in the chat database, but use a
+      // deterministic server-ID tie-breaker for exact timestamp collisions.
+      const firstMessageId = getMessageServerId(first.message);
+      const secondMessageId = getMessageServerId(second.message);
+      const firstIsServerMessage = firstMessageId && !firstMessageId.startsWith("client-");
+      const secondIsServerMessage = secondMessageId && !secondMessageId.startsWith("client-");
+      if (firstIsServerMessage && secondIsServerMessage && firstMessageId !== secondMessageId) {
+        return firstMessageId.localeCompare(secondMessageId);
       }
 
       return first.index - second.index;
@@ -246,7 +275,7 @@ export function mergeChatMessages(...groups: ChatRecord[][]): ChatRecord[] {
 }
 
 export const getOptimisticMessageKeys = (selectedChat: ChatRecord | null | undefined): string[] =>
-  Array.from(new Set([selectedChat?.id, selectedChat?.chatId].filter(Boolean).map(String)));
+  getChatStateKeys(selectedChat);
 
 export const createClientMessageId = (): string =>
   `client-${globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`}`;

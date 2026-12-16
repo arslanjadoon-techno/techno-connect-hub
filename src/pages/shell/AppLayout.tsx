@@ -15,6 +15,17 @@ import { API_BASE_URL } from "@/lib/config";
 import { getToken } from "@/lib/api/client";
 import type { AppNotification } from "@/lib/types";
 import { getNotificationLink } from "./notificationUtils";
+import { parseChatDate } from "../team-chat/chatHealper";
+
+const getNotificationTimestamp = (value: string | number | Date | null | undefined): number => {
+  const timestamp = parseChatDate(value).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
+};
+
+const formatNotificationDate = (value: string): string => {
+  const date = parseChatDate(value);
+  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+};
 
 export default function AppLayout() {
   const { user } = useAuth();
@@ -105,7 +116,8 @@ export default function AppLayout() {
       const merged = [...serverNotifications, ...realtimeOnly]
         .sort(
           (left: any, right: any) =>
-            new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime(),
+            getNotificationTimestamp(right.createdAt) - getNotificationTimestamp(left.createdAt) ||
+            String(right.id).localeCompare(String(left.id)),
         )
         .slice(0, 100);
       notificationsRef.current = merged;
@@ -241,7 +253,7 @@ export default function AppLayout() {
                               <div className="font-medium">{n.title}</div>
                               <div className="text-xs text-muted-foreground">{n.body}</div>
                               <div className="mt-0.5 text-[10px] text-muted-foreground">
-                                {new Date(n.createdAt).toLocaleString()}
+                                {formatNotificationDate(n.createdAt)}
                               </div>
                             </div>
                           </button>

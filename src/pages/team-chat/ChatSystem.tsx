@@ -99,7 +99,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     notesError,
     notesLoading,
     profileUser,
-    realtimeStartedAtRef,
     searchTerm,
     selectedChat,
     typingUsersByChat,
@@ -301,16 +300,21 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setSendError,
   });
 
-  const { handleLeaveGroup, handleDeleteGroup, handleTransferOwnership, handleRemoveGroupMember } =
-    useChatGroupActions({
-      setChannels,
-      setMessagesByChat,
-      setMutedChatIds,
-      setSelectedChat,
-      setSendError,
-      navigate,
-      fetchChatData,
-    });
+  const {
+    handleLeaveGroup,
+    handleDeleteGroup,
+    handleRenameGroup,
+    handleTransferOwnership,
+    handleRemoveGroupMember,
+  } = useChatGroupActions({
+    setChannels,
+    setMessagesByChat,
+    setMutedChatIds,
+    setSelectedChat,
+    setSendError,
+    navigate,
+    fetchChatData,
+  });
 
   const { filteredItems } = useChatLifecycle({
     conversationItems,
@@ -550,6 +554,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         handleForwardMessage,
         handleLeaveGroup,
         handleDeleteGroup,
+        handleRenameGroup,
         handlePinMessage,
         handleReaction,
         handleRemoveGroupMember,

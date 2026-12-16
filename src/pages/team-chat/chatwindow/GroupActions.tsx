@@ -7,6 +7,7 @@ import {
   Info,
   Loader2,
   LogOut,
+  Pencil,
   Trash2,
   UserMinus,
   Users,
@@ -23,7 +24,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
-import { getBuddyEmail, getBuddyName, getBuddySendId, getImageUrl } from "../chatHealper";
+import {
+  getBuddyEmail,
+  getBuddyName,
+  getBuddySendId,
+  getImageUrl,
+  normalizeChatError,
+} from "../chatHealper";
 
 type Person = Record<string, any>;
 interface GroupActionsProps {
@@ -39,6 +46,7 @@ interface GroupActionsProps {
   onCloseMenu?: () => void;
   onLeaveGroup?: (id: string | number) => void;
   onDeleteGroup?: (id: string | number) => Promise<void>;
+  onRenameGroup?: (chatId: string | number, title: string) => Promise<void>;
   onTransferOwnership?: (chatId: string | number, memberId: string | number) => Promise<void>;
   onRemoveMember?: (chatId: string | number, memberId: string | number) => Promise<void>;
   onOpenInfo?: () => void;
@@ -145,6 +153,7 @@ export default function GroupActions({
   onCloseMenu,
   onLeaveGroup,
   onDeleteGroup,
+  onRenameGroup,
   onTransferOwnership,
   onRemoveMember,
   onOpenInfo,
@@ -166,6 +175,10 @@ export default function GroupActions({
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [renameOpen, setRenameOpen] = useState(false);
+  const [renameTitle, setRenameTitle] = useState("");
+  const [renameError, setRenameError] = useState("");
+  const [renaming, setRenaming] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -196,6 +209,31 @@ export default function GroupActions({
   if (!selectedChat) return null;
   const closeMenu = () => onCloseMenu?.();
   const memberId = (member: Person) => getBuddySendId(member) || getBuddyEmail(member);
+  const openRenameDialog = () => {
+    setRenameTitle(String(selectedChat.title || ""));
+    setRenameError("");
+    closeMenu();
+    setRenameOpen(true);
+  };
+  const saveRename = async () => {
+    if (!onRenameGroup || renaming) return;
+    const title = renameTitle.trim();
+    if (!title) {
+      setRenameError("Group name is required.");
+      return;
+    }
+
+    setRenaming(true);
+    setRenameError("");
+    try {
+      await onRenameGroup(selectedChat.id, title);
+      setRenameOpen(false);
+    } catch (error) {
+      setRenameError(normalizeChatError(error));
+    } finally {
+      setRenaming(false);
+    }
+  };
   return (
     <>
       <div
@@ -211,6 +249,9 @@ export default function GroupActions({
             onOpenInfo?.();
           }}
         />
+        {isGroupAdmin && (
+          <Action icon={Pencil} label="Edit group name" onClick={openRenameDialog} />
+        )}
         <Action
           icon={isGroupMuted ? Volume2 : VolumeX}
           label={isGroupMuted ? "Unmute notifications" : "Mute notifications"}
@@ -286,7 +327,6 @@ export default function GroupActions({
                   member.is_admin ||
                   member.isOwner ||
                   member.is_owner ||
-                  String(getBuddyEmail(member)).toLowerCase() === "admin@techno.com" ||
                   ["owner", "admin", "administrator"].includes(
                     String(
                       member.conversationRole ||
@@ -309,6 +349,57 @@ export default function GroupActions({
           <DialogFooter>
             <Button variant="ghost" onClick={onCloseInfo}>
               Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={isGroupAdmin && renameOpen}
+        onOpenChange={(value) => {
+          if (renaming) return;
+          setRenameOpen(value);
+          if (!value) setRenameError("");
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit group name</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <label htmlFor="group-name" className="text-sm text-foreground">
+              Group name
+            </label>
+            <input
+              id="group-name"
+              autoFocus
+              maxLength={80}
+              value={renameTitle}
+              onChange={(event) => setRenameTitle(event.target.value)}
+              className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            />
+            {renameError && (
+              <p role="alert" className="text-sm text-destructive">
+                {renameError}
+              </p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="ghost"
+              disabled={renaming}
+              onClick={() => setRenameOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button disabled={renaming || !renameTitle.trim()} onClick={() => void saveRename()}>
+              {renaming ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save"
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
