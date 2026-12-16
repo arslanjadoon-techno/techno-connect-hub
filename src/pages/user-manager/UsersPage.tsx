@@ -22,7 +22,9 @@ import {
   districtsService,
   storesService,
   departmentsService,
+  usersService,
 } from "@/services/user-manager";
+import { exportToCsv } from "@/lib/excel-export";
 import { useAuth } from "@/lib/auth";
 import { toast } from "sonner";
 import {
@@ -35,6 +37,7 @@ import {
   Eye,
   EyeOff,
   MapPin,
+  Download,
 } from "lucide-react";
 import { getUserAvatarColor } from "./user-colors";
 
@@ -97,6 +100,7 @@ function UsersPage() {
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
 
@@ -291,6 +295,72 @@ function UsersPage() {
     );
   }, [dynamicDepts, mainDeptSearch]);
 
+  const handleExportCsv = async () => {
+    try {
+      setExportingCsv(true);
+      const rawUsers = await usersService.getAllForExport({
+        department: deptFilter !== "all" ? deptFilter : undefined,
+        portal: portalFilter !== "all" ? portalFilter : undefined,
+        search: searchQuery.trim() || undefined,
+      });
+
+      if (!rawUsers.length) {
+        toast.info("No users found to export.");
+        return;
+      }
+
+      const exportRows = rawUsers.map((bu) => {
+        const mapped = mapBackendToFrontendUser(bu);
+        return {
+          fullName: mapped.fullName || "",
+          email: mapped.email || "",
+          phone: mapped.phone === "—" ? "" : mapped.phone || "",
+          department: mapped.department === "—" ? "" : mapped.department || "",
+          manager: mapped.manager?.fullName || "Top-level",
+          userManager: mapped.allowedUserManagement ? "Yes" : "No",
+          status: mapped.active ? "Active" : "Inactive",
+        };
+      });
+
+      const columns = [
+        "fullName",
+        "email",
+        "phone",
+        "department",
+        "manager",
+        "userManager",
+        "status",
+      ];
+      const headerMap: Record<string, string> = {
+        fullName: "Name",
+        email: "Email / NTID",
+        phone: "Phone",
+        department: "Department",
+        manager: "Manager",
+        userManager: "User Manager",
+        status: "Status",
+      };
+
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const deptSlug =
+        deptFilter !== "all"
+          ? `-${deptFilter
+              .toLowerCase()
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-|-$/g, "")}`
+          : "";
+
+      exportToCsv(exportRows, columns, headerMap, {
+        fileName: `users${deptSlug}-${dateStamp}`,
+      });
+      toast.success(`Exported ${exportRows.length} user(s) to CSV.`);
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to export users to CSV.");
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
   const getPortalColor = (name: string) => {
     const colors: Record<string, string> = {
       ticketing:
@@ -340,6 +410,21 @@ function UsersPage() {
           serverSearch={Boolean(searchQuery.trim())}
           isSearching={isSearchingUsers}
           createLabel="Add user"
+          headerActions={
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportCsv}
+              disabled={exportingCsv || loading || isSearchingUsers || totalRecords === 0}
+            >
+              {exportingCsv ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="mr-1.5 h-4 w-4" />
+              )}
+              {exportingCsv ? "Exporting..." : "Export to CSV"}
+            </Button>
+          }
           extraToolbar={
             <div className="flex items-end gap-3 pb-0.5">
               <div className="relative flex flex-col pt-2.5">

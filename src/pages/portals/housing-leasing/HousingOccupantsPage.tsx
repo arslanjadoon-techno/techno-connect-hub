@@ -20,7 +20,9 @@ import {
   type HousingOccupant,
 } from "@/services/portals/housing-leasing";
 import { usersService } from "@/services/user-manager/users.service";
-import type { BackendUser } from "@/lib/api/client";
+import { usersApi } from "@/lib/api/client";
+import type { BackendUser, ManagerCandidate, House } from "@/lib/api/client";
+import { housesService } from "@/services/portals/commission";
 import { useCanShow, useCanWrite } from "@/lib/housing-leasing-permissions";
 import { exportToExcel } from "@/lib/excel-export";
 
@@ -64,8 +66,12 @@ export default function HousingOccupantsPage() {
     new Date().toISOString().slice(0, 10),
   );
   const [newOccupantRemarks, setNewOccupantRemarks] = useState("");
-  const [newOccupantIsPoc, setNewOccupantIsPoc] = useState(false);
+  const [newOccupantPocUserId, setNewOccupantPocUserId] = useState("");
   const [savingOccupant, setSavingOccupant] = useState(false);
+  const [houses, setHouses] = useState<House[]>([]);
+  const [managersByMarket, setManagersByMarket] = useState<Map<number, ManagerCandidate[]>>(
+    new Map(),
+  );
   const [togglingPocId, setTogglingPocId] = useState<number | null>(null);
   const [shiftingOccupantId, setShiftingOccupantId] = useState<number | null>(null);
   const [shiftTargetUnitId, setShiftTargetUnitId] = useState("");
@@ -86,6 +92,47 @@ export default function HousingOccupantsPage() {
     return map;
   }, [allLeases]);
 
+  const marketIdByUnitId = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const h of houses) map.set(h.id, h.marketId);
+    return map;
+  }, [houses]);
+
+  useEffect(() => {
+    housesService
+      .getAll()
+      .then((res) => setHouses(res.success ? res.data : []))
+      .catch((error) => console.error("Error loading houses:", error));
+  }, []);
+
+  // Market managers are fetched per market (not per house) and cached, since
+  // several houses can share a market - see GetMarketManagers / users/market-managers.
+  useEffect(() => {
+    const marketIds = Array.from(
+      new Set(
+        selectedUnitIds
+          .map((id) => marketIdByUnitId.get(id))
+          .filter((v): v is number => v != null),
+      ),
+    );
+    const missing = marketIds.filter((id) => !managersByMarket.has(id));
+    if (missing.length === 0) return;
+    Promise.all(
+      missing.map((id) =>
+        usersApi
+          .getMarketManagers(id)
+          .then((res) => [id, res.data ?? []] as [number, ManagerCandidate[]])
+          .catch(() => [id, []] as [number, ManagerCandidate[]]),
+      ),
+    ).then((entries) => {
+      setManagersByMarket((prev) => {
+        const next = new Map(prev);
+        for (const [id, list] of entries) next.set(id, list);
+        return next;
+      });
+    });
+  }, [selectedUnitIds, marketIdByUnitId, managersByMarket]);
+
   const filteredOccupants = occupants.filter((o) => {
     if (statusFilter === "All") return true;
     const isActive = o.moveOutDate == null;
@@ -100,7 +147,7 @@ export default function HousingOccupantsPage() {
         email: o.employeeEmail ?? "",
         empId: o.userId,
         phone: o.employeePhone ?? "",
-        poc: o.isPointOfContact ? "Yes" : "No",
+        poc: o.pointOfContactName ?? "—",
         moveIn: o.moveInDate?.slice(0, 10) ?? "",
         moveOut: o.moveOutDate?.slice(0, 10) ?? "",
         status: o.status ?? (o.moveOutDate == null ? "Active" : "Moved Out"),
@@ -192,7 +239,7 @@ export default function HousingOccupantsPage() {
     setSelectedEmployee(null);
     setNewOccupantMoveIn(new Date().toISOString().slice(0, 10));
     setNewOccupantRemarks("");
-    setNewOccupantIsPoc(false);
+    setNewOccupantPocUserId("");
   };
 
   const startAddOccupant = () => {
@@ -213,7 +260,7 @@ export default function HousingOccupantsPage() {
         userId: selectedEmployee.id,
         moveInDate: newOccupantMoveIn,
         remarks: newOccupantRemarks || null,
-        isPointOfContact: newOccupantIsPoc,
+        pointOfContactUserId: newOccupantPocUserId ? Number(newOccupantPocUserId) : null,
       });
       toast.success(`${selectedEmployee.fullName} added as an occupant.`);
       resetAddOccupantForm();
@@ -274,15 +321,24 @@ export default function HousingOccupantsPage() {
     }
   };
 
-  const handleTogglePoc = async (occupant: HousingOccupant) => {
+  const handleSetPoc = async (occupant: HousingOccupant, managerUserId: string) => {
     setTogglingPocId(occupant.id);
+    const pointOfContactUserId = managerUserId ? Number(managerUserId) : null;
     try {
       await housingLeasingService.setHousingOccupantPointOfContact({
         occupantId: occupant.id,
-        isPointOfContact: !occupant.isPointOfContact,
+        pointOfContactUserId,
       });
+      const marketId = marketIdByUnitId.get(occupant.unitId);
+      const managerName = marketId
+        ? managersByMarket.get(marketId)?.find((m) => m.id === pointOfContactUserId)?.fullName
+        : undefined;
       setOccupants((prev) =>
-        prev.map((o) => (o.id === occupant.id ? { ...o, isPointOfContact: !o.isPointOfContact } : o)),
+        prev.map((o) =>
+          o.id === occupant.id
+            ? { ...o, pointOfContactUserId, pointOfContactName: managerName ?? null }
+            : o,
+        ),
       );
     } catch (error) {
       toast.error((error as Error).message || "Failed to update Point of Contact.");
@@ -466,15 +522,28 @@ export default function HousingOccupantsPage() {
                   Point of Contact
                 </div>
                 <Select
-                  value={newOccupantIsPoc ? "Yes" : "No"}
-                  onValueChange={(v) => setNewOccupantIsPoc(v === "Yes")}
+                  value={newOccupantPocUserId}
+                  onValueChange={setNewOccupantPocUserId}
+                  disabled={!addTargetUnitId}
                 >
-                  <SelectTrigger className="h-9 w-32">
-                    <SelectValue />
+                  <SelectTrigger className="h-9 w-56">
+                    <SelectValue placeholder="Select a market manager" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="Yes">Yes</SelectItem>
-                    <SelectItem value="No">No</SelectItem>
+                    {(managersByMarket.get(marketIdByUnitId.get(Number(addTargetUnitId)) ?? -1) ?? [])
+                      .length === 0 ? (
+                      <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                        No market managers found for this house's market.
+                      </div>
+                    ) : (
+                      (managersByMarket.get(marketIdByUnitId.get(Number(addTargetUnitId)) ?? -1) ?? []).map(
+                        (m) => (
+                          <SelectItem key={m.id} value={String(m.id)}>
+                            {m.fullName}
+                          </SelectItem>
+                        ),
+                      )
+                    )}
                   </SelectContent>
                 </Select>
               </div>
@@ -535,20 +604,25 @@ export default function HousingOccupantsPage() {
                           <td className="px-3 py-2">
                             {canWriteOccupants ? (
                               <Select
-                                value={o.isPointOfContact ? "Yes" : "No"}
-                                onValueChange={() => handleTogglePoc(o)}
+                                value={o.pointOfContactUserId ? String(o.pointOfContactUserId) : ""}
+                                onValueChange={(v) => handleSetPoc(o, v)}
                                 disabled={togglingPocId === o.id}
                               >
-                                <SelectTrigger className="h-8 w-20">
-                                  <SelectValue />
+                                <SelectTrigger className="h-8 w-40">
+                                  <SelectValue placeholder="—" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="Yes">Yes</SelectItem>
-                                  <SelectItem value="No">No</SelectItem>
+                                  {(managersByMarket.get(marketIdByUnitId.get(o.unitId) ?? -1) ?? []).map(
+                                    (m) => (
+                                      <SelectItem key={m.id} value={String(m.id)}>
+                                        {m.fullName}
+                                      </SelectItem>
+                                    ),
+                                  )}
                                 </SelectContent>
                               </Select>
                             ) : (
-                              <span className="text-sm">{o.isPointOfContact ? "Yes" : "No"}</span>
+                              <span className="text-sm">{o.pointOfContactName ?? "—"}</span>
                             )}
                           </td>
                           <td className="whitespace-nowrap px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>

@@ -5,9 +5,19 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Clock, Loader2 } from "lucide-react";
 import { housingLeasingService, type HousingLeaseRecord } from "@/services/portals/housing-leasing";
+import { housesService } from "@/services/portals/commission";
+
+interface House {
+  id: number;
+  address: string;
+  number: string;
+}
 
 interface LeaseWithDaysLeft extends HousingLeaseRecord {
   daysLeft: number;
+  code: string;
+  address: string;
+  rent: number | null;
 }
 
 const getDaysLeft = (date: string) => {
@@ -41,7 +51,12 @@ const TABS = [
 
 type TabKey = (typeof TABS)[number]["key"];
 
-function groupLeases(list: HousingLeaseRecord[]): Record<TabKey, LeaseWithDaysLeft[]> {
+function groupLeases(
+  list: HousingLeaseRecord[],
+  codeByUnitId: Map<number, string>,
+  addressByUnitId: Map<number, string>,
+  rentByUnitId: Map<number, number>,
+): Record<TabKey, LeaseWithDaysLeft[]> {
   const groups: Record<TabKey, LeaseWithDaysLeft[]> = {
     critical: [],
     high: [],
@@ -53,7 +68,13 @@ function groupLeases(list: HousingLeaseRecord[]): Record<TabKey, LeaseWithDaysLe
     if (!date) continue;
     const days = getDaysLeft(date);
     if (days < 0 && item.lease_Term?.toLowerCase() === "month to month") continue;
-    const lease: LeaseWithDaysLeft = { ...item, daysLeft: days };
+    const lease: LeaseWithDaysLeft = {
+      ...item,
+      daysLeft: days,
+      code: (item.unitId != null && codeByUnitId.get(item.unitId)) || item.unitName || "—",
+      address: (item.unitId != null && addressByUnitId.get(item.unitId)) || item.address || "—",
+      rent: (item.unitId != null ? rentByUnitId.get(item.unitId) : undefined) ?? null,
+    };
     if (days <= 30) groups.critical.push(lease);
     else if (days <= 90) groups.high.push(lease);
     else if (days <= 180) groups.medium.push(lease);
@@ -65,14 +86,39 @@ function groupLeases(list: HousingLeaseRecord[]): Record<TabKey, LeaseWithDaysLe
 export default function HousingLeaseExpiryBreakdownPage() {
   const navigate = useNavigate();
   const [leases, setLeases] = useState<HousingLeaseRecord[]>([]);
+  const [houses, setHouses] = useState<House[]>([]);
+  const [rentByUnitId, setRentByUnitId] = useState<Map<number, number>>(new Map());
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<TabKey>("critical");
 
   useEffect(() => {
     let active = true;
-    housingLeasingService
-      .getAllHousingLeasing()
-      .then((data) => active && setLeases(data))
+    Promise.all([
+      housingLeasingService.getAllHousingLeasing(),
+      housesService.getAll().then((res) => (res.success ? res.data : [])).catch(() => []),
+      housingLeasingService.getAllLeaseRentAgreements().catch(() => []),
+    ])
+      .then(([leaseData, houseData, agreements]) => {
+        if (!active) return;
+        setLeases(leaseData);
+        setHouses(houseData as House[]);
+        const latestByUnit = new Map<number, { startDate: string; monthlyRent: number | null }>();
+        for (const a of agreements) {
+          if (a.unitId == null) continue;
+          const existing = latestByUnit.get(a.unitId);
+          if (!existing || new Date(a.startDate ?? 0) > new Date(existing.startDate)) {
+            latestByUnit.set(a.unitId, {
+              startDate: a.startDate ?? "",
+              monthlyRent: a.monthlyRent ?? null,
+            });
+          }
+        }
+        const rentMap = new Map<number, number>();
+        for (const [unitId, v] of latestByUnit) {
+          if (v.monthlyRent != null) rentMap.set(unitId, v.monthlyRent);
+        }
+        setRentByUnitId(rentMap);
+      })
       .catch((err) => console.error("HousingLeaseExpiryBreakdownPage:", err))
       .finally(() => active && setLoading(false));
     return () => {
@@ -80,7 +126,21 @@ export default function HousingLeaseExpiryBreakdownPage() {
     };
   }, []);
 
-  const groups = useMemo(() => groupLeases(leases), [leases]);
+  const codeByUnitId = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const h of houses) map.set(h.id, h.number || h.address || `#${h.id}`);
+    return map;
+  }, [houses]);
+  const addressByUnitId = useMemo(() => {
+    const map = new Map<number, string>();
+    for (const h of houses) map.set(h.id, h.address || "—");
+    return map;
+  }, [houses]);
+
+  const groups = useMemo(
+    () => groupLeases(leases, codeByUnitId, addressByUnitId, rentByUnitId),
+    [leases, codeByUnitId, addressByUnitId, rentByUnitId],
+  );
   const selectedList = useMemo(
     () => [...groups[selected]].sort((a, b) => a.daysLeft - b.daysLeft),
     [groups, selected],
@@ -130,7 +190,18 @@ export default function HousingLeaseExpiryBreakdownPage() {
           <table className="w-full text-sm">
             <thead className="bg-muted/50">
               <tr>
-                {["Unit Name", "Market", "Expiry Date", "Days Left", "Action"].map((h) => (
+                {[
+                  "Code",
+                  "Market",
+                  "Address",
+                  "Rent",
+                  "Deposit",
+                  "Last Month Deposit",
+                  "Lease Start Date",
+                  "Lease End Date",
+                  "Days Left",
+                  "Action",
+                ].map((h) => (
                   <th
                     key={h}
                     className="whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold text-muted-foreground"
@@ -143,15 +214,26 @@ export default function HousingLeaseExpiryBreakdownPage() {
             <tbody className="divide-y">
               {selectedList.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={10} className="py-12 text-center text-sm text-muted-foreground">
                     No leases in this category
                   </td>
                 </tr>
               ) : (
                 selectedList.map((row, i) => (
                   <tr key={i} className="hover:bg-muted/30">
-                    <td className="px-3 py-2 capitalize">{row.unitName?.toLowerCase() ?? "—"}</td>
+                    <td className="px-3 py-2">{row.code}</td>
                     <td className="px-3 py-2 capitalize">{row.marketName?.toLowerCase() ?? "—"}</td>
+                    <td className="px-3 py-2">{row.address}</td>
+                    <td className="px-3 py-2">{row.rent != null ? `$${row.rent}` : "—"}</td>
+                    <td className="px-3 py-2">
+                      {row.security_deposit != null ? `$${row.security_deposit}` : "—"}
+                    </td>
+                    <td className="px-3 py-2">
+                      {row.lastMonthRentDeposit != null ? `$${row.lastMonthRentDeposit}` : "—"}
+                    </td>
+                    <td className="px-3 py-2">
+                      {row.start_Date ? new Date(row.start_Date).toLocaleDateString() : "—"}
+                    </td>
                     <td className="px-3 py-2">
                       {new Date(row.expiry_Due || row.createdAt || "").toLocaleDateString()}
                     </td>

@@ -46,6 +46,7 @@ interface CrudPageProps<T> {
   renderForm: (initial: T | null, close: () => void) => ReactNode;
   onDelete: (row: T) => void;
   createLabel?: string;
+  headerActions?: ReactNode;
   extraToolbar?: ReactNode;
   pageSize?: number;
   isSaving?: boolean;
@@ -89,6 +90,7 @@ export function CrudPage<T>({
   renderForm,
   onDelete,
   createLabel = "Add new",
+  headerActions,
   extraToolbar,
   pageSize = 10,
   isSaving = false,
@@ -277,30 +279,33 @@ export function CrudPage<T>({
           {title && <h1 className="font-display text-2xl font-semibold">{title}</h1>}
           {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
         </div>
-        <Dialog
-          open={open}
-          onOpenChange={(o) => {
-            if (isSaving) return;
-            setOpen(o);
-            if (!o) setEditing(null);
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button onClick={() => setEditing(null)}>
-              <Plus className="mr-1 h-4 w-4" /> {createLabel}
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="max-w-lg" onCloseAutoFocus={(e) => e.preventDefault()}>
-            <DialogHeader>
-              <DialogTitle>{editing ? "Edit" : createLabel}</DialogTitle>
-            </DialogHeader>
-            {renderForm(editing, () => {
-              setOpen(false);
-              setEditing(null);
-            })}
-            <DialogFooter />
-          </DialogContent>
-        </Dialog>
+        <div className="flex flex-wrap items-center gap-2">
+          {headerActions}
+          <Dialog
+            open={open}
+            onOpenChange={(o) => {
+              if (isSaving) return;
+              setOpen(o);
+              if (!o) setEditing(null);
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button onClick={() => setEditing(null)}>
+                <Plus className="mr-1 h-4 w-4" /> {createLabel}
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-lg" onCloseAutoFocus={(e) => e.preventDefault()}>
+              <DialogHeader>
+                <DialogTitle>{editing ? "Edit" : createLabel}</DialogTitle>
+              </DialogHeader>
+              {renderForm(editing, () => {
+                setOpen(false);
+                setEditing(null);
+              })}
+              <DialogFooter />
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       {extraToolbar && <div className="flex flex-wrap items-center gap-3">{extraToolbar}</div>}

@@ -181,6 +181,7 @@ export const RECON_DATA_PAGES = {
       { key: "credit", header: "Credit", kind: "money" },
       { key: "debit", header: "Debit", kind: "money" },
       { key: "description", header: "Description" },
+      { key: "status", header: "Status" },
     ],
   },
   clover: {
@@ -250,6 +251,7 @@ export default function ReconDataPage() {
   const [search, setSearch] = useState("");
   const [marketFilter, setMarketFilter] = useState("all");
   const [storeFilter, setStoreFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [storePickerOpen, setStorePickerOpen] = useState(false);
   const { dateRange, setDateRange } = useReconDateRange();
   const [deleteCount, setDeleteCount] = useState<number | null>(null);
@@ -261,7 +263,7 @@ export default function ReconDataPage() {
     try {
       setLoading(true);
       const data = await reconAdminService.getRecords(config.path, formatApiDate(dateRange.from), formatApiDate(dateRange.to ?? dateRange.from));
-      setRows(data);
+      setRows(data.map((r) => ("isVerified" in r ? { ...r, status: r.isVerified === true ? "Verified" : r.isVerified === false ? "Unverified" : "" } : r)));
     } catch (error) {
       setRows([]);
       toast.error(error instanceof Error ? error.message : `Failed to load ${config.title}.`);
@@ -278,6 +280,7 @@ export default function ReconDataPage() {
     setSearch("");
     setMarketFilter("all");
     setStoreFilter("all");
+    setStatusFilter("all");
   }, [config]);
 
   useEffect(() => {
@@ -296,16 +299,19 @@ export default function ReconDataPage() {
     return rows.filter((row) => {
       if (marketFilter !== "all" && String(row.market ?? "") !== marketFilter) return false;
       if (storeFilter !== "all" && String(row[storeKey] ?? "").trim().toUpperCase() !== storeFilter) return false;
+      if (statusFilter !== "all" && row.status !== statusFilter) return false;
       if (!q) return true;
       return config.columns.some((c) => formatValue(row[c.key], c.kind).toLowerCase().includes(q));
     });
-  }, [rows, search, marketFilter, storeFilter, storeKey, config]);
+  }, [rows, search, marketFilter, storeFilter, statusFilter, storeKey, config]);
+  const hasStatus = config.columns.some((c) => c.key === "status");
+  const statusCount = (status: string) => rows.filter((r) => r.status === status).length;
 
   const columns: Column<Record<string, unknown>>[] = config.columns.map((c) => ({
     key: c.key,
     header: c.header,
     className: c.kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
-    accessor: (r) => formatValue(r[c.key], c.kind) || "—",
+    accessor: (r) => (c.key === "status" && r.status ? <span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.status === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>{String(r.status)}</span> : formatValue(r[c.key], c.kind) || "—"),
     sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
   }));
 
@@ -395,6 +401,18 @@ export default function ReconDataPage() {
                   {market}
                 </SelectItem>
               ))}
+            </SelectContent>
+          </Select>
+        )}
+        {hasStatus && (
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="h-9 w-48">
+              <SelectValue placeholder="Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All status</SelectItem>
+              <SelectItem value="Verified">Verified ({statusCount("Verified")})</SelectItem>
+              <SelectItem value="Unverified">Unverified ({statusCount("Unverified")})</SelectItem>
             </SelectContent>
           </Select>
         )}
