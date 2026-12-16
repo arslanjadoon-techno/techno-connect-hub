@@ -359,6 +359,7 @@ export const RECON_API_PATHS = {
   uploadFile: "/api/recon/UploadFile",
   getRecon: "/api/recon/GetRecon",
   getStoreWise: "/api/recon/GetStoreWise",
+  getReconDashboard: "/api/recon/GetReconDashboard",
   saveReconAdjustment: "/api/recon/SaveReconAdjustment",
   getReconManualAdjustments: "/api/recon/GetReconManualAdjustments",
   getCardPointBankRtpos: "/api/recon/GetCardPointBankRtpos",

@@ -7,6 +7,7 @@ import type {
   ReconUser,
   ReconAdjustmentDetail,
   ReconAdjustmentDetailRequest,
+  ReconDashboard,
   ReconFileType,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
@@ -176,6 +177,11 @@ export class ReconAdminService {
   async getMappingTypes(): Promise<ReconMappingType[]> {
     const response = await this.http.get<ReconMappingType[]>(RECON_API_PATHS.getMappingTypes);
     return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async getReconDashboard(type: "Cash" | "Card", fromDate: string, toDate: string, market?: string, storeCode?: string, stores?: string): Promise<ReconDashboard> {
+    const response = await this.http.get<ReconDashboard>(RECON_API_PATHS.getReconDashboard, { type, fromDate, toDate, ...(market ? { market } : {}), ...(storeCode ? { storeCode } : {}), ...(stores ? { stores } : {}) });
+    return response.data;
   }
 
   async getReconSettings(): Promise<ReconSetting[]> {
