@@ -7,12 +7,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { reconAdminService, type ReconAccessTypes, type ReconUser } from "@/services/portals/recon";
 import { cn } from "@/lib/utils";
-import { Check, ChevronsUpDown, Loader2, RotateCcw, Save, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronsUpDown, Loader2, LockKeyhole, RotateCcw, Save, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { PAGE_ITEMS, ReconAccess, ReconPage, SALES_RECON_PAGE_IDS } from "./useReconAccess";
 import { FIELD_TYPE_IDS } from "./salesReconConfig";
 import { SalesReconAccessDialog, VIEWS, accessKey } from "./components/SalesReconAccessDialog";
 import { PageItemAccessDialog } from "./components/PageItemAccessDialog";
+import { ReconLockDialog } from "./components/ReconLockDialog";
 
 const SALES_ACTIONS: number[] = [ReconAccess.View, ReconAccess.Edit];
 
@@ -122,6 +123,7 @@ export default function ReconAccessPage() {
     }
   };
 
+  const [lockOpen, setLockOpen] = useState(false);
   const readOnly = !user || user.isAdmin || loading;
 
   return (
@@ -134,6 +136,8 @@ export default function ReconAccessPage() {
           <h1 className="font-display text-xl font-semibold">Access Management</h1>
           <p className="text-sm text-muted-foreground">Choose which Recon pages and actions each user can use</p>
         </div>
+        <Button variant="outline" size="sm" className="ml-auto" onClick={() => setLockOpen(true)}><LockKeyhole className="h-4 w-4" />Lock</Button>
+        <ReconLockDialog open={lockOpen} onClose={() => setLockOpen(false)} />
       </div>
 
       <Card className="p-4">

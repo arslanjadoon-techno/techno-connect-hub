@@ -194,6 +194,8 @@ export interface ReconUploadResult {
   insertedRows: number;
   updatedRows: number;
   duplicateRows: number;
+  lockedRows?: number;
+  message?: string | null;
 }
 
 export interface ReconManualEntryRequest {
@@ -295,6 +297,17 @@ export interface ReconDashboard {
   markets: ReconDashboardRow[];
   pendingItems: ReconDashboardRow[];
   storeRows: ReconDashboardRow[];
+}
+
+export interface ReconLock {
+  id?: number;
+  fieldTypeId: number;
+  tatDays: number;
+  allowFrom?: string | null;
+  allowTo?: string | null;
+  isActive: boolean;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface ReconSetting {

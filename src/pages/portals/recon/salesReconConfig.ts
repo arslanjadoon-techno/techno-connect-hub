@@ -1,3 +1,4 @@
+import type { ReconLock } from "@/services/portals/recon/types";
 export const MANUAL_FIELDS = ["chargeback", "expense", "short", "over", "cashInHand", "accCoverage"] as const;
 export const OTHER = "otherAdjustment";
 
@@ -44,3 +45,19 @@ export const fieldKeyById = (id?: number | null) => Object.keys(FIELD_TYPE_IDS).
 export const RECON_TYPE_IDS: Record<Mode, number> = { Cash: 1, Card: 2 };
 export const otherModeOf = (mode: Mode): Mode => (mode === "Cash" ? "Card" : "Cash");
 export const sendFields = (mode: Mode) => salesReconFields(mode, "Reconciled").filter(([field]) => field === OTHER);
+
+export const DEFAULT_LOCK_TAT_DAYS = 15;
+export function isDateLocked(locks: ReconLock[], fieldTypeId: number | undefined, date: string): boolean {
+  if (!fieldTypeId) return false;
+  const lock = locks.find((l) => l.fieldTypeId === fieldTypeId);
+  if (!lock?.isActive) return false;
+  const day = date.slice(0, 10);
+  const from = lock?.allowFrom?.slice(0, 10);
+  const to = lock?.allowTo?.slice(0, 10);
+  if (from && to && day >= from && day <= to) return false;
+  const until = new Date(`${day}T00:00:00`);
+  until.setDate(until.getDate() + lock.tatDays);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return until < today;
+}

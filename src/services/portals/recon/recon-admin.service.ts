@@ -9,6 +9,7 @@ import type {
   ReconAdjustmentDetailRequest,
   ReconDashboard,
   ReconFileType,
+  ReconLock,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
   ReconManualEntry,
@@ -192,6 +193,16 @@ export class ReconAdminService {
   async saveReconSetting(id: number, value: number): Promise<ReconSetting> {
     const response = await this.http.post<ReconSetting>(RECON_API_PATHS.saveReconSetting, { id, value });
     return response.data as ReconSetting;
+  }
+
+  async getReconLocks(): Promise<ReconLock[]> {
+    const response = await this.http.get<ReconLock[]>(RECON_API_PATHS.getReconLocks);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconLock(request: ReconLock): Promise<ReconLock> {
+    const response = await this.http.post<ReconLock>(RECON_API_PATHS.saveReconLock, request);
+    return response.data as ReconLock;
   }
 
   async getLatestSalesDate(): Promise<string | null> {
