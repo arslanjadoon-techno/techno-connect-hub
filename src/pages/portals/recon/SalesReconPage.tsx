@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
-import type { ReconAdjustmentDetail, ReconManualAdjustment, ReconManualEntry, ReconMapping, ReconMappingType } from "@/services/portals/recon/types";
+import type { ReconAdjustmentDetail, ReconManualAdjustment, ReconManualEntry, ReconMapping, ReconMappingType, ReconLock } from "@/services/portals/recon/types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ReconDateFilter } from "./components/ReconDateFilter";
@@ -25,7 +25,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, SALES_RECON_PAGES, useReconAccess } from "./useReconAccess";
-import { FIELD_TYPE_IDS, MANUAL_FIELDS, MODES, OTHER, RECON_TYPE_IDS, fieldKeyById, otherModeOf, salesReconFields, sendFields, salesReconManualLabels, type ManualField, type Mode, type SalesReconView } from "./salesReconConfig";
+import { FIELD_TYPE_IDS, MANUAL_FIELDS, MODES, isDateLocked, OTHER, RECON_TYPE_IDS, fieldKeyById, otherModeOf, salesReconFields, sendFields, salesReconManualLabels, type ManualField, type Mode, type SalesReconView } from "./salesReconConfig";
 import { useReconDateRange } from "./useReconDateRange";
 
 const SMALL_BALANCE_SETTING = 1;
@@ -248,6 +248,8 @@ export default function SalesReconPage() {
   const [showAdjustments, setShowAdjustments] = useState(false);
   const [moves, setMoves] = useState<MachineMove[]>([]);
   const [tolerance, setTolerance] = useState(TOLERANCE);
+  const [locks, setLocks] = useState<ReconLock[]>([]);
+  useEffect(() => { reconAdminService.getReconLocks().then(setLocks).catch(() => setLocks([])); }, []);
   const [toleranceDraft, setToleranceDraft] = useState<string | null>(null);
   const [toleranceSaving, setToleranceSaving] = useState(false);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -430,6 +432,7 @@ export default function SalesReconPage() {
 
   const openPanel = (key: string, field: string) => {
     if (window.getSelection()?.toString()) return;
+    if (isDateLocked(locks, FIELD_TYPE_IDS[field], key.split("|")[1] ?? "")) toast.warning(`${key.split("|")[1]} is locked for this column. Please contact admin to allow.`);
     setPanel({ key, field });
   };
 
@@ -1050,7 +1053,7 @@ export default function SalesReconPage() {
         onGoTo={goToRecord}
         extra={panel && panelRow && mode === "Cash" ? <div className="space-y-2">{envelopes.get(panel.key)?.length ? (envelopes.get(panel.key) ?? []).map((entry) => <ReconAttachmentList key={entry.id} entry={entry} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />) : <ReconAttachNew storeCode={panelRow.storeCode} salesDate={panelRow.salesDate} market={panelRow.market} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />}</div> : null}
         onClose={() => setPanel(null)}
-        access={{ canEdit: (field) => access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) }}
+        access={{ canEdit: (field) => access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) && !(panelRow && isDateLocked(locks, FIELD_TYPE_IDS[field], panelRow.salesDate)) }}
       />
       <ReconAttachmentsDialog title={attachKey ? attachKey.replace("|", " · ") : null} entries={attachKey ? envelopes.get(attachKey) ?? [] : []} canEdit={canEditEnvelope} onChanged={loadEnvelopes} onClose={() => setAttachKey(null)} />
     </div>

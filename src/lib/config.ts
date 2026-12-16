@@ -386,6 +386,8 @@ export const RECON_API_PATHS = {
   getLatestSalesDate: "/api/recon/GetLatestSalesDate",
   getReconSettings: "/api/recon/GetReconSettings",
   saveReconSetting: "/api/recon/SaveReconSetting",
+  getReconLocks: "/api/recon/GetReconLocks",
+  saveReconLock: "/api/recon/SaveReconLock",
   addMapping: "/api/recon/AddMapping",
   uploadMappings: "/api/recon/UploadMappings",
   countFileData: "/api/recon/CountFileData",

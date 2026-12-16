@@ -85,7 +85,8 @@ export default function ReconUploaderPage() {
       setResult(null);
       const response = await reconAdminService.uploadFile(file, selectedFileType.id);
       setResult({ message: response.message, data: response.data });
-      toast.success(response.message);
+      if (response.data?.lockedRows) toast.warning(response.data.message ?? "Some rows were skipped because their dates are locked.");
+      else toast.success(response.message);
       setFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
     } catch (error) {
@@ -165,12 +166,14 @@ export default function ReconUploaderPage() {
             <CheckCircle2 className="h-4 w-4 text-green-600" />
             {result.data.fileName}
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 text-center">
+          {!!result.data.lockedRows && <div className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-800">{result.data.message}</div>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5 text-center">
             {[
               ["Total", result.data.totalRows],
               ["Added", result.data.insertedRows],
               ["Updated", result.data.updatedRows],
               ["Duplicate", result.data.duplicateRows],
+              ...(result.data.lockedRows ? [["Locked (skipped)", result.data.lockedRows]] : []),
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border p-2">
                 <p className="text-xs text-muted-foreground">{label}</p>
