@@ -660,6 +660,7 @@ export function UserForm({
   onSaved: () => void;
   scrollable?: boolean;
 }) {
+  const { user: currentAuthUser } = useAuth();
   const [fullName, setFullName] = useState(initial?.fullName ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [phone, setPhone] = useState(initial?.phone === "—" ? "" : (initial?.phone ?? ""));
@@ -671,6 +672,30 @@ export function UserForm({
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const formContainerRef = useRef<HTMLFormElement>(null);
+
+  const currentLoggedInUserEmail = useMemo(() => {
+    if (currentAuthUser?.email) {
+      return String(currentAuthUser.email).toLowerCase().trim();
+    }
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const userObj = JSON.parse(userStr);
+        return userObj?.email ? String(userObj.email).toLowerCase().trim() : null;
+      }
+    } catch {
+      // Ignore JSON parse error
+    }
+    return null;
+  }, [currentAuthUser]);
+
+  const initialEmail = initial?.email ? String(initial.email).toLowerCase().trim() : "";
+  const isEditingSelf = Boolean(
+    initial &&
+    ((initialEmail && currentLoggedInUserEmail && initialEmail === currentLoggedInUserEmail) ||
+      (currentAuthUser?.id && initial?.id && String(initial.id) === String(currentAuthUser.id))),
+  );
+  const canResetUserPassword = Boolean(initial) && !isEditingSelf;
 
   const markTouched = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -1040,18 +1065,18 @@ export function UserForm({
   }, [department]);
 
   const passwordError = useMemo(() => {
-    if (initial && !resetPasswordEnabled) return null;
+    if (initial && (!resetPasswordEnabled || isEditingSelf)) return null;
     if (!password) return "Password is required";
     if (password.length < 6) return "Password must be at least 6 characters";
     return null;
-  }, [initial, resetPasswordEnabled, password]);
+  }, [initial, resetPasswordEnabled, isEditingSelf, password]);
 
   const confirmPasswordError = useMemo(() => {
-    if (initial && !resetPasswordEnabled) return null;
+    if (initial && (!resetPasswordEnabled || isEditingSelf)) return null;
     if (!confirmPassword) return "Confirm password is required";
     if (password !== confirmPassword) return "Passwords do not match";
     return null;
-  }, [initial, resetPasswordEnabled, password, confirmPassword]);
+  }, [initial, resetPasswordEnabled, isEditingSelf, password, confirmPassword]);
 
   const hasSelectedPortals = Object.values(portalConfig).some((p) => p.enabled);
   const portalsError = useMemo(() => {
@@ -1112,10 +1137,13 @@ export function UserForm({
   const shouldShowConfirmError =
     (attemptedSubmit ||
       touched.confirmPassword ||
-      (Boolean(initial) && resetPasswordEnabled && password.length > 0)) &&
+      (canResetUserPassword && resetPasswordEnabled && password.length > 0)) &&
     !!confirmPasswordError;
   const isResetConfirmMatched =
-    Boolean(initial) && resetPasswordEnabled && password.length > 0 && confirmPassword === password;
+    canResetUserPassword &&
+    resetPasswordEnabled &&
+    password.length > 0 &&
+    confirmPassword === password;
   const shouldShowPortalsError = attemptedSubmit && !!portalsError;
   const shouldShowStateError = attemptedSubmit && !!stateError;
   const shouldShowMarketError = attemptedSubmit && !!marketError;
@@ -1217,7 +1245,7 @@ export function UserForm({
         const updatePayload = {
           id: Number(initial.id),
           ...payload,
-          ...(resetPasswordEnabled && password ? { password } : {}),
+          ...(canResetUserPassword && resetPasswordEnabled && password ? { password } : {}),
         };
         const response = await usersService.update(updatePayload);
         if (response.success) {
@@ -1403,8 +1431,8 @@ export function UserForm({
         </Select>
       </div>
 
-      {/* Password reset section on edit */}
-      {initial && (
+      {/* Password reset section on edit (hidden for the currently logged-in user) */}
+      {canResetUserPassword && (
         <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -1446,7 +1474,6 @@ export function UserForm({
                   <Input
                     id="reset-user-password"
                     type={showPassword ? "text" : "password"}
-                    placeholder="••••••••"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value);
@@ -1488,7 +1515,6 @@ export function UserForm({
                   <Input
                     id="reset-user-confirm-password"
                     type={showConfirmPassword ? "text" : "password"}
-                    placeholder="••••••••"
                     value={confirmPassword}
                     required={password.length > 0}
                     onChange={(e) => {
