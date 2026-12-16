@@ -1,5 +1,13 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { Loader2, Search, UsersRound, X } from "lucide-react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { Download, FileSpreadsheet, Loader2, Search, Upload, UsersRound, X } from "lucide-react";
+import * as XLSX from "xlsx";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +24,12 @@ import { AvatarImg, BuddyRow } from "./GroupDialogParts";
 const idOf = (buddy: any) => String(getBuddySendId(buddy));
 const inputClass =
   "h-10 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+type ImportColumn = {
+  index: number;
+  label: string;
+  values: string[];
+};
 
 /* ------------------------------------------------------------------ */
 /*  Shared pieces                                                      */
@@ -157,6 +171,297 @@ function SubmitLabel({ busy, idle, working }: { busy: boolean; idle: string; wor
   );
 }
 
+function uniqueCellValues(values: string[]) {
+  const seen = new Set<string>();
+  return values.filter((value) => {
+    const normalized = value.toLowerCase();
+    if (seen.has(normalized)) return false;
+    seen.add(normalized);
+    return true;
+  });
+}
+
+function getColumnLabel(value: unknown, index: number) {
+  const label = String(value ?? "").trim();
+  return label || `Column ${index + 1}`;
+}
+
+function preferredColumnIndex(columns: ImportColumn[]) {
+  const preferred = columns.findIndex(({ label }) => {
+    const normalized = label.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return ["userid", "memberid", "employeeid", "staffid", "email", "ntid"].includes(normalized);
+  });
+  return preferred >= 0 ? preferred : 0;
+}
+
+interface MemberImportDialogProps {
+  open: boolean;
+  onClose: () => void;
+  onSubmit: (identifiers: string[]) => Promise<void>;
+}
+
+function MemberImportDialog({ open, onClose, onSubmit }: MemberImportDialogProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [fileName, setFileName] = useState("");
+  const [columns, setColumns] = useState<ImportColumn[]>([]);
+  const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
+  const [parsing, setParsing] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedColumn =
+    selectedColumnIndex === null ? undefined : columns[selectedColumnIndex];
+
+  const reset = () => {
+    setFileName("");
+    setColumns([]);
+    setSelectedColumnIndex(null);
+    setParsing(false);
+    setSubmitting(false);
+    setError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const handleClose = () => {
+    if (parsing || submitting) return;
+    reset();
+    onClose();
+  };
+
+  const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setFileName(file.name);
+    setColumns([]);
+    setSelectedColumnIndex(null);
+    setError(null);
+    setParsing(true);
+
+    try {
+      const workbook = XLSX.read(await file.arrayBuffer(), { type: "array" });
+      const firstSheetName = workbook.SheetNames[0];
+      if (!firstSheetName) throw new Error("The file does not contain a worksheet.");
+
+      const worksheet = workbook.Sheets[firstSheetName];
+      if (!worksheet) throw new Error("The first worksheet could not be read.");
+
+      const rows = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {
+        header: 1,
+        blankrows: false,
+        defval: "",
+        raw: false,
+      });
+      const headerRow = rows[0];
+      if (!headerRow || headerRow.length === 0) {
+        throw new Error("The file must have a header row.");
+      }
+
+      const parsedColumns = headerRow.map((header, index) => ({
+        index,
+        label: getColumnLabel(header, index),
+        values: uniqueCellValues(
+          rows
+            .slice(1)
+            .map((row) => String(row[index] ?? "").trim())
+            .filter(Boolean),
+        ),
+      }));
+
+      if (parsedColumns.every((column) => column.values.length === 0)) {
+        throw new Error("The file does not contain any member values.");
+      }
+
+      setColumns(parsedColumns);
+      setSelectedColumnIndex(preferredColumnIndex(parsedColumns));
+    } catch (parseError) {
+      setError(parseError instanceof Error ? parseError.message : "Unable to read this file.");
+    } finally {
+      setParsing(false);
+    }
+  };
+
+  const downloadTemplate = () => {
+    const blob = new Blob(["email\n<user-email-or-ntid>\n"], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "group-members-template.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const submit = async () => {
+    if (!selectedColumn || selectedColumn.values.length === 0) return;
+
+    setSubmitting(true);
+    setError(null);
+    try {
+      await onSubmit(selectedColumn.values);
+      reset();
+      onClose();
+    } catch (submitError) {
+      setError(submitError instanceof Error ? submitError.message : "Unable to match users.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(value) => !value && handleClose()}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-lg font-normal">
+            <FileSpreadsheet className="h-5 w-5 text-primary" />
+            Import members from file
+          </DialogTitle>
+          <DialogDescription>
+            Upload a CSV or Excel file, then choose the column containing an email or NTID.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="font-medium text-foreground">How to prepare the file</p>
+                <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
+                  <li>Use CSV or Excel format with the first row as column headers.</li>
+                  <li>Put each user&apos;s email or NTID in one column named <code>email</code> or <code>ntid</code>.</li>
+                  <li>Upload the file, select the matching column tag, and click Submit.</li>
+                  <li>Review the imported count, then click Create group.</li>
+                </ol>
+              </div>
+              <Button type="button" variant="outline" size="sm" onClick={downloadTemplate}>
+                <Download className="h-3.5 w-3.5" />
+                Sample
+              </Button>
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              No database ID is required. Values must exactly match the user&apos;s email or NTID; duplicate and blank values are removed automatically.
+            </p>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,.xlsx,.xls"
+            className="sr-only"
+            onChange={handleFileChange}
+          />
+          <button
+            type="button"
+            className="flex w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-8 text-center transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={parsing || submitting}
+          >
+            <Upload className="h-6 w-6 text-primary" />
+            <span className="text-sm font-medium text-foreground">
+              {fileName || "Choose a CSV or Excel file"}
+            </span>
+            <span className="text-xs text-muted-foreground">Supported: .csv, .xlsx, .xls</span>
+          </button>
+
+          {parsing && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <Loader2 className="h-4 w-4 animate-spin" /> Reading file...
+            </div>
+          )}
+
+          <ErrorMessage error={error} />
+
+          {columns.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-sm text-foreground">Columns found</p>
+                  <p className="text-xs text-muted-foreground">Select one column to import.</p>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {selectedColumn?.values.length ?? 0} values
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2" role="group" aria-label="File columns">
+                {columns.map((column) => {
+                  const selected = selectedColumnIndex === column.index;
+                  return (
+                    <button
+                      key={`${column.index}-${column.label}`}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setSelectedColumnIndex(column.index)}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                        selected
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-muted/40 text-foreground hover:border-primary/50 hover:bg-accent"
+                      }`}
+                    >
+                      {column.label} ({column.values.length})
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedColumn && (
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <p className="mb-2 text-xs font-medium text-muted-foreground">
+                    Preview from "{selectedColumn.label}"
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {selectedColumn.values.slice(0, 8).map((value) => (
+                      <span
+                        key={value}
+                        className="max-w-full truncate rounded-md border bg-background px-2 py-1 text-xs text-foreground"
+                        title={value}
+                      >
+                        {value}
+                      </span>
+                    ))}
+                    {selectedColumn.values.length > 8 && (
+                      <span className="px-1 py-1 text-xs text-muted-foreground">
+                        +{selectedColumn.values.length - 8} more
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={handleClose}
+            disabled={parsing || submitting}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            onClick={submit}
+            disabled={
+              parsing || submitting || !selectedColumn || selectedColumn.values.length === 0
+            }
+          >
+            {submitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" /> Matching users...
+              </>
+            ) : (
+              <>Submit{selectedColumn ? ` (${selectedColumn.values.length})` : ""}</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  Group creation (shared form used by the dialog and the page)       */
 /* ------------------------------------------------------------------ */
@@ -173,6 +478,10 @@ interface GroupCreationDialogProps {
   selectedMembers: any[];
   title: string;
   onTitleChange: (value: string) => void;
+  onImportMemberIds: (memberIds: string[]) => void;
+  onRemoveImportedMemberIds: (memberIds: string[]) => void;
+  selectedMemberIds: string[];
+  unmatchedMemberIdentifiers?: string[];
   creating: boolean;
   loading?: boolean;
   hasMoreMembers?: boolean;
@@ -193,8 +502,12 @@ function GroupCreationForm({
   onSelectMember,
   search,
   selectedMembers,
+  selectedMemberIds = [],
+  unmatchedMemberIdentifiers = [],
   title,
   onTitleChange,
+  onImportMemberIds = async () => undefined,
+  onRemoveImportedMemberIds = () => undefined,
   creating,
   loading = false,
   hasMoreMembers = false,
@@ -203,17 +516,27 @@ function GroupCreationForm({
   header,
   footerClassName = "",
 }: GroupFormProps & { header: ReactNode; footerClassName?: string }) {
-  const canCreate = !creating && title.trim().length > 0 && selectedMembers.length > 0;
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [unmatchedConfirmOpen, setUnmatchedConfirmOpen] = useState(false);
+  const canCreate = !creating && title.trim().length > 0 && selectedMemberIds.length > 0;
   const hint = !title.trim()
     ? "Enter a group name to continue."
-    : selectedMembers.length === 0
+    : selectedMemberIds.length === 0
       ? "Select at least one person."
       : "";
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (canCreate) onCreate();
+    if (!canCreate) return;
+    if (unmatchedMemberIdentifiers.length > 0) {
+      setUnmatchedConfirmOpen(true);
+      return;
+    }
+    onCreate();
   };
+
+  const selectedMemberIdSet = new Set(selectedMembers.map((member) => idOf(member)));
+  const importedMemberIds = selectedMemberIds.filter((memberId) => !selectedMemberIdSet.has(memberId));
 
   return (
     <form onSubmit={submit} className="space-y-5">
@@ -238,9 +561,72 @@ function GroupCreationForm({
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm text-foreground">Members</h2>
-          <span className="text-xs text-muted-foreground">{selectedMembers.length} selected</span>
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-muted-foreground">
+              {selectedMemberIds.length} selected
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setImportDialogOpen(true)}
+              disabled={creating}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Import file
+            </Button>
+          </div>
         </div>
-        <SelectedChips selectedMembers={selectedMembers} onRemove={onSelectMember} />
+        {(selectedMembers.length > 0 || importedMemberIds.length === 0) && (
+          <SelectedChips selectedMembers={selectedMembers} onRemove={onSelectMember} />
+        )}
+        {importedMemberIds.length > 0 && (
+          <div className="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs text-foreground">
+                {importedMemberIds.length} member identifiers imported from file
+              </p>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => onRemoveImportedMemberIds(importedMemberIds)}
+                disabled={creating}
+              >
+                Clear
+              </Button>
+            </div>
+            <p
+              className="mt-1 truncate text-xs text-muted-foreground"
+              title={importedMemberIds.join(", ")}
+            >
+              {importedMemberIds.slice(0, 4).join(", ")}
+              {importedMemberIds.length > 4 ? ` +${importedMemberIds.length - 4} more` : ""}
+            </p>
+          </div>
+        )}
+        {unmatchedMemberIdentifiers.length > 0 && (
+          <div className="rounded-lg border border-destructive/50 bg-destructive/5 px-3 py-2">
+            <p className="text-xs font-medium text-destructive">
+              {unmatchedMemberIdentifiers.length} users were not found
+            </p>
+            <div className="mt-2 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto">
+              {unmatchedMemberIdentifiers.map((identifier, index) => (
+                <span
+                  key={`${identifier}-${index}`}
+                  className="max-w-full truncate rounded-full border border-destructive/50 bg-destructive/10 px-2 py-1 text-xs text-destructive"
+                  title={identifier}
+                >
+                  {identifier}
+                </span>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-destructive/80">
+              Check that each value exactly matches the user&apos;s email or NTID.
+            </p>
+          </div>
+        )}
         <SearchField
           id="new-group-search"
           loading={loading}
@@ -267,6 +653,61 @@ function GroupCreationForm({
           </Button>
         )}
       </div>
+
+      <MemberImportDialog
+        open={importDialogOpen}
+        onClose={() => setImportDialogOpen(false)}
+        onSubmit={onImportMemberIds}
+      />
+
+      <Dialog open={unmatchedConfirmOpen} onOpenChange={setUnmatchedConfirmOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Some users were not matched</DialogTitle>
+            <DialogDescription>
+              {unmatchedMemberIdentifiers.length} uploaded user
+              {unmatchedMemberIdentifiers.length === 1 ? " was" : "s were"} not found. You can add
+              {unmatchedMemberIdentifiers.length === 1 ? " this user" : " them"} manually later.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3">
+            <p className="text-xs font-medium text-destructive">Unmatched users</p>
+            <div className="mt-2 flex max-h-24 flex-wrap gap-1.5 overflow-y-auto">
+              {unmatchedMemberIdentifiers.map((identifier, index) => (
+                <span
+                  key={`${identifier}-${index}`}
+                  className="max-w-full truncate rounded-full border border-destructive/50 bg-destructive/10 px-2 py-1 text-xs text-destructive"
+                  title={identifier}
+                >
+                  {identifier}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => setUnmatchedConfirmOpen(false)}
+              disabled={creating}
+            >
+              Go back
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                setUnmatchedConfirmOpen(false);
+                onCreate();
+              }}
+              disabled={creating}
+            >
+              Create with matched users
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className={`flex items-center justify-end gap-2 ${footerClassName}`}>
         <span className="mr-auto text-xs text-muted-foreground" role="status">

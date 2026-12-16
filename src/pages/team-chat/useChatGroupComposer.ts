@@ -20,6 +20,13 @@ const DIRECTORY_PAGE_SIZE = 50;
 const getDirectoryPagination = (response: ChatRecord) =>
   response?.data?.pagination || response?.pagination || response?.data?.data?.pagination || {};
 
+const normalizeImportedIdentifier = (value: unknown) => String(value ?? "").trim().toLowerCase();
+
+const matchesImportedIdentifier = (user: ChatRecord, identifier: string) =>
+  [getBuddyEmail(user), getBuddySendId(user)].some(
+    (value) => normalizeImportedIdentifier(value) === identifier,
+  );
+
 type ChatGroupComposerOptions = {
   addMembersDialogOpen: boolean;
   addMemberUserIds: string[];
@@ -98,6 +105,7 @@ export function useChatGroupComposer({
 }: ChatGroupComposerOptions) {
   const [managedUsersPage, setManagedUsersPage] = useState(0);
   const [managedUsersHasMore, setManagedUsersHasMore] = useState(false);
+  const [unmatchedGroupMemberIdentifiers, setUnmatchedGroupMemberIdentifiers] = useState<string[]>([]);
   const directoryRequestRef = useRef(0);
   const directoryLoadingRef = useRef(false);
 
@@ -112,14 +120,132 @@ export function useChatGroupComposer({
   const toggleGroupUser = useCallback(
     (userId: string) => {
       const selectedUser = managedUsersById.get(String(userId));
-      if (selectedUser) groupUserCacheRef.current.set(String(userId), selectedUser);
+      if (selectedUser) {
+        groupUserCacheRef.current.set(String(userId), selectedUser);
+        const selectedIdentifiers = new Set([
+          normalizeImportedIdentifier(getBuddyEmail(selectedUser)),
+          normalizeImportedIdentifier(getBuddySendId(selectedUser)),
+        ]);
+        setUnmatchedGroupMemberIdentifiers((previous: string[]) =>
+          previous.filter((identifier) => !selectedIdentifiers.has(normalizeImportedIdentifier(identifier))),
+        );
+      }
       setGroupUserIds((prev: string[]) =>
         prev.some((selectedId: string) => String(selectedId) === String(userId))
           ? prev.filter((selectedId: string) => String(selectedId) !== String(userId))
           : [...prev, String(userId)],
       );
     },
-    [groupUserCacheRef, managedUsersById, setGroupUserIds],
+    [
+      groupUserCacheRef,
+      managedUsersById,
+      setGroupUserIds,
+      setUnmatchedGroupMemberIdentifiers,
+    ],
+  );
+
+  const importGroupMemberIds = useCallback(
+    async (identifiers: string[]) => {
+      const normalizedIdentifiers = Array.from(
+        new Map(
+          identifiers
+            .map((value) => String(value ?? "").trim())
+            .filter(Boolean)
+            .map((value) => [normalizeImportedIdentifier(value), value]),
+        ).entries(),
+      );
+      if (normalizedIdentifiers.length === 0) return;
+
+      setGroupError("");
+      setUnmatchedGroupMemberIdentifiers([]);
+      const knownUsers = uniqueUsersByIdentity([
+        ...managedUsers,
+        ...groupUserCacheRef.current.values(),
+      ]);
+      const matchedUsers = new Map<string, ChatRecord>();
+
+      knownUsers.forEach((user) => {
+        normalizedIdentifiers.forEach(([normalizedIdentifier]) => {
+          if (!matchedUsers.has(normalizedIdentifier) &&
+              matchesImportedIdentifier(user, normalizedIdentifier)) {
+            matchedUsers.set(normalizedIdentifier, user);
+          }
+        });
+      });
+
+      let directoryPage = 1;
+      let hasMoreDirectoryUsers = true;
+      while (matchedUsers.size < normalizedIdentifiers.length && hasMoreDirectoryUsers) {
+        try {
+          const response: any = await getChatUsersService({
+            excludeSelf: true,
+            page: directoryPage,
+            pageSize: 100,
+            limit: 100,
+          });
+          const directoryUsers = uniqueUsersByIdentity(
+            getArrayPayload(response) as ChatRecord[],
+          );
+          directoryUsers.forEach((user) => {
+            normalizedIdentifiers.forEach(([normalizedIdentifier]) => {
+              if (!matchedUsers.has(normalizedIdentifier) &&
+                  matchesImportedIdentifier(user, normalizedIdentifier)) {
+                matchedUsers.set(normalizedIdentifier, user);
+              }
+            });
+          });
+
+          const pagination = getDirectoryPagination(response);
+          hasMoreDirectoryUsers =
+            typeof pagination.hasMore === "boolean"
+              ? pagination.hasMore
+              : directoryUsers.length >= 100;
+          directoryPage += 1;
+          if (directoryUsers.length === 0) hasMoreDirectoryUsers = false;
+        } catch {
+          hasMoreDirectoryUsers = false;
+        }
+      }
+
+      const matchedIds = Array.from(
+        new Set(
+          Array.from(matchedUsers.values()).map((user) => {
+            const userId = String(getBuddySendId(user));
+            groupUserCacheRef.current.set(userId, user);
+            return userId;
+          }),
+        ),
+      );
+      setGroupUserIds((previous: string[]) => Array.from(new Set([...previous, ...matchedIds])));
+
+      const unmatched = normalizedIdentifiers
+        .filter(([normalizedIdentifier]) => !matchedUsers.has(normalizedIdentifier))
+        .map(([, originalIdentifier]) => originalIdentifier);
+      setUnmatchedGroupMemberIdentifiers(unmatched);
+      if (unmatched.length > 0) {
+        const preview = unmatched.slice(0, 5).join(", ");
+        const suffix = unmatched.length > 5 ? ` and ${unmatched.length - 5} more` : "";
+        setGroupError(
+          `${matchedIds.length} users selected. Could not find ${unmatched.length}: ${preview}${suffix}`,
+        );
+      }
+    },
+    [
+      groupUserCacheRef,
+      managedUsers,
+      setGroupError,
+      setGroupUserIds,
+      setUnmatchedGroupMemberIdentifiers,
+      uniqueUsersByIdentity,
+    ],
+  );
+
+  const removeImportedGroupMemberIds = useCallback(
+    (memberIds: string[]) => {
+      const idsToRemove = new Set(memberIds);
+      setGroupUserIds((previous: string[]) => previous.filter((id) => !idsToRemove.has(id)));
+    },
+    [setGroupUserIds],
   );
 
   const handleCreateGroup = async () => {
@@ -381,12 +507,15 @@ export function useChatGroupComposer({
     groupMembers,
     handleAddGroupMembers,
     handleCreateGroup,
+    importGroupMemberIds,
     loadMoreManagedUsers,
     managedUsersHasMore,
     openAddMembersDialog,
     selectedGroupMembers,
     selectedGroupParticipantIds,
     selectedMentionableUsers,
+    unmatchedGroupMemberIdentifiers,
+    removeImportedGroupMemberIds,
     toggleAddMemberUser,
     toggleGroupUser,
   };

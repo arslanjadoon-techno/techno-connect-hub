@@ -413,7 +413,8 @@ export default function GroupActions({
             <DialogTitle>Delete group?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            This permanently deletes {selectedChat.title}, its messages, and its members.
+            This removes {selectedChat.title} from everyone&apos;s chat list. Messages, reactions,
+            attachments, and membership history are preserved.
           </p>
           <DialogFooter>
             <Button variant="ghost" disabled={deleting} onClick={() => setDeleteConfirmOpen(false)}>

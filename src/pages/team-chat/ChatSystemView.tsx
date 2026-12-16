@@ -52,6 +52,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleClearChat,
     handleCopyMessage,
     handleCreateGroup,
+    importGroupMemberIds,
     handleDeleteMessages,
     handleOTPRequest,
     handleDeleteGroup,
@@ -96,6 +97,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     notesLoading,
     pendingFiles,
     removePendingFile,
+    removeImportedGroupMemberIds,
     replyToMessage,
     saveNote,
     searchTerm,
@@ -103,7 +105,9 @@ export default function ChatSystemView(props: Record<string, any>) {
     selectChannel,
     selectedChat,
     selectedGroupMembers,
+    groupUserIds,
     selectedMentionableUsers,
+    unmatchedGroupMemberIdentifiers,
     sendError,
     editingSaving,
     setAddMembersDialogOpen,
@@ -158,6 +162,8 @@ export default function ChatSystemView(props: Record<string, any>) {
             <GroupCreationPage
               onClose={() => navigate(CHAT_APP_BASE_PATH)}
               onCreate={handleCreateGroup}
+              onImportMemberIds={importGroupMemberIds}
+              onRemoveImportedMemberIds={removeImportedGroupMemberIds}
               onSearchChange={setGroupSearch}
               onSelectMember={toggleGroupUser}
               members={groupMembers}
@@ -165,6 +171,8 @@ export default function ChatSystemView(props: Record<string, any>) {
               hasMoreMembers={managedUsersHasMore}
               onLoadMoreMembers={loadMoreManagedUsers}
               selectedMembers={selectedGroupMembers}
+              selectedMemberIds={groupUserIds}
+              unmatchedMemberIdentifiers={unmatchedGroupMemberIdentifiers}
               search={groupSearch}
               title={groupTitle}
               error={groupError}
@@ -311,6 +319,8 @@ export default function ChatSystemView(props: Record<string, any>) {
           if (groupPage) navigate(CHAT_APP_BASE_PATH);
         }}
         onCreate={handleCreateGroup}
+        onImportMemberIds={importGroupMemberIds}
+        onRemoveImportedMemberIds={removeImportedGroupMemberIds}
         onSearchChange={setGroupSearch}
         onSelectMember={toggleGroupUser}
         onTitleChange={setGroupTitle}
@@ -319,6 +329,8 @@ export default function ChatSystemView(props: Record<string, any>) {
         hasMoreMembers={managedUsersHasMore}
         onLoadMoreMembers={loadMoreManagedUsers}
         selectedMembers={selectedGroupMembers}
+        selectedMemberIds={groupUserIds}
+        unmatchedMemberIdentifiers={unmatchedGroupMemberIdentifiers}
         search={groupSearch}
         title={groupTitle}
         error={groupError}
