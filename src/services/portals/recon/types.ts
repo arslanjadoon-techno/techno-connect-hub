@@ -227,6 +227,7 @@ export interface ReconManualEntry extends ReconManualEntryRequest {
 export interface ReconMappingType {
   id: number;
   name: string;
+  fieldTypeId?: number | null;
 }
 
 export interface ReconMappingRequest {

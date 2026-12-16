@@ -11,7 +11,7 @@ import { ArrowLeftRight, Check, ChevronsUpDown, Copy, ExternalLink, Loader2, Pen
 import { toast } from "sonner";
 import { usersService } from "@/services/user-manager/users.service";
 import type { BackendUser } from "@/lib/api/client";
-import { OTHER } from "../salesReconConfig";
+import { FIELD_TYPE_IDS, OTHER } from "../salesReconConfig";
 
 export interface SplitLine {
   amount: string;
@@ -23,7 +23,7 @@ export interface SplitLine {
   field: string;
 }
 
-type AdjustmentType = { id: number; name: string };
+type AdjustmentType = { id: number; name: string; fieldTypeId?: number | null };
 const EMPLOYEE_TYPE = "Employee (NTID)";
 
 export interface Split {
@@ -74,7 +74,7 @@ interface Props {
   onSave: (field: string, split: Split | null) => Promise<boolean>;
   preview: (field: string, lines: SplitLine[]) => { label: string; before: PreviewState; after: PreviewState }[];
   previewLoading?: boolean;
-  onAddType: (name: string) => Promise<AdjustmentType>;
+  onAddType: (name: string, fieldTypeId: number) => Promise<AdjustmentType>;
   onUpdateType: (id: number, name: string) => Promise<void>;
   onDeleteType: (id: number) => Promise<void>;
   onClose: () => void;
@@ -103,6 +103,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [typeNames, setTypeNames] = useState<Record<number, string>>({});
   const [confirmTypeId, setConfirmTypeId] = useState<number | null>(null);
   const [typeBusy, setTypeBusy] = useState<number | null>(null);
+  const [addingBusy, setAddingBusy] = useState(false);
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [sendRow, setSendRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
@@ -117,6 +118,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const employeeTypeId = String(types.find((t) => t.name === EMPLOYEE_TYPE)?.id ?? "");
   const ntidOnly = field === "chargeback" && !!employeeTypeId;
   const lineType = (l: SplitLine) => (ntidOnly ? employeeTypeId : l.typeId);
+  const typeLabel = field === "expense" ? "Category" : "Type";
+  const fieldTypes = types.filter((t) => t.fieldTypeId === FIELD_TYPE_IDS[field]);
+  const showTypes = field === "expense" || field === OTHER;
   const otherMode = mode === "Cash" ? "Card" : "Cash";
   const canSend = sendFields.some(([f]) => f === field);
   const sendLabel = (f: string) => sendFields.find(([key]) => key === f)?.[1] ?? f;
@@ -173,7 +177,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
     void persist(untouched ? null : { base: cell.uploaded, lines: clean, remarks: remarks.trim() });
   };
 
-  const openManageTypes = () => { setTypeNames(Object.fromEntries(types.map((t) => [t.id, t.name]))); setConfirmTypeId(null); setManagingTypes(true); };
+  const openManageTypes = () => { setTypeNames(Object.fromEntries(fieldTypes.map((t) => [t.id, t.name]))); setConfirmTypeId(null); setManagingTypes(true); };
   const renameType = async (id: number) => {
     const name = (typeNames[id] ?? "").trim();
     if (!name) return;
@@ -186,14 +190,17 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   };
 
   const addType = async (index: number) => {
-    if (!newType.trim()) return;
+    if (!newType.trim() || addingBusy) return;
+    setAddingBusy(true);
     try {
-      const added = await onAddType(newType.trim());
+      const added = await onAddType(newType.trim(), FIELD_TYPE_IDS[field]);
       updateLine(index, { typeId: String(added.id) });
       setNewType("");
       setAddingType(null);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to add type.");
+    } finally {
+      setAddingBusy(false);
     }
   };
 
@@ -307,13 +314,13 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                     </PopoverContent>
                   </Popover>
                   <Input type="date" value={l.date} onChange={(e) => updateLine(i, { date: e.target.value })} className="h-9 px-1 text-sm" />
-                  {ntidOnly ? <div className="flex h-9 items-center rounded-md border bg-muted px-2 text-xs text-muted-foreground">{EMPLOYEE_TYPE}</div> : <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : e.target.value === "manage" ? openManageTypes() : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
-                    <option value="">Type</option>
-                    {types.map((t) => (
+                  {ntidOnly ? <div className="flex h-9 items-center rounded-md border bg-muted px-2 text-xs text-muted-foreground">{EMPLOYEE_TYPE}</div> : !showTypes ? <div /> : <select value={l.typeId} onChange={(e) => (e.target.value === "new" ? setAddingType(i) : e.target.value === "manage" ? openManageTypes() : updateLine(i, needsEmployee(e.target.value) ? { typeId: e.target.value } : { typeId: e.target.value, ntid: "" }))} className="h-9 rounded-md border bg-background px-1 text-sm">
+                    <option value="">{typeLabel}</option>
+                    {fieldTypes.map((t) => (
                       <option key={t.id} value={String(t.id)}>{t.name}</option>
                     ))}
-                    <option value="new">+ New type</option>
-                    <option value="manage">✎ Edit / delete types</option>
+                    <option value="new">+ New {typeLabel.toLowerCase()}</option>
+                    <option value="manage">✎ Edit / delete {typeLabel === "Category" ? "categories" : "types"}</option>
                   </select>}
                   <div className="flex">
                     {canSend && <Button variant="ghost" size="icon" className={cn("h-9 w-9", l.mode && "text-primary")} title="Send to" onClick={() => setSendRow(sendRow === i ? null : i)}><ArrowLeftRight className="h-3.5 w-3.5" /></Button>}
@@ -410,22 +417,22 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
       <Dialog open={addingType !== null} onOpenChange={(value) => { if (!value) { setAddingType(null); setNewType(""); } }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>New type</DialogTitle>
+            <DialogTitle>New {typeLabel.toLowerCase()}</DialogTitle>
           </DialogHeader>
           <Input autoFocus placeholder="e.g. Deposit Rent" value={newType} maxLength={100} onChange={(e) => setNewType(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addingType !== null && addType(addingType)} />
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setAddingType(null); setNewType(""); }}>Cancel</Button>
-            <Button onClick={() => addingType !== null && addType(addingType)} disabled={!newType.trim()}>Add</Button>
+            <Button variant="outline" disabled={addingBusy} onClick={() => { setAddingType(null); setNewType(""); }}>Cancel</Button>
+            <Button onClick={() => addingType !== null && addType(addingType)} disabled={!newType.trim() || addingBusy}>{addingBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
       <Dialog open={managingTypes} onOpenChange={(value) => !value && typeBusy === null && setManagingTypes(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Edit / delete types</DialogTitle>
+            <DialogTitle>Edit / delete {typeLabel === "Category" ? "categories" : "types"}</DialogTitle>
           </DialogHeader>
           <div className="max-h-[60vh] space-y-2 overflow-y-auto">
-            {types.filter((t) => t.name !== EMPLOYEE_TYPE).map((t) => (
+            {fieldTypes.filter((t) => t.name !== EMPLOYEE_TYPE).map((t) => (
               <div key={t.id} className="flex items-center gap-2">
                 <Input value={typeNames[t.id] ?? t.name} maxLength={100} className="h-9" onChange={(e) => setTypeNames((prev) => ({ ...prev, [t.id]: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && void renameType(t.id)} />
                 <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Save name" disabled={typeBusy !== null || !(typeNames[t.id] ?? "").trim() || (typeNames[t.id] ?? "").trim() === t.name} onClick={() => void renameType(t.id)}>{typeBusy === t.id && confirmTypeId !== t.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}</Button>

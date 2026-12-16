@@ -46,8 +46,8 @@ export class ReconAdminService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async addAdjustmentType(name: string): Promise<ReconMappingType> {
-    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addAdjustmentType, { name });
+  async addAdjustmentType(name: string, fieldTypeId: number): Promise<ReconMappingType> {
+    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addAdjustmentType, { name, fieldTypeId });
     return response.data;
   }
 
