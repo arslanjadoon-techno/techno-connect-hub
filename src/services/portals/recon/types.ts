@@ -265,6 +265,38 @@ export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {
   updatedAt?: string | null;
 }
 
+export interface ReconDashboardRow {
+  name: string;
+  market?: string | null;
+  date?: string | null;
+  sales: number;
+  received: number;
+  difference: number;
+  days: number;
+  pendingDays: number;
+  age: number;
+  fields?: Record<string, number> | null;
+}
+
+export interface ReconDashboard {
+  sales: number;
+  received: number;
+  difference: number;
+  storeDays: number;
+  reconciledDays: number;
+  pendingStores: number;
+  notStartedDays: number;
+  stores: string[];
+  oldestPending?: string | null;
+  daily: ReconDashboardRow[];
+  byType: ReconDashboardRow[];
+  aging: ReconDashboardRow[];
+  topStores: ReconDashboardRow[];
+  markets: ReconDashboardRow[];
+  pendingItems: ReconDashboardRow[];
+  storeRows: ReconDashboardRow[];
+}
+
 export interface ReconSetting {
   id: number;
   name: string;

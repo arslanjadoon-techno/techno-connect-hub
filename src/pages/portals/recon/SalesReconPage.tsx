@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useStickyThead } from "@/hooks/use-sticky-thead";
 import type { DateRange } from "react-day-picker";
+import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
@@ -197,14 +198,15 @@ const fixMarket = "sticky left-[192px] z-[2] w-[120px] min-w-[120px] max-w-[120p
 
 export default function SalesReconPage() {
   const access = useReconAccess();
-  const [mode, setMode] = useState<Mode>("Cash");
+  const [searchParams] = useSearchParams();
+  const [mode, setMode] = useState<Mode>(searchParams.get("mode") === "Card" ? "Card" : "Cash");
   const config = MODES[mode];
   const [rows, setRows] = useState<ReconRow[]>([]);
   const [loading, setLoading] = useState(true);
   const { dateRange, setDateRange } = useReconDateRange(true);
   const [marketFilter, setMarketFilter] = useState<string[]>([]);
   const [marketPickerOpen, setMarketPickerOpen] = useState(false);
-  const [storeFilter, setStoreFilter] = useState<string[]>([]);
+  const [storeFilter, setStoreFilter] = useState<string[]>(searchParams.get("store") ? [searchParams.get("store")!] : []);
   const [storePickerOpen, setStorePickerOpen] = useState(false);
   const [cashFilter, setCashFilter] = useState("all");
   const [bankFilter, setBankFilter] = useState("all");

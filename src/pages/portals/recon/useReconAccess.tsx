@@ -15,7 +15,7 @@ export const PAGE_ITEMS: Record<number, { title: string; label: string; actions:
   [ReconPage.ManualEntries]: { title: "Manual Entries Access", label: "Entry type", actions: [ReconAccess.View, ReconAccess.Add, ReconAccess.Edit, ReconAccess.Delete, ReconAccess.Upload, ReconAccess.DeleteAll], items: [["1", "DSI Sales", 24], ["2", "Envelope", 6], ["3", "Expenses", 8], ["4", "Others", 25], ["5", "Emp Deductions", 26]] },
   [ReconPage.Settings]: { title: "Settings Access", label: "Setting", actions: [ReconAccess.Edit], items: [["1", "Small Balance Tolerance", 28]] },
 };
-export const RECON_PAGE_URLS: Record<string, number[]> = { "/recon/summary-report": [ReconPage.SummaryReport], "/recon/sales-recon": SALES_RECON_PAGE_IDS, "/recon/vendor-reports": [ReconPage.VendorData], "/recon/manual-entries": [ReconPage.ManualEntries], "/recon/uploader": [ReconPage.Uploader], "/recon/mapping": [ReconPage.Mapping] };
+export const RECON_PAGE_URLS: Record<string, number[]> = { "/recon/dashboard": SALES_RECON_PAGE_IDS, "/recon/summary-report": [ReconPage.SummaryReport], "/recon/sales-recon": SALES_RECON_PAGE_IDS, "/recon/vendor-reports": [ReconPage.VendorData], "/recon/manual-entries": [ReconPage.ManualEntries], "/recon/uploader": [ReconPage.Uploader], "/recon/mapping": [ReconPage.Mapping] };
 
 let cache: { userId: string; request: Promise<ReconUserAccess> } | null = null;
 

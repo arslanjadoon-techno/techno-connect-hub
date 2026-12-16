@@ -314,6 +314,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
     title: "Recon",
     icon: Landmark,
     items: [
+      { title: "Dashboard", url: "/recon/dashboard", icon: LayoutDashboard },
       { title: "Summary Report", url: "/recon/summary-report", icon: FileText },
       { title: "Sales Recon", url: "/recon/sales-recon", icon: Scale },
       { title: "Vendor Reports", url: "/recon/vendor-reports", icon: FileSpreadsheet },

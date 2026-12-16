@@ -112,6 +112,7 @@ import {
 
 // ---------- Recon Portal ---------- //
 import SummaryReportPage from "@/pages/portals/recon/SummaryReportPage";
+import ReconDashboardPage from "@/pages/portals/recon/ReconDashboardPage";
 import SalesReconPage from "@/pages/portals/recon/SalesReconPage";
 import LoomisReportPage from "@/pages/portals/recon/LoomisReportPage";
 import SalesReportPage from "@/pages/portals/recon/SalesReportPage";
@@ -1123,6 +1124,14 @@ export function AppRoutes() {
           element={
             <PortalRouteGuard portalKey="recon">
               <Navigate to="/recon/summary-report" replace />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/recon/dashboard"
+          element={
+            <PortalRouteGuard portalKey="recon">
+              <ReconPageGuard pages={SALES_RECON_PAGE_IDS}><ReconDashboardPage /></ReconPageGuard>
             </PortalRouteGuard>
           }
         />
