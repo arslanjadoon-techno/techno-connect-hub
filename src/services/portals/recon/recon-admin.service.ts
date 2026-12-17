@@ -7,7 +7,9 @@ import type {
   ReconUser,
   ReconAdjustmentDetail,
   ReconAdjustmentDetailRequest,
+  ReconDashboard,
   ReconFileType,
+  ReconLock,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
   ReconManualEntry,
@@ -46,8 +48,8 @@ export class ReconAdminService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async addAdjustmentType(name: string): Promise<ReconMappingType> {
-    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addAdjustmentType, { name });
+  async addAdjustmentType(name: string, fieldTypeId: number): Promise<ReconMappingType> {
+    const response = await this.http.post<ReconMappingType>(RECON_API_PATHS.addAdjustmentType, { name, fieldTypeId });
     return response.data;
   }
 
@@ -178,6 +180,11 @@ export class ReconAdminService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
+  async getReconDashboard(type: "Cash" | "Card", fromDate: string, toDate: string, market?: string, storeCode?: string, stores?: string): Promise<ReconDashboard> {
+    const response = await this.http.get<ReconDashboard>(RECON_API_PATHS.getReconDashboard, { type, fromDate, toDate, ...(market ? { market } : {}), ...(storeCode ? { storeCode } : {}), ...(stores ? { stores } : {}) });
+    return response.data;
+  }
+
   async getReconSettings(): Promise<ReconSetting[]> {
     const response = await this.http.get<ReconSetting[]>(RECON_API_PATHS.getReconSettings);
     return Array.isArray(response.data) ? response.data : [];
@@ -186,6 +193,16 @@ export class ReconAdminService {
   async saveReconSetting(id: number, value: number): Promise<ReconSetting> {
     const response = await this.http.post<ReconSetting>(RECON_API_PATHS.saveReconSetting, { id, value });
     return response.data as ReconSetting;
+  }
+
+  async getReconLocks(): Promise<ReconLock[]> {
+    const response = await this.http.get<ReconLock[]>(RECON_API_PATHS.getReconLocks);
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconLock(request: ReconLock): Promise<ReconLock> {
+    const response = await this.http.post<ReconLock>(RECON_API_PATHS.saveReconLock, request);
+    return response.data as ReconLock;
   }
 
   async getLatestSalesDate(): Promise<string | null> {

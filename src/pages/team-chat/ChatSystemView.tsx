@@ -58,6 +58,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleDeleteGroup,
     handleEditMessage,
     handleFileUpload,
+    handlePastedFiles,
     handleForwardMessage,
     handleLeaveGroup,
     handlePinMessage,
@@ -262,6 +263,7 @@ export default function ChatSystemView(props: Record<string, any>) {
                 loadingOlderMessages={loadingOlderMessages}
                 onLoadOlderMessages={loadOlderMessages}
                 handleFileUpload={(event) => handleFileUpload(event, selectedChat)}
+                onPasteFiles={(files: File[]) => handlePastedFiles(files, selectedChat)}
                 onVoiceMessage={(file) => handleVoiceMessage(file, selectedChat)}
                 handleCancelComposerMode={handleCancelComposerMode}
                 handleEditMessage={handleEditMessage}

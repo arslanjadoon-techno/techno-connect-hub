@@ -194,6 +194,8 @@ export interface ReconUploadResult {
   insertedRows: number;
   updatedRows: number;
   duplicateRows: number;
+  lockedRows?: number;
+  message?: string | null;
 }
 
 export interface ReconManualEntryRequest {
@@ -227,6 +229,7 @@ export interface ReconManualEntry extends ReconManualEntryRequest {
 export interface ReconMappingType {
   id: number;
   name: string;
+  fieldTypeId?: number | null;
 }
 
 export interface ReconMappingRequest {
@@ -260,6 +263,49 @@ export interface ReconManualAdjustmentRequest {
 export interface ReconManualAdjustment extends ReconManualAdjustmentRequest {
   id: number;
   accCoverage?: number | null;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+}
+
+export interface ReconDashboardRow {
+  name: string;
+  market?: string | null;
+  date?: string | null;
+  sales: number;
+  received: number;
+  difference: number;
+  days: number;
+  pendingDays: number;
+  age: number;
+  fields?: Record<string, number> | null;
+}
+
+export interface ReconDashboard {
+  sales: number;
+  received: number;
+  difference: number;
+  storeDays: number;
+  reconciledDays: number;
+  pendingStores: number;
+  notStartedDays: number;
+  stores: string[];
+  oldestPending?: string | null;
+  daily: ReconDashboardRow[];
+  byType: ReconDashboardRow[];
+  aging: ReconDashboardRow[];
+  topStores: ReconDashboardRow[];
+  markets: ReconDashboardRow[];
+  pendingItems: ReconDashboardRow[];
+  storeRows: ReconDashboardRow[];
+}
+
+export interface ReconLock {
+  id?: number;
+  fieldTypeId: number;
+  tatDays: number;
+  allowFrom?: string | null;
+  allowTo?: string | null;
+  isActive: boolean;
   updatedBy?: string | null;
   updatedAt?: string | null;
 }

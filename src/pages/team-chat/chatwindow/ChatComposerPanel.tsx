@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, type KeyboardEvent } from "react";
+import { useLayoutEffect, useMemo, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,7 +16,12 @@ import EmojiPicker from "./EmojiPicker";
 import ConversationMediaDialog from "./ConversationMediaDialog";
 import ScheduleCallDialog from "../calls/ScheduleCallDialog";
 import { ForwardMessageDialog } from "./ChatWindowPanels";
-import { getBuddyEmail, getBuddyName, getBuddySendId } from "../chatHealper";
+import {
+  extractPastedImageFiles,
+  getBuddyEmail,
+  getBuddyName,
+  getBuddySendId,
+} from "../chatHealper";
 import { AttachmentPreview } from "./AttachmentPreview";
 import OTPDialog from "./OTPDialog";
 import { canRequestOtp as userCanRequestOtp } from "@/lib/otp-access";
@@ -57,6 +62,7 @@ export default function ChatComposerPanel(props: Record<string, any>) {
     insertMention,
     mentionQuery,
     onComposerKeyDown,
+    onPasteFiles,
     onTyping,
     pendingFiles = [],
     recording,
@@ -212,6 +218,15 @@ export default function ChatComposerPanel(props: Record<string, any>) {
       event.preventDefault();
       if (canSend) handleSend?.();
     }
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLTextAreaElement>) => {
+    if (busy) return;
+    const pastedImages = extractPastedImageFiles(event.clipboardData);
+    if (!pastedImages.length) return;
+
+    event.preventDefault();
+    onPasteFiles?.(pastedImages);
   };
 
   const bannerBase = "flex items-center gap-2 border-t border-border/70 px-3 py-2 text-xs";
@@ -377,6 +392,7 @@ export default function ChatComposerPanel(props: Record<string, any>) {
                 handleComposerChange(event.target.value, event.target.selectionStart || 0)
               }
               onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
               onBlur={() => onTyping?.(false)}
               rows={1}
               className="min-h-[40px] min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2 text-sm font-normal shadow-none focus-visible:ring-0"
@@ -453,7 +469,9 @@ export default function ChatComposerPanel(props: Record<string, any>) {
         </div>
 
         <div className="mt-1 flex justify-between px-1 text-[11px] text-muted-foreground">
-          <span className="hidden sm:inline">Enter to send, Shift+Enter for a new line</span>
+          <span className="hidden sm:inline">
+            Enter to send, Shift+Enter for a new line, Ctrl+V to paste images
+          </span>
           <span>
             {pendingFiles.length > 0
               ? `${pendingFiles.length} ${pendingFiles.length === 1 ? "attachment" : "attachments"}`

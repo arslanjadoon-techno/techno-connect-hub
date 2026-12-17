@@ -36,6 +36,7 @@ import {
   AlertCircle,
   Eye,
   EyeOff,
+  KeyRound,
   MapPin,
   Download,
 } from "lucide-react";
@@ -659,16 +660,42 @@ export function UserForm({
   onSaved: () => void;
   scrollable?: boolean;
 }) {
+  const { user: currentAuthUser } = useAuth();
   const [fullName, setFullName] = useState(initial?.fullName ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [phone, setPhone] = useState(initial?.phone === "—" ? "" : (initial?.phone ?? ""));
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [resetPasswordEnabled, setResetPasswordEnabled] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [attemptedSubmit, setAttemptedSubmit] = useState(false);
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const formContainerRef = useRef<HTMLFormElement>(null);
+
+  const currentLoggedInUserEmail = useMemo(() => {
+    if (currentAuthUser?.email) {
+      return String(currentAuthUser.email).toLowerCase().trim();
+    }
+    try {
+      const userStr = localStorage.getItem("user");
+      if (userStr) {
+        const userObj = JSON.parse(userStr);
+        return userObj?.email ? String(userObj.email).toLowerCase().trim() : null;
+      }
+    } catch {
+      // Ignore JSON parse error
+    }
+    return null;
+  }, [currentAuthUser]);
+
+  const initialEmail = initial?.email ? String(initial.email).toLowerCase().trim() : "";
+  const isEditingSelf = Boolean(
+    initial &&
+    ((initialEmail && currentLoggedInUserEmail && initialEmail === currentLoggedInUserEmail) ||
+      (currentAuthUser?.id && initial?.id && String(initial.id) === String(currentAuthUser.id))),
+  );
+  const canResetUserPassword = Boolean(initial) && !isEditingSelf;
 
   const markTouched = (field: string) => {
     setTouched((prev) => ({ ...prev, [field]: true }));
@@ -1038,18 +1065,18 @@ export function UserForm({
   }, [department]);
 
   const passwordError = useMemo(() => {
-    if (initial) return null;
+    if (initial && (!resetPasswordEnabled || isEditingSelf)) return null;
     if (!password) return "Password is required";
     if (password.length < 6) return "Password must be at least 6 characters";
     return null;
-  }, [initial, password]);
+  }, [initial, resetPasswordEnabled, isEditingSelf, password]);
 
   const confirmPasswordError = useMemo(() => {
-    if (initial) return null;
+    if (initial && (!resetPasswordEnabled || isEditingSelf)) return null;
     if (!confirmPassword) return "Confirm password is required";
     if (password !== confirmPassword) return "Passwords do not match";
     return null;
-  }, [initial, password, confirmPassword]);
+  }, [initial, resetPasswordEnabled, isEditingSelf, password, confirmPassword]);
 
   const hasSelectedPortals = Object.values(portalConfig).some((p) => p.enabled);
   const portalsError = useMemo(() => {
@@ -1108,7 +1135,15 @@ export function UserForm({
   const shouldShowDeptError = (attemptedSubmit || touched.department) && !!departmentError;
   const shouldShowPasswordError = (attemptedSubmit || touched.password) && !!passwordError;
   const shouldShowConfirmError =
-    (attemptedSubmit || touched.confirmPassword) && !!confirmPasswordError;
+    (attemptedSubmit ||
+      touched.confirmPassword ||
+      (canResetUserPassword && resetPasswordEnabled && password.length > 0)) &&
+    !!confirmPasswordError;
+  const isResetConfirmMatched =
+    canResetUserPassword &&
+    resetPasswordEnabled &&
+    password.length > 0 &&
+    confirmPassword === password;
   const shouldShowPortalsError = attemptedSubmit && !!portalsError;
   const shouldShowStateError = attemptedSubmit && !!stateError;
   const shouldShowMarketError = attemptedSubmit && !!marketError;
@@ -1207,7 +1242,12 @@ export function UserForm({
       };
 
       if (initial) {
-        const response = await usersApi.update({ id: Number(initial.id), ...payload });
+        const updatePayload = {
+          id: Number(initial.id),
+          ...payload,
+          ...(canResetUserPassword && resetPasswordEnabled && password ? { password } : {}),
+        };
+        const response = await usersService.update(updatePayload);
         if (response.success) {
           toast.success("User updated successfully");
           onSaved();
@@ -1390,6 +1430,140 @@ export function UserForm({
           </SelectContent>
         </Select>
       </div>
+
+      {/* Password reset section on edit (hidden for the currently logged-in user) */}
+      {canResetUserPassword && (
+        <div className="p-3 bg-zinc-50 dark:bg-zinc-900 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-primary" />
+              <Label
+                htmlFor="user-password-reset-toggle"
+                className="text-xs cursor-pointer font-semibold"
+              >
+                Password reset
+              </Label>
+            </div>
+            <Switch
+              id="user-password-reset-toggle"
+              checked={resetPasswordEnabled}
+              onCheckedChange={(checked) => {
+                setResetPasswordEnabled(checked);
+                if (!checked) {
+                  setPassword("");
+                  setConfirmPassword("");
+                  setShowPassword(false);
+                  setShowConfirmPassword(false);
+                  setTouched((prev) => ({
+                    ...prev,
+                    password: false,
+                    confirmPassword: false,
+                  }));
+                }
+              }}
+            />
+          </div>
+
+          {resetPasswordEnabled && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-user-password">
+                  Password <span className="text-destructive font-semibold">*</span>
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="reset-user-password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      markTouched("password");
+                    }}
+                    onBlur={() => markTouched("password")}
+                    className={`pr-9 bg-white dark:bg-zinc-950 ${
+                      shouldShowPasswordError
+                        ? "border-destructive ring-1 ring-destructive/30 focus-visible:ring-destructive"
+                        : ""
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword(!showPassword)}
+                    tabIndex={-1}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+                {shouldShowPasswordError && (
+                  <p className="text-xs text-destructive flex items-center gap-1 font-medium mt-1">
+                    <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                    {passwordError}
+                  </p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-user-confirm-password">
+                  Confirm password{" "}
+                  {(password.length > 0 || attemptedSubmit) && (
+                    <span className="text-destructive font-semibold">*</span>
+                  )}
+                </Label>
+                <div className="relative">
+                  <Input
+                    id="reset-user-confirm-password"
+                    type={showConfirmPassword ? "text" : "password"}
+                    value={confirmPassword}
+                    required={password.length > 0}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      markTouched("confirmPassword");
+                    }}
+                    onBlur={() => markTouched("confirmPassword")}
+                    className={`pr-9 bg-white dark:bg-zinc-950 ${
+                      isResetConfirmMatched
+                        ? "border-emerald-500 ring-1 ring-emerald-500/30 focus-visible:ring-emerald-500"
+                        : shouldShowConfirmError
+                          ? "border-destructive ring-1 ring-destructive/30 focus-visible:ring-destructive"
+                          : ""
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={
+                      showConfirmPassword ? "Hide confirm password" : "Show confirm password"
+                    }
+                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                    tabIndex={-1}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="h-4 w-4" />
+                    ) : (
+                      <Eye className="h-4 w-4" />
+                    )}
+                  </button>
+                </div>
+                {isResetConfirmMatched ? (
+                  <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1 font-medium mt-1">
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                    Passwords match
+                  </p>
+                ) : (
+                  shouldShowConfirmError && (
+                    <p className="text-xs text-destructive flex items-center gap-1 font-medium mt-1">
+                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                      {confirmPasswordError}
+                    </p>
+                  )
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Password fields only on create */}
       {!initial && (

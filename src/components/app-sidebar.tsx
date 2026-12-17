@@ -314,6 +314,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
     title: "Recon",
     icon: Landmark,
     items: [
+      { title: "Dashboard", url: "/recon/dashboard", icon: LayoutDashboard },
       { title: "Summary Report", url: "/recon/summary-report", icon: FileText },
       { title: "Sales Recon", url: "/recon/sales-recon", icon: Scale },
       { title: "Vendor Reports", url: "/recon/vendor-reports", icon: FileSpreadsheet },
@@ -1041,11 +1042,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.2.6" className="text-[10px]">
-              v3.2.6
+            <span title="Version 3.2.7" className="text-[10px]">
+              v3.2.7
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.2.6</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.2.7</span>
           )}
         </div>
       </SidebarFooter>

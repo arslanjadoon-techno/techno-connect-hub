@@ -136,7 +136,7 @@ export class UsersService {
   add(payload: AddUserPayload) {
     return this.http.post<BackendUser>(USER_API_PATHS.addUser, payload);
   }
-  update(payload: Partial<AddUserPayload> & { id: number }) {
+  update(payload: Partial<AddUserPayload> & { id: number } & Record<string, any>) {
     return this.http.put<BackendUser>(USER_API_PATHS.updateUser, payload);
   }
   delete(id: number | string | { id: number | string }) {
