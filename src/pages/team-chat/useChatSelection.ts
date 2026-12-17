@@ -41,6 +41,7 @@ export function useChatSelection({
         type: "person",
         source: "local",
         id: sendId,
+        peerUserId: sendId,
         chatId: directConversationId || null,
         title: getBuddyName(buddy),
         subtitle: email,

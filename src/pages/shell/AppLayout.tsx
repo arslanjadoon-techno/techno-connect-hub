@@ -171,9 +171,27 @@ export default function AppLayout() {
     [data.notifications, user?.id],
   );
 
-  if (!user) return null;
-
   const unread = Math.max(serverUnreadCount, myNotifications.filter((n) => !n.read).length);
+
+  useEffect(() => {
+    if (typeof navigator === "undefined") return;
+
+    type BadgeNavigator = Navigator & {
+      setAppBadge?: (count?: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    const badgeNavigator = navigator as BadgeNavigator;
+    if (typeof badgeNavigator.setAppBadge !== "function") return;
+
+    const update = user?.id && unread > 0
+      ? badgeNavigator.setAppBadge(unread)
+      : badgeNavigator.clearAppBadge?.() ?? badgeNavigator.setAppBadge(0);
+    void update?.catch((error) => {
+      console.warn("[Notifications] Could not update installed app badge", error);
+    });
+  }, [unread, user?.id]);
+
+  if (!user) return null;
 
   const markAllRead = async () => {
     const token = getToken();

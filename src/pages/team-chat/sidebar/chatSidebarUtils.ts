@@ -59,6 +59,26 @@ export const getLastMessagePreview = (item: ChatItem, isChannel: boolean): strin
     Array.isArray(rawLastMessage?.attachments) && rawLastMessage.attachments.length > 0;
   if (hasAttachments) return "Attachment";
 
+  const callHistory =
+    rawLastMessage?.callHistory ||
+    rawLastMessage?.call_history ||
+    rawLastMessage?.metadata?.callHistory ||
+    rawLastMessage?.metadata?.call_history;
+  const isCallHistory =
+    Boolean(callHistory) ||
+    String(
+      rawLastMessage?.systemEventType ||
+        rawLastMessage?.system_event_type ||
+        rawLastMessage?.metadata?.kind ||
+        "",
+    ).toLowerCase() === "call_history";
+  if (isCallHistory) {
+    const callType = String(callHistory?.type || "audio").toLowerCase();
+    const callLabel = callType === "video" ? "Video call" : "Audio call";
+    const callStatus = String(callHistory?.status || "ended").toLowerCase();
+    return callStatus === "missed" ? `Missed ${callLabel.toLowerCase()}` : callLabel;
+  }
+
   // Groups and channels have no person to describe, so they show an empty-state line.
   if (!isDirectConversation(item, isChannel)) return "No messages yet";
 

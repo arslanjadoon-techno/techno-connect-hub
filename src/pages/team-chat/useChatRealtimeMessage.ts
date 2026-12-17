@@ -241,20 +241,31 @@ export function useChatRealtimeMessage({
             // Create a conversation preview when this chat is not currently in the list.
             const sender =
               message?.sender && typeof message.sender === "object" ? message.sender : {};
+            const selectedChatIsDirect =
+              selectedChat?.type === "person" ||
+              selectedChat?.isDirect === true ||
+              String(selectedChat?.conversationType || "").toLowerCase() === "direct";
+            const selectedPeer =
+              isOwnMessage && selectedChatIsDirect
+                ? selectedChat?.raw || selectedChat
+                : null;
+            const previewSender = selectedPeer || sender;
+            const previewSenderId = getBuddySendId(previewSender) || senderId;
 
             const matchingBuddy = buddies.find(
-              (buddy) => String(getBuddySendId(buddy)) === String(senderId),
+              (buddy) => String(getBuddySendId(buddy)) === String(previewSenderId),
             );
 
             const senderUser = {
-              ...sender,
-              id: senderId,
-              user_id: senderId,
+              ...previewSender,
+              id: previewSenderId,
+              user_id: previewSenderId,
               name:
-                [getBuddyName(sender), getBuddyName(matchingBuddy)].find(
+                [getBuddyName(previewSender), getBuddyName(matchingBuddy)].find(
                   (name) => name && !/^(chat\s*user|chatuser)$/i.test(name),
                 ) || "Chat user",
-              email: sender?.email || sender?.email_id || matchingBuddy?.email || "",
+              email:
+                previewSender?.email || previewSender?.email_id || matchingBuddy?.email || "",
             };
 
             const initialUnreadCount = !isOwnMessage && !shouldTreatAsRead ? 1 : 0;
@@ -329,7 +340,7 @@ export function useChatRealtimeMessage({
             body: shouldNotifyMention
               ? `${senderName}: ${getMessageText(message)}`
               : getMessageText(message),
-            icon: getImageUrl(message?.sender),
+            icon: getImageUrl(message?.sender) || getImageUrl(matchingBuddy),
             // Edge groups/replaces notifications that share a tag. Keep the
             // tag unique per message so one event cannot hide another.
             tag: `chat-${chatId}-${String(normalizedMessageId || messageId)}`,

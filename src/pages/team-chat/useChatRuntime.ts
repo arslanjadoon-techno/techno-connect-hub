@@ -27,6 +27,7 @@ import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 import {
   getChatStateKeys,
   getConversationRecordId,
+  hasDeletedMessagePreview,
   upsertConversationRecord,
 } from "./chatConversationKeys";
 import {
@@ -99,12 +100,12 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     selectedChat,
     setMessagesByChat,
     setChannels,
+    setBuddies,
   });
   const handleRealtimeMessageDelivered = useChatRealtimeMessageDelivered({
-    channels,
-    buddies,
-    currentUserId,
     setMessagesByChat,
+    setChannels,
+    setBuddies,
   });
   const { handleMessageAccepted, handleMessageFailed } = useChatRealtimeMessageStatus({
     setMessagesByChat,
@@ -595,8 +596,45 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         ...conversation,
         id: conversation.id || conversation.conversationId || conversation.chatId || chatId,
       };
+      const currentUserKey = String(currentUserId || "").trim().toLowerCase();
+      if (currentUserKey && Array.isArray(normalizedConversation.participants)) {
+        normalizedConversation.participants = normalizedConversation.participants.map(
+          (participant: ChatRecord) => {
+            const participantKeys = [
+              participant?.id,
+              participant?.appUserId,
+              participant?.app_user_id,
+              participant?.userId,
+              participant?.user_id,
+            ]
+              .filter(Boolean)
+              .map((value) => String(value).trim().toLowerCase());
+            const isCurrentUser = participantKeys.includes(currentUserKey);
+            return {
+              ...participant,
+              isCurrentUser,
+              is_current_user: isCurrentUser,
+            };
+          },
+        );
+      }
 
       setChannels((previous: ChatRecord[]) => {
+        const deletedMessageId = String(
+          payload?.metadata?.deletedMessageId || payload?.metadata?.deleted_message_id || "",
+        ).trim();
+        if (
+          isMessageDeletion &&
+          deletedMessageId &&
+          previous.some(
+            (item) =>
+              getConversationRecordId(item).toLowerCase() === chatId.toLowerCase() &&
+              hasDeletedMessagePreview(item, deletedMessageId),
+          )
+        ) {
+          return previous;
+        }
+
         if (!isMessageDeletion) {
           return upsertConversationRecord(previous, normalizedConversation);
         }
@@ -613,23 +651,69 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         };
         return [replacement, ...previous.filter((_, itemIndex) => itemIndex !== index)];
       });
+
+      // A message deletion already updates the open conversation through the
+      // message:updated event. The companion conversation:updated event is
+      // only for sidebar ordering/preview. Replacing selectedChat here causes
+      // the chat window to recalculate its active state and visibly blink.
+      if (isMessageDeletion) return;
+
       setSelectedChat((previous: ChatRecord | null) => {
         if (!previous) return previous;
         const ids = [previous.id, previous.chatId].filter(Boolean).map(String);
         if (!ids.includes(chatId)) return previous;
+        const isDirectChat =
+          previous.type === "person" ||
+          previous.isDirect === true ||
+          String(previous.conversationType || "").toLowerCase() === "direct";
+        const peerId = isDirectChat
+          ? String(
+              previous.peerUserId ||
+                previous.peer_user_id ||
+              previous.userId ||
+                previous.user_id ||
+                previous.appUserId ||
+                previous.app_user_id ||
+                previous.raw?.userId ||
+                previous.raw?.user_id ||
+                previous.raw?.appUserId ||
+                previous.raw?.app_user_id ||
+                previous.id ||
+                "",
+            )
+          : "";
         return {
           ...previous,
           // The API uses type="group" while the existing UI uses type="channel" for
           // both group and channel conversations. Preserve the UI discriminator.
           ...normalizedConversation,
+          ...(isDirectChat && peerId
+            ? {
+                id: peerId,
+                peerUserId: peerId,
+                userId: peerId,
+                user_id: peerId,
+              }
+            : {}),
           type: previous.type,
           title: normalizedConversation.title || previous.title,
           participants: normalizedConversation.participants || previous.participants,
-          raw: { ...(previous.raw || {}), ...normalizedConversation },
+          raw: {
+            ...(previous.raw || {}),
+            ...normalizedConversation,
+            ...(isDirectChat && peerId
+              ? {
+                  id: peerId,
+                  peerUserId: peerId,
+                  userId: peerId,
+                  user_id: peerId,
+                }
+              : {}),
+          },
         };
       });
     },
-    [setChannels, setSelectedChat],
+    [currentUserId, setChannels, setSelectedChat],
   );
 
   const handleRealtimeConversationDeleted = useCallback(

@@ -14,7 +14,7 @@ import { getCachedChatMessages, saveCachedChatMessages } from "./chatMessageInde
 import { setChatNotificationsEnabled } from "./chatNotifications";
 import { normalizeChatMessages, unwrapChatMessagesResponse } from "./chatMessageNormalization";
 import { mergeChatMessages } from "./chatMessageState";
-import { dedupeConversationRecords } from "./chatConversationKeys";
+import { dedupeConversationRecords, getConversationKey } from "./chatConversationKeys";
 import {
   getChatConversationsService,
   getChatMessagesService,
@@ -519,7 +519,33 @@ export function useChatData({
         initialChatUsersRef.current = chatUsers;
         if (!latestUserSearchRef.current) setBuddies(chatUsers);
       }
-      setChannels(chatConversations);
+      // The initial conversation request can have started before a first
+      // direct message is accepted. Do not let that stale response remove the
+      // locally reconciled conversation from the sidebar. Once the server
+      // returns the same persisted key, the local marker is cleared.
+      const serverConversationKeys = new Set(
+        chatConversations.map(getConversationKey).filter(Boolean),
+      );
+      setChannels((previous: ChatRecord[]) => {
+        const localPendingConversations = previous.filter((conversation) => {
+          if (conversation?.__localOnly !== true) return false;
+          const key = getConversationKey(conversation);
+          return Boolean(key) && !serverConversationKeys.has(key);
+        });
+
+        return dedupeConversationRecords([
+          ...chatConversations,
+          ...localPendingConversations,
+        ]).map((conversation) => {
+          if (!serverConversationKeys.has(getConversationKey(conversation))) {
+            return conversation;
+          }
+
+          const hydratedConversation = { ...conversation };
+          delete hydratedConversation.__localOnly;
+          return hydratedConversation;
+        });
+      });
 
       const statusPayload = unwrapEnvelope<Record<string, any>>(statusResponse);
       const backendUser = statusPayload.user || statusPayload;
@@ -655,6 +681,7 @@ export function useChatData({
             type: "person",
             source: "local",
             id: getBuddySendId(resolvedBuddy),
+            peerUserId: getBuddySendId(resolvedBuddy),
             chatId:
               buddy?.directConversationId ||
               buddy?.chat_id ||

@@ -360,22 +360,53 @@ export function buildConversationItems({
     });
   }
 
+  const selectedType = String(
+    selectedChat?.type || selectedChat?.conversationType || selectedChat?.raw?.type || "",
+  ).toLowerCase();
+  // The selected chat is always a conversation here. Treat it as direct unless
+  // it is explicitly a group/channel; this also covers restored direct chats
+  // whose server DTO has not yet supplied a type discriminator.
   const selectedIsDirect =
-    selectedChat?.type === "person" ||
-    selectedChat?.isDirect === true ||
-    String(selectedChat?.conversationType || "").toLowerCase() === "direct" ||
-    String(selectedChat?.raw?.type || "").toLowerCase() === "direct";
-  const selectedConversationId = selectedIsDirect ? conversationId(selectedChat) : "";
+    Boolean(selectedChat) && selectedType !== "channel" && selectedType !== "group";
+  // A direct chat can be opened from a user search before the server-side
+  // conversation id is attached to the local row. Keep the user id as a
+  // sidebar-only fallback, but never use it as a persisted conversation id.
+  const selectedPersistedConversationId = selectedIsDirect
+    ? [
+        selectedChat?.directConversationId,
+        selectedChat?.conversationId,
+        selectedChat?.conversation_id,
+        selectedChat?.chatId,
+        selectedChat?.chat_id,
+        selectedChat?.raw?.directConversationId,
+        selectedChat?.raw?.conversationId,
+        selectedChat?.raw?.conversation_id,
+        selectedChat?.raw?.chatId,
+        selectedChat?.raw?.chat_id,
+      ]
+        .map((value) => String(value ?? "").trim())
+        .find(Boolean) || ""
+    : "";
+  const selectedUserId = String(
+    selectedChat?.peerUserId ||
+      selectedChat?.peer_user_id ||
+      getBuddySendId(selectedChat?.raw || {}) ||
+      selectedChat?.userId ||
+      selectedChat?.user_id ||
+      getBuddySendId(selectedChat) ||
+      "",
+  ).trim();
+  const selectedSidebarIdentity = selectedPersistedConversationId || selectedUserId;
 
-  if (selectedChat && selectedIsDirect && selectedConversationId) {
-    const selectedUserId = String(getBuddySendId(selectedChat) || "");
+  if (selectedChat && selectedIsDirect && selectedSidebarIdentity) {
     const alreadyListed = directRows.some((row) => {
       const rowConversationId = String(
         row?.directConversationId || row?.chat_id || row?.chatId || "",
       );
       const rowUserId = String(getBuddySendId(row) || "");
       return (
-        rowConversationId === selectedConversationId ||
+        (selectedPersistedConversationId &&
+          rowConversationId === selectedPersistedConversationId) ||
         (selectedUserId && rowUserId === selectedUserId)
       );
     });
@@ -387,9 +418,13 @@ export function buildConversationItems({
       const selectedLastMessage =
         indexes.latestMessageByChatKey.get(String(selectedChat.id)) ||
         indexes.latestMessageByChatKey.get(String(selectedChat.id).toLowerCase()) ||
-        indexes.latestMessageByChatKey.get(String(selectedConversationId)) ||
-        indexes.latestMessageByChatKey.get(String(selectedConversationId).toLowerCase()) ||
-        indexes.latestMessageByConversationId.get(String(selectedConversationId).toLowerCase()) ||
+        indexes.latestMessageByChatKey.get(String(selectedSidebarIdentity)) ||
+        indexes.latestMessageByChatKey.get(String(selectedSidebarIdentity).toLowerCase()) ||
+        (selectedPersistedConversationId
+          ? indexes.latestMessageByConversationId.get(
+              String(selectedPersistedConversationId).toLowerCase(),
+            )
+          : undefined) ||
         selectedChat.lastMessage ||
         selectedChat.last_message;
       const selectedLastMessageAt =
@@ -405,8 +440,13 @@ export function buildConversationItems({
       directRows.push({
         ...selectedChat.raw,
         ...selectedChat,
-        id: selectedChat.id,
-        directConversationId: selectedConversationId,
+        id: selectedUserId || selectedChat.id,
+        // This row represents the selected peer, never the logged-in user.
+        // Explicitly override stale participant flags from a conversation DTO
+        // so the sidebar cannot filter the active direct chat out.
+        isCurrentUser: false,
+        is_current_user: false,
+        directConversationId: selectedPersistedConversationId,
         type: "direct",
         isDirect: true,
         lastMessage: selectedLastMessage,

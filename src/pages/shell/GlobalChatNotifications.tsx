@@ -16,6 +16,7 @@ import {
   CHAT_PRESENCE_UPDATED_EVENT,
   getImageUrl,
   getBuddyName,
+  getBuddySendId,
   getMessageSenderId,
   getMessageText,
   getMessageTime,
@@ -74,6 +75,7 @@ export default function GlobalChatNotifications() {
   const location = useLocation();
   const navigate = useNavigate();
   const notificationsRef = useRef(data.notifications);
+  const knownSenderProfilesRef = useRef(new Map<string, Record<string, any>>());
   const knownConversationMessagesRef = useRef(new Map<string, string>());
   const conversationSnapshotInitializedRef = useRef(false);
   const mutedChatIdsRef = useRef(new Set<string>());
@@ -389,6 +391,11 @@ export default function GlobalChatNotifications() {
       }
 
       const sender = message?.sender || {};
+      const senderIdKey = String(senderId || "").trim();
+      const cachedSender = senderIdKey
+        ? knownSenderProfilesRef.current.get(senderIdKey)
+        : undefined;
+      const senderIcon = getImageUrl(sender) || getImageUrl(cachedSender);
       const senderName =
         [getBuddyName(sender), sender?.email || sender?.email_id].find(
           (name) => name && !/^(chat\s*user|chatuser)$/i.test(String(name).trim()),
@@ -420,7 +427,7 @@ export default function GlobalChatNotifications() {
       const shown = showChatNotification({
         title: senderName,
         body,
-        icon: getImageUrl(sender),
+        icon: senderIcon,
         // Keep each message visible in browsers that replace notifications
         // with the same tag, including Edge.
         tag: `chat-${String(chatId)}-${String(messageId)}`,
@@ -480,6 +487,18 @@ export default function GlobalChatNotifications() {
       const isInitialSnapshot = !conversationSnapshotInitializedRef.current;
 
       rows.forEach((conversation: Record<string, any>) => {
+        const participants = [
+          ...(Array.isArray(conversation?.participants) ? conversation.participants : []),
+          conversation?.user,
+          conversation?.participant,
+        ].filter((participant): participant is Record<string, any> =>
+          Boolean(participant && typeof participant === "object"),
+        );
+        participants.forEach((participant) => {
+          const participantId = String(getBuddySendId(participant) || "").trim();
+          if (participantId) knownSenderProfilesRef.current.set(participantId, participant);
+        });
+
         const chatId = String(
           conversation?.id ||
             conversation?.chatId ||

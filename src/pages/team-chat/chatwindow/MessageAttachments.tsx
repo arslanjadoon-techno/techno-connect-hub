@@ -3,6 +3,7 @@ import { Download, FileText, Music2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { downloadAttachment, getFileUrl } from "../chatHealper";
 import { getChatFileUrlService } from "@/services/Team-chat/chat.service";
+import ImageZoomDialog from "./ImageZoomDialog";
 
 type RecordValue = Record<string, any>;
 
@@ -199,37 +200,24 @@ function ImageAttachment({
         />
       </div>
 
-      <Dialog open={viewerOpen} onOpenChange={setViewerOpen}>
-        <DialogContent className="max-w-[min(94vw,960px)] gap-3">
-          <DialogHeader>
-            <DialogTitle className="truncate pr-8 text-sm font-normal" title={fileName}>
-              {fileName}
-              <span className="ml-2 text-xs text-muted-foreground">
-                {fileKind}
-                {fileSize ? `, ${fileSize}` : ""}
-              </span>
-            </DialogTitle>
-          </DialogHeader>
-          <div className="flex max-h-[75vh] justify-center overflow-auto rounded-md bg-muted/40">
-            <img
-              src={url}
-              alt={fileName}
-              className="max-h-[75vh] w-auto max-w-full object-contain"
-            />
-          </div>
-          <div className="flex justify-end">
-            <a
-              href={url}
-              download={fileName}
-              onClick={(event) => downloadAttachment(event.nativeEvent, file)}
-              className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-primary hover:bg-primary/10"
-            >
-              <Download className="h-4 w-4" />
-              Download
-            </a>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <ImageZoomDialog
+        open={viewerOpen}
+        onOpenChange={setViewerOpen}
+        src={url}
+        alt={fileName}
+        title={`${fileName} - ${fileKind}${fileSize ? `, ${fileSize}` : ""}`}
+        footer={
+          <a
+            href={url}
+            download={fileName}
+            onClick={(event) => downloadAttachment(event.nativeEvent, file)}
+            className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm text-primary hover:bg-primary/10"
+          >
+            <Download className="h-4 w-4" />
+            Download
+          </a>
+        }
+      />
     </>
   );
 }

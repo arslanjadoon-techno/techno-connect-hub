@@ -13,8 +13,10 @@ import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 import { upsertConversationRecord } from "./chatConversationKeys";
 import { addGroupMembersService, createGroupChatService } from "@/services/Team-chat/group.service";
 import { getChatUsersService } from "@/services/Team-chat/chat.service";
+import { departmentsService } from "@/services/user-manager/departments.service";
 
 type ChatRecord = Record<string, any>;
+type GroupDepartment = { id: string; name: string };
 const DIRECTORY_PAGE_SIZE = 50;
 
 const getDirectoryPagination = (response: ChatRecord) =>
@@ -106,8 +108,13 @@ export function useChatGroupComposer({
   const [managedUsersPage, setManagedUsersPage] = useState(0);
   const [managedUsersHasMore, setManagedUsersHasMore] = useState(false);
   const [unmatchedGroupMemberIdentifiers, setUnmatchedGroupMemberIdentifiers] = useState<string[]>([]);
+  const [departmentOptions, setDepartmentOptions] = useState<GroupDepartment[]>([]);
+  const [departmentLoading, setDepartmentLoading] = useState(false);
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState("");
+  const [selectingAllGroupUsers, setSelectingAllGroupUsers] = useState(false);
   const directoryRequestRef = useRef(0);
   const directoryLoadingRef = useRef(false);
+  const groupCreationOpen = groupPage || groupDialogOpen;
 
   const managedUsersById = useMemo(
     () =>
@@ -248,6 +255,11 @@ export function useChatGroupComposer({
     [setGroupUserIds],
   );
 
+  const clearSelectedGroupMembers = useCallback(() => {
+    setGroupUserIds([]);
+    setUnmatchedGroupMemberIdentifiers([]);
+  }, [setGroupUserIds, setUnmatchedGroupMemberIdentifiers]);
+
   const handleCreateGroup = async () => {
     if (creatingGroup) return;
     if (!groupTitle.trim()) {
@@ -303,8 +315,54 @@ export function useChatGroupComposer({
     [managedUsers, groupSearch],
   );
 
+  useEffect(() => {
+    if (!groupCreationOpen) return;
+
+    let cancelled = false;
+    setDepartmentLoading(true);
+    void departmentsService
+      .getAll()
+      .then((response) => {
+        if (cancelled) return;
+        const departments = Array.isArray(response?.data) ? response.data : [];
+        const uniqueDepartments = Array.from(
+          new Map(
+            departments
+              .map((department) => ({
+                id: String(department?.id ?? "").trim(),
+                name: String(department?.name ?? "").trim(),
+              }))
+              .filter((department) => department.id && department.name)
+              .map((department) => [department.id, department]),
+          ).values(),
+        ).sort((left, right) => left.name.localeCompare(right.name));
+        setDepartmentOptions(uniqueDepartments);
+      })
+      .catch(() => {
+        if (!cancelled) setDepartmentOptions([]);
+      })
+      .finally(() => {
+        if (!cancelled) setDepartmentLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [groupCreationOpen]);
+
+  const handleDepartmentChange = useCallback(
+    (departmentId: string) => {
+      directoryRequestRef.current += 1;
+      setSelectedDepartmentId(departmentId);
+      setGroupSearch("");
+      setGroupError("");
+      setSelectingAllGroupUsers(false);
+    },
+    [setGroupError, setGroupSearch],
+  );
+
   const fetchManagedUsersPage = useCallback(
-    async (query: string, page: number, append: boolean) => {
+    async (query: string, departmentId: string, page: number, append: boolean) => {
       directoryLoadingRef.current = true;
       const requestId = directoryRequestRef.current + 1;
       directoryRequestRef.current = requestId;
@@ -316,6 +374,7 @@ export function useChatGroupComposer({
         const response: any = await getChatUsersService({
           excludeSelf: true,
           search: query || undefined,
+          departmentId: departmentId || undefined,
           page,
           pageSize: DIRECTORY_PAGE_SIZE,
           limit: DIRECTORY_PAGE_SIZE,
@@ -353,21 +412,119 @@ export function useChatGroupComposer({
     if (!groupPage && !groupDialogOpen && !addMembersDialogOpen) return;
 
     const timer = window.setTimeout(() => {
-      void fetchManagedUsersPage(groupSearch.trim(), 1, false);
+      void fetchManagedUsersPage(
+        groupSearch.trim(),
+        groupCreationOpen ? selectedDepartmentId : "",
+        1,
+        false,
+      );
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [addMembersDialogOpen, fetchManagedUsersPage, groupDialogOpen, groupPage, groupSearch]);
+  }, [
+    addMembersDialogOpen,
+    fetchManagedUsersPage,
+    groupCreationOpen,
+    groupDialogOpen,
+    groupPage,
+    groupSearch,
+    selectedDepartmentId,
+  ]);
 
   const loadMoreManagedUsers = useCallback(() => {
     if (managedUsersLoading || !managedUsersHasMore || directoryLoadingRef.current) return;
-    void fetchManagedUsersPage(groupSearch.trim(), managedUsersPage + 1, true);
+    void fetchManagedUsersPage(
+      groupSearch.trim(),
+      groupCreationOpen ? selectedDepartmentId : "",
+      managedUsersPage + 1,
+      true,
+    );
   }, [
     fetchManagedUsersPage,
+    groupCreationOpen,
     groupSearch,
     managedUsersHasMore,
     managedUsersLoading,
     managedUsersPage,
+    selectedDepartmentId,
+  ]);
+
+  const selectAllGroupUsers = useCallback(async () => {
+    if (!selectedDepartmentId || selectingAllGroupUsers) return;
+
+    const requestId = directoryRequestRef.current + 1;
+    directoryRequestRef.current = requestId;
+    directoryLoadingRef.current = true;
+    setSelectingAllGroupUsers(true);
+    setManagedUsersLoading(true);
+
+    const allDepartmentUsers: ChatRecord[] = [];
+    let page = 1;
+    let hasMore = true;
+
+    try {
+      while (hasMore) {
+        const response: any = await getChatUsersService({
+          excludeSelf: true,
+          departmentId: selectedDepartmentId,
+          page,
+          pageSize: 100,
+          limit: 100,
+        });
+        if (requestId !== directoryRequestRef.current) return;
+
+        const users = uniqueUsersByIdentity(
+          (getArrayPayload(response) as ChatRecord[]).filter(
+            (user: ChatRecord) => !isCurrentUserRecord(user),
+          ),
+        );
+        allDepartmentUsers.push(...users);
+        const pagination = getDirectoryPagination(response);
+        hasMore =
+          typeof pagination.hasMore === "boolean" ? pagination.hasMore : users.length >= 100;
+        if (users.length === 0) hasMore = false;
+        page += 1;
+      }
+
+      const uniqueDepartmentUsers = uniqueUsersByIdentity(allDepartmentUsers);
+      uniqueDepartmentUsers.forEach((user) => {
+        const userId = String(getBuddySendId(user));
+        groupUserCacheRef.current.set(userId, user);
+      });
+      setManagedUsers((previous: ChatRecord[]) =>
+        uniqueUsersByIdentity([...previous, ...uniqueDepartmentUsers]),
+      );
+      setGroupUserIds((previous: string[]) =>
+        Array.from(
+          new Set([
+            ...previous,
+            ...uniqueDepartmentUsers.map((user) => String(getBuddySendId(user))),
+          ]),
+        ),
+      );
+      setManagedUsersPage(Math.max(1, page - 1));
+      setManagedUsersHasMore(false);
+    } catch {
+      if (requestId === directoryRequestRef.current) {
+        setGroupError("Unable to select all users in this department. Please try again.");
+      }
+    } finally {
+      if (requestId === directoryRequestRef.current) {
+        directoryLoadingRef.current = false;
+        setSelectingAllGroupUsers(false);
+        setManagedUsersLoading(false);
+      }
+    }
+  }, [
+    groupUserCacheRef,
+    isCurrentUserRecord,
+    selectedDepartmentId,
+    selectingAllGroupUsers,
+    setGroupError,
+    setGroupUserIds,
+    setManagedUsers,
+    setManagedUsersLoading,
+    uniqueUsersByIdentity,
   ]);
 
   const selectedGroupMembers = useMemo(
@@ -504,7 +661,11 @@ export function useChatGroupComposer({
 
   return {
     addableGroupMembers,
+    clearSelectedGroupMembers,
+    departmentLoading,
+    departmentOptions,
     groupMembers,
+    handleDepartmentChange,
     handleAddGroupMembers,
     handleCreateGroup,
     importGroupMemberIds,
@@ -514,6 +675,9 @@ export function useChatGroupComposer({
     selectedGroupMembers,
     selectedGroupParticipantIds,
     selectedMentionableUsers,
+    selectedDepartmentId,
+    selectAllGroupUsers,
+    selectingAllGroupUsers,
     unmatchedGroupMemberIdentifiers,
     removeImportedGroupMemberIds,
     toggleAddMemberUser,

@@ -243,7 +243,9 @@ function MessageRow({
 
   const attachments = Array.isArray(message.attachments) ? message.attachments : [];
   const reply = message.repliedMessage || message.replyToMessage;
-  const deleted = Boolean(message.deletedAt);
+  const deleted = Boolean(message.deletedAt || message.deleted_at);
+  const pinned =
+    !deleted && Boolean(message.metadata?.pinned || message.isPinned || message.is_pinned);
   const isForwarded =
     !deleted &&
     Boolean(
@@ -349,7 +351,24 @@ function MessageRow({
     );
   }
 
-  const recipients: RecordValue[] = Array.isArray(infoData?.recipients) ? infoData.recipients : [];
+  const recipients: RecordValue[] = (
+    Array.isArray(infoData?.recipients) ? infoData.recipients : []
+  ).filter((recipient) => {
+    const recipientUser = recipient?.user || {};
+    const recipientAliases = [
+      getBuddySendId(recipientUser),
+      recipientUser.id,
+      recipientUser.userId,
+      recipientUser.user_id,
+      recipientUser.appUserId,
+      recipientUser.app_user_id,
+      getBuddyEmail(recipientUser),
+    ]
+      .filter(Boolean)
+      .map((value) => String(value).trim().toLowerCase());
+
+    return !recipientAliases.some((alias) => currentUserAliases.includes(alias));
+  });
   const readRecipients = recipients.filter((r) => String(r.status).toLowerCase() === "read");
   const deliveredRecipients = recipients.filter((r) => String(r.status).toLowerCase() !== "read");
 
@@ -497,7 +516,7 @@ function MessageRow({
             )}
 
             {isForwarded && <Tag icon={<Forward className="h-3.5 w-3.5" />}>Forwarded</Tag>}
-            {message.metadata?.pinned && <Tag icon={<Pin className="h-3 w-3" />}>Pinned</Tag>}
+            {pinned && <Tag icon={<Pin className="h-3 w-3" />}>Pinned</Tag>}
 
             {reply && !deleted && (
               <button

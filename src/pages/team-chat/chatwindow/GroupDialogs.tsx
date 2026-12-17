@@ -469,13 +469,20 @@ function MemberImportDialog({ open, onClose, onSubmit }: MemberImportDialogProps
 interface GroupCreationDialogProps {
   error: string | null;
   members: any[];
+  departmentOptions?: { id: string; name: string }[];
+  departmentLoading?: boolean;
   onClose: () => void;
   onCreate: () => void;
+  onClearSelectedMembers?: () => void;
+  onDepartmentChange?: (departmentId: string) => void;
   onSearchChange: (value: string) => void;
   onSelectMember: (userId: string) => void;
+  onSelectAllMembers?: () => void | Promise<void>;
   open: boolean;
   search: string;
+  selectedDepartmentId?: string;
   selectedMembers: any[];
+  selectingAllMembers?: boolean;
   title: string;
   onTitleChange: (value: string) => void;
   onImportMemberIds: (memberIds: string[]) => void;
@@ -496,12 +503,19 @@ type GroupFormProps = Omit<GroupCreationDialogProps, "open" | "page"> & {
 function GroupCreationForm({
   error,
   members,
+  departmentOptions = [],
+  departmentLoading = false,
   onClose,
   onCreate,
+  onClearSelectedMembers,
+  onDepartmentChange = () => undefined,
   onSearchChange,
   onSelectMember,
+  onSelectAllMembers,
   search,
+  selectedDepartmentId = "",
   selectedMembers,
+  selectingAllMembers = false,
   selectedMemberIds = [],
   unmatchedMemberIdentifiers = [],
   title,
@@ -558,6 +572,42 @@ function GroupCreationForm({
         />
       </div>
 
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 flex-1 space-y-2">
+          <label htmlFor="new-group-department" className="text-sm text-foreground">
+            Select department
+          </label>
+          <select
+            id="new-group-department"
+            value={selectedDepartmentId}
+            onChange={(event) => onDepartmentChange(event.target.value)}
+            disabled={creating || departmentLoading}
+            className={inputClass}
+          >
+            <option value="">All departments</option>
+            {departmentOptions.map((department) => (
+              <option key={department.id} value={department.id}>
+                {department.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <span className="text-center text-sm text-muted-foreground sm:pb-2">or</span>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => setImportDialogOpen(true)}
+          disabled={creating}
+          className="shrink-0"
+        >
+          <Upload className="h-3.5 w-3.5" />
+          Import file
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Show users from a department or choose people below.
+      </p>
+
       <div className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm text-foreground">Members</h2>
@@ -565,16 +615,29 @@ function GroupCreationForm({
             <span className="text-xs text-muted-foreground">
               {selectedMemberIds.length} selected
             </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setImportDialogOpen(true)}
-              disabled={creating}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              Import file
-            </Button>
+            {selectedMemberIds.length > 0 && onClearSelectedMembers && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={onClearSelectedMembers}
+                disabled={creating}
+              >
+                Clear all
+              </Button>
+            )}
+            {selectedDepartmentId && onSelectAllMembers && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void onSelectAllMembers()}
+                disabled={creating || loading || selectingAllMembers}
+              >
+                {selectingAllMembers && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {selectingAllMembers ? "Selecting..." : "Select all department users"}
+              </Button>
+            )}
           </div>
         </div>
         {(selectedMembers.length > 0 || importedMemberIds.length === 0) && (

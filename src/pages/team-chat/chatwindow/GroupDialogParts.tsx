@@ -37,6 +37,9 @@ interface BuddyRowProps {
 
 export function BuddyRow({ buddy, checked, onToggle }: BuddyRowProps) {
   const userId = String(getBuddySendId(buddy));
+  const departmentName = String(
+    buddy?.departmentName ?? buddy?.department_name ?? buddy?.department?.name ?? "",
+  ).trim();
   return (
     <button
       type="button"
@@ -51,7 +54,14 @@ export function BuddyRow({ buddy, checked, onToggle }: BuddyRowProps) {
         ring={checked}
       />
       <div className="min-w-0 flex-1 text-left">
-        <p className="truncate text-sm font-medium text-foreground">{getBuddyName(buddy)}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="truncate text-sm font-medium text-foreground">{getBuddyName(buddy)}</p>
+          {departmentName && (
+            <span className="shrink-0 rounded-full border border-primary/30 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              {departmentName}
+            </span>
+          )}
+        </div>
         <p className="truncate text-xs text-muted-foreground">{getBuddyEmail(buddy)}</p>
       </div>
       {checked && (

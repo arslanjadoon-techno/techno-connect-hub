@@ -11,6 +11,7 @@ import {
   parseChatDate,
   toChatHref,
 } from "../chatHealper";
+import ImageZoomDialog from "./ImageZoomDialog";
 
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
 const VIDEO_EXT = /\.(mp4|mov|webm|mkv|avi)$/i;
@@ -75,6 +76,7 @@ const fileKind = (name: string, contentType: string) => {
 
 export default function ConversationMediaDialog({ messages = [], onClose, open }: Props) {
   const [tab, setTab] = useState<Tab>("media");
+  const [selectedImage, setSelectedImage] = useState<MediaItem | null>(null);
 
   const { media, files, links } = useMemo(() => {
     const mediaItems: MediaItem[] = [];
@@ -119,6 +121,7 @@ export default function ConversationMediaDialog({ messages = [], onClose, open }
 
   // Open on the first tab that has something in it.
   useEffect(() => {
+    setSelectedImage(null);
     if (!open) return;
     setTab(media.length ? "media" : files.length ? "files" : links.length ? "links" : "media");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -165,28 +168,37 @@ export default function ConversationMediaDialog({ messages = [], onClose, open }
           {tab === "media" &&
             (media.length ? (
               <div className="grid grid-cols-3 gap-1.5 p-0.5">
-                {media.map((item, index) => (
-                  <a
-                    key={`${item.url}-${index}`}
-                    href={item.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={item.name}
-                    aria-label={`Open ${item.name}`}
-                    className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {item.kind === "image" ? (
+                {media.map((item, index) =>
+                  item.kind === "image" ? (
+                    <button
+                      key={`${item.url}-${index}`}
+                      type="button"
+                      onClick={() => setSelectedImage(item)}
+                      title={`Zoom ${item.name}`}
+                      aria-label={`Open ${item.name}`}
+                      className="relative flex aspect-square cursor-zoom-in items-center justify-center overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                       <img
                         src={item.url}
                         alt={item.name}
                         loading="lazy"
                         className="h-full w-full object-cover transition-transform hover:scale-105"
                       />
-                    ) : (
+                    </button>
+                  ) : (
+                    <a
+                      key={`${item.url}-${index}`}
+                      href={item.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title={item.name}
+                      aria-label={`Open ${item.name}`}
+                      className="relative flex aspect-square items-center justify-center overflow-hidden rounded-md bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
                       <Video className="h-8 w-8 text-muted-foreground" />
-                    )}
-                  </a>
-                ))}
+                    </a>
+                  ),
+                )}
               </div>
             ) : (
               empty("No photos or videos shared in this conversation.")
@@ -270,6 +282,16 @@ export default function ConversationMediaDialog({ messages = [], onClose, open }
             ))}
         </ScrollArea>
       </DialogContent>
+
+      <ImageZoomDialog
+        open={Boolean(selectedImage)}
+        onOpenChange={(value) => {
+          if (!value) setSelectedImage(null);
+        }}
+        src={selectedImage?.url || ""}
+        alt={selectedImage?.name || "Shared image"}
+        title={selectedImage?.name}
+      />
     </Dialog>
   );
 }

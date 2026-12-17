@@ -41,11 +41,15 @@ export default function ChatSystemView(props: Record<string, any>) {
     fetchChatData,
     filteredItems,
     groupDialogOpen,
+    clearSelectedGroupMembers,
+    departmentLoading,
+    departmentOptions,
     groupError,
     groupMembers,
     groupPage,
     groupSearch,
     groupTitle,
+    handleDepartmentChange,
     handleAddGroupMembers,
     handleBlockUser,
     handleCancelComposerMode,
@@ -105,7 +109,10 @@ export default function ChatSystemView(props: Record<string, any>) {
     selectBuddy,
     selectChannel,
     selectedChat,
+    selectedDepartmentId,
     selectedGroupMembers,
+    selectAllGroupUsers,
+    selectingAllGroupUsers,
     groupUserIds,
     selectedMentionableUsers,
     unmatchedGroupMemberIdentifiers,
@@ -163,10 +170,15 @@ export default function ChatSystemView(props: Record<string, any>) {
             <GroupCreationPage
               onClose={() => navigate(CHAT_APP_BASE_PATH)}
               onCreate={handleCreateGroup}
+              onClearSelectedMembers={clearSelectedGroupMembers}
+              departmentLoading={departmentLoading}
+              departmentOptions={departmentOptions}
+              onDepartmentChange={handleDepartmentChange}
               onImportMemberIds={importGroupMemberIds}
               onRemoveImportedMemberIds={removeImportedGroupMemberIds}
               onSearchChange={setGroupSearch}
               onSelectMember={toggleGroupUser}
+              onSelectAllMembers={selectAllGroupUsers}
               members={groupMembers}
               loading={managedUsersLoading}
               hasMoreMembers={managedUsersHasMore}
@@ -175,8 +187,10 @@ export default function ChatSystemView(props: Record<string, any>) {
               selectedMemberIds={groupUserIds}
               unmatchedMemberIdentifiers={unmatchedGroupMemberIdentifiers}
               search={groupSearch}
+              selectedDepartmentId={selectedDepartmentId}
               title={groupTitle}
               error={groupError}
+              selectingAllMembers={selectingAllGroupUsers}
               onTitleChange={setGroupTitle}
               creating={creatingGroup}
             />
@@ -321,10 +335,15 @@ export default function ChatSystemView(props: Record<string, any>) {
           if (groupPage) navigate(CHAT_APP_BASE_PATH);
         }}
         onCreate={handleCreateGroup}
+        onClearSelectedMembers={clearSelectedGroupMembers}
+        departmentLoading={departmentLoading}
+        departmentOptions={departmentOptions}
+        onDepartmentChange={handleDepartmentChange}
         onImportMemberIds={importGroupMemberIds}
         onRemoveImportedMemberIds={removeImportedGroupMemberIds}
         onSearchChange={setGroupSearch}
         onSelectMember={toggleGroupUser}
+        onSelectAllMembers={selectAllGroupUsers}
         onTitleChange={setGroupTitle}
         members={groupMembers}
         loading={managedUsersLoading}
@@ -334,8 +353,10 @@ export default function ChatSystemView(props: Record<string, any>) {
         selectedMemberIds={groupUserIds}
         unmatchedMemberIdentifiers={unmatchedGroupMemberIdentifiers}
         search={groupSearch}
+        selectedDepartmentId={selectedDepartmentId}
         title={groupTitle}
         error={groupError}
+        selectingAllMembers={selectingAllGroupUsers}
         creating={creatingGroup}
       />
       <AddMembersDialog

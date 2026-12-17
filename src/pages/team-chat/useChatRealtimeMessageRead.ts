@@ -83,21 +83,38 @@ export function useChatRealtimeMessageRead({
 
       setMessagesByChat((previous: Record<string, any[]>) => {
         const next = { ...previous };
+        let changed = false;
         Object.keys(next).forEach((key) => {
           const messages = next[key];
           if (!Array.isArray(messages)) return;
 
           next[key] = messages.map((message) => {
-            return messageIsSeen(message) ? { ...message, deliveryStatus: "seen" } : message;
+            const currentStatus = String(
+              message.deliveryStatus || message.delivery_status || "",
+            ).toLowerCase();
+            if (!messageIsSeen(message) || ["seen", "read"].includes(currentStatus)) {
+              return message;
+            }
+            changed = true;
+            return { ...message, deliveryStatus: "seen" };
           });
         });
-        return next;
+        return changed ? next : previous;
       });
 
-      const updatePreview = (record: any) => {
+      const updatePreview = (record: any, changed: { value: boolean }) => {
         const lastMessage = record?.lastMessage || record?.last_message;
         if (!lastMessage || !messageIsSeen(lastMessage)) return record;
+        const currentStatus = String(
+          lastMessage.deliveryStatus ||
+            lastMessage.delivery_status ||
+            record.deliveryStatus ||
+            record.delivery_state ||
+            "",
+        ).toLowerCase();
+        if (["seen", "read"].includes(currentStatus)) return record;
         const updatedMessage = { ...lastMessage, deliveryStatus: "seen", status: "read" };
+        changed.value = true;
         return {
           ...record,
           lastMessage: updatedMessage,
@@ -106,8 +123,13 @@ export function useChatRealtimeMessageRead({
           delivery_state: "seen",
         };
       };
-      setChannels?.((previous: any[]) => previous.map(updatePreview));
-      setBuddies?.((previous: any[]) => previous.map(updatePreview));
+      const updateSidebar = (previous: any[]) => {
+        const changed = { value: false };
+        const next = previous.map((record) => updatePreview(record, changed));
+        return changed.value ? next : previous;
+      };
+      setChannels?.(updateSidebar);
+      setBuddies?.(updateSidebar);
     },
     [
       buddies,

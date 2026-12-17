@@ -162,20 +162,20 @@ export const getImageUrl = (item: ChatRecord | null | undefined): string => {
   // Prefer the User Management profile, then use compatible legacy fields when
   // the profile is empty. This keeps avatars visible while the profile API and
   // conversation payload are being refreshed at different times.
-  const imageCandidates = [
-    item.profileImage,
-    item.profile_image,
-    item.imageUrl,
-    item.profilePicture,
-    item.picture,
-    item.photo,
-    item.image_url,
-    item.photo_url,
-    item.profile_image_url,
-    item.thumbnail_url,
-    item.icon_url,
-    item.image,
-  ];
+  const imageCandidates = relatedUserRecords(item).flatMap((record) => [
+    record.profileImage,
+    record.profile_image,
+    record.imageUrl,
+    record.profilePicture,
+    record.picture,
+    record.photo,
+    record.image_url,
+    record.photo_url,
+    record.profile_image_url,
+    record.thumbnail_url,
+    record.icon_url,
+    record.image,
+  ]);
 
   for (const candidate of imageCandidates) {
     const imageUrl = normalizeAssetUrl(candidate);

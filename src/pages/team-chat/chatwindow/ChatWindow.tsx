@@ -347,7 +347,11 @@ export default function ChatWindow({
     let latest: MessageRecord | null = null;
     let count = 0;
     for (const message of currentMessages) {
-      if (message.metadata?.pinned) {
+      const deleted = Boolean(message.deletedAt || message.deleted_at);
+      const pinned = Boolean(
+        message.metadata?.pinned || message.isPinned || message.is_pinned,
+      );
+      if (!deleted && pinned) {
         latest = message;
         count += 1;
       }

@@ -9,6 +9,7 @@ import { getChatMessageEditRestriction } from "./chatEditRules";
 import {
   dedupeConversationRecords,
   getConversationPreviewTimestamp,
+  upsertConversationRecord,
   updateConversationPreview,
 } from "./chatConversationKeys";
 import {
@@ -179,6 +180,54 @@ const updateDirectBuddyPreview = (
   return [updated, ...buddies.filter((_, index) => index !== selectedIndex)];
 };
 
+const createDirectConversationPreview = ({
+  chatId,
+  currentUser,
+  message,
+  selectedChat,
+  serverConversation,
+}: {
+  chatId: string;
+  currentUser: ChatRecord | null;
+  message: ChatRecord;
+  selectedChat: ChatRecord;
+  serverConversation?: ChatRecord | null;
+}): ChatRecord | null => {
+  const previewTimestamp = getConversationPreviewTimestamp(
+    message,
+    serverConversation?.lastMessageAt || serverConversation?.last_message_at || "",
+  );
+  if (!previewTimestamp) return null;
+
+  const peer = selectedChat.raw || selectedChat;
+  const participants =
+    Array.isArray(serverConversation?.participants) && serverConversation.participants.length > 0
+      ? serverConversation.participants
+      : [currentUser, peer].filter(Boolean);
+
+  return {
+    ...(serverConversation || {}),
+    id: serverConversation?.id || chatId,
+    chat_id: serverConversation?.chat_id || serverConversation?.chatId || chatId,
+    chatId: serverConversation?.chatId || serverConversation?.chat_id || chatId,
+    conversationId: serverConversation?.conversationId || chatId,
+    type: serverConversation?.type || "direct",
+    isDirect: true,
+    participants,
+    lastMessage: message,
+    last_message: message,
+    lastMessageAt: previewTimestamp,
+    last_message_at: previewTimestamp,
+    lastMessageTime: previewTimestamp,
+    unreadCount: 0,
+    unread_count: 0,
+    // Initial conversation fetches can be in flight when the first message is
+    // accepted. This marker lets hydration preserve this local row until the
+    // server returns the same persisted conversation.
+    __localOnly: true,
+  };
+};
+
 const enqueueOrderedSend = <T>(
   queues: Map<string, Promise<void>>,
   queueKey: string,
@@ -334,6 +383,7 @@ export function useChatSend({
   }> => {
     let pending = initialPending;
     let chatId = pending.chatId || undefined;
+    let serverConversation: ChatRecord | null = null;
     const attachments = pending.attachments.map((attachment) => ({ ...attachment }));
     const uploadController = new AbortController();
     const hasAttachments = attachments.length > 0;
@@ -471,6 +521,7 @@ export function useChatSend({
           ? await sendConversationMessageService(chatId, messageText, sendOptions)
           : await sendDirectMessageService(pending.targetId, messageText, sendOptions);
         const data = response?.data?.data || response?.data || {};
+        serverConversation = data?.chat || data?.Chat || null;
         chatId =
           String(
             data?.chatId ||
@@ -531,7 +582,9 @@ export function useChatSend({
       }
       if (chatId) {
         setSelectedChat((previous: ChatRecord | null) =>
-          previous?.id === selectedChatSnapshot.id ? { ...previous, chatId } : previous,
+          previous?.id === selectedChatSnapshot.id
+            ? { ...previous, chatId, directConversationId: chatId }
+            : previous,
         );
       }
 
@@ -601,24 +654,14 @@ export function useChatSend({
             message: previewMessage,
             createConversation:
               selectedChatSnapshot.type === "person" && !hadConversationId
-                ? () => {
-                    const peer = selectedChatSnapshot.raw || selectedChatSnapshot;
-                    const previewTimestamp = getConversationPreviewTimestamp(previewMessage);
-                    return {
-                      id: confirmedChatId,
-                      chat_id: confirmedChatId,
+                ? () =>
+                    createDirectConversationPreview({
                       chatId: confirmedChatId,
-                      type: "direct",
-                      isDirect: true,
-                      participants: [currentUser, peer].filter(Boolean),
-                      lastMessage: previewMessage,
-                      last_message: previewMessage,
-                      lastMessageAt: previewTimestamp,
-                      last_message_at: previewTimestamp,
-                      unreadCount: 0,
-                      unread_count: 0,
-                    };
-                  }
+                      currentUser,
+                      message: previewMessage,
+                      selectedChat: selectedChatSnapshot,
+                      serverConversation,
+                    })
                 : undefined,
           }),
         );
@@ -994,24 +1037,13 @@ export function useChatSend({
 
                 const confirmedPreview = result.confirmed;
                 if (!confirmedPreview) return conversations;
-                const confirmedPreviewTimestamp =
-                  getConversationPreviewTimestamp(confirmedPreview);
-                if (!confirmedPreviewTimestamp) return conversations;
-
-                const peer = selectedChat.raw || selectedChat;
-                conversations.push({
-                  id: sentChatId,
-                  chat_id: sentChatId,
-                  chatId: sentChatId,
-                  type: "direct",
-                  isDirect: true,
-                  participants: [currentUser, peer].filter(Boolean),
-                  lastMessageAt: confirmedPreviewTimestamp,
-                  last_message_at: confirmedPreviewTimestamp,
-                  lastMessage: confirmedPreview,
-                  last_message: confirmedPreview,
+                const created = createDirectConversationPreview({
+                  chatId: String(sentChatId),
+                  currentUser,
+                  message: confirmedPreview,
+                  selectedChat,
                 });
-                return conversations;
+                return created ? upsertConversationRecord(conversations, created) : conversations;
               });
             }),
           );

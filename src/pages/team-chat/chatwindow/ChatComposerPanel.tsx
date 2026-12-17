@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
   AlertCircle,
+  Bold,
   CheckCircle2,
   Mic,
   Paperclip,
@@ -195,8 +196,32 @@ export default function ChatComposerPanel(props: Record<string, any>) {
       .slice(0, 8);
   }, [mentionCandidates, mentionQuery]);
 
+  const toggleBold = () => {
+    const input = composerInputRef?.current as HTMLTextAreaElement | null;
+    const value = String(inputValue || "");
+    const start = input?.selectionStart ?? value.length;
+    const end = input?.selectionEnd ?? start;
+    const selected = value.slice(start, end);
+    const alreadyBold = selected.length >= 4 && selected.startsWith("**") && selected.endsWith("**");
+    const replacement = alreadyBold ? selected.slice(2, -2) : `**${selected || ""}**`;
+    const nextValue = `${value.slice(0, start)}${replacement}${value.slice(end)}`;
+    const nextCursor = alreadyBold ? start + replacement.length : start + 2;
+
+    handleComposerChange?.(nextValue, nextCursor);
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(nextCursor, selected ? start + replacement.length : nextCursor);
+    });
+  };
+
   // Enter sends. Shift+Enter inserts a new line (the textarea's default behavior).
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+      event.preventDefault();
+      toggleBold();
+      return;
+    }
+
     // While the mention list is open, Enter picks the first match instead of sending.
     if (
       event.key === "Enter" &&
@@ -435,6 +460,17 @@ export default function ChatComposerPanel(props: Record<string, any>) {
                 )}
               </>
             )}
+            <Button
+              size="icon"
+              variant="ghost"
+              title="Bold (Ctrl+B)"
+              aria-label="Bold"
+              disabled={busy}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={toggleBold}
+            >
+              <Bold className="h-[18px] w-[18px]" />
+            </Button>
             <Button
               size="icon"
               variant="ghost"

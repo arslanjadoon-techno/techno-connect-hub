@@ -33,6 +33,7 @@ import { useGroupCalls } from "../shell/groupCallContext";
 import { DIRECT_CALL_TIMELINE_EVENT } from "./useDirectCallRealtime";
 import { GROUP_CALL_TIMELINE_EVENT } from "./useGroupCallRealtime";
 import { getConversationRecordId, getConversationType } from "./chatConversationKeys";
+import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 const CALLS_ENABLED = true;
 type ChatState = Record<string, any> | null;
 export default function ChatSystem({ standalone = false, adminPage = false }) {
@@ -151,6 +152,26 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setTab,
     setTypingUsersByChat,
   } = pageState;
+
+  useEffect(() => {
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+
+      const currentPath = location.pathname;
+      const isChatRoute =
+        currentPath === CHAT_APP_BASE_PATH || currentPath.startsWith(`${CHAT_APP_BASE_PATH}/`);
+      const isChatHome = currentPath === CHAT_APP_BASE_PATH || currentPath === `${CHAT_APP_BASE_PATH}/`;
+
+      if (!isChatRoute || isChatHome) return;
+
+      event.preventDefault();
+      setSelectedChat(null);
+      navigate(CHAT_APP_BASE_PATH);
+    };
+
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [location.pathname, navigate, setSelectedChat]);
 
   const { refreshSelectedChatMessages } = useChatMessageHistory({
     selectedChat,
@@ -346,7 +367,11 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
 
   const {
     addableGroupMembers,
+    clearSelectedGroupMembers,
+    departmentLoading,
+    departmentOptions,
     groupMembers,
+    handleDepartmentChange,
     handleAddGroupMembers,
     handleCreateGroup,
     importGroupMemberIds,
@@ -356,6 +381,9 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     selectedGroupMembers,
     selectedGroupParticipantIds,
     selectedMentionableUsers,
+    selectedDepartmentId,
+    selectAllGroupUsers,
+    selectingAllGroupUsers,
     unmatchedGroupMemberIdentifiers,
     removeImportedGroupMemberIds,
     toggleAddMemberUser,
@@ -506,6 +534,8 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     requestConfirmation,
     selectedChat,
     cancelPendingSend,
+    setBuddies,
+    setChannels,
     setMessagesByChat,
     setSendError,
   });
@@ -544,9 +574,16 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         groupDialogOpen,
         groupError,
         groupMembers,
+        clearSelectedGroupMembers,
+        departmentLoading,
+        departmentOptions,
         groupPage,
         groupSearch,
         groupTitle,
+        handleDepartmentChange,
+        selectedDepartmentId,
+        selectAllGroupUsers,
+        selectingAllGroupUsers,
          groupUserIds,
         unmatchedGroupMemberIdentifiers,
         handleAddGroupMembers,

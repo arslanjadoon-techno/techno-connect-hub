@@ -46,6 +46,8 @@ export const getConversationRecordId = (chat: ChatRecord | null | undefined): st
         chat.chatId,
         chat.chat_id,
         chat.id,
+        chat.publicId,
+        chat.public_id,
       )
     : firstNonEmpty(
         chat.id,
@@ -57,8 +59,32 @@ export const getConversationRecordId = (chat: ChatRecord | null | undefined): st
         chat.group_id,
         chat.channelId,
         chat.channel_id,
+        chat.publicId,
+        chat.public_id,
       );
 };
+
+const getConversationIdentifierValues = (chat: ChatRecord | null | undefined): string[] =>
+  [
+    chat?.directConversationId,
+    chat?.conversationId,
+    chat?.conversation_id,
+    chat?.chatId,
+    chat?.chat_id,
+    chat?.id,
+    chat?.publicId,
+    chat?.public_id,
+    chat?.raw?.directConversationId,
+    chat?.raw?.conversationId,
+    chat?.raw?.conversation_id,
+    chat?.raw?.chatId,
+    chat?.raw?.chat_id,
+    chat?.raw?.id,
+    chat?.raw?.publicId,
+    chat?.raw?.public_id,
+  ]
+    .map((value) => String(value ?? "").trim().toLowerCase())
+    .filter(Boolean);
 
 /**
  * Stable state/render key. A direct record without a persisted conversation
@@ -231,7 +257,7 @@ export const updateConversationPreview = (
   conversations: ChatRecord[] = [],
   { chatId, message, unreadIncrement = 0, createConversation }: ConversationPreviewOptions,
 ): ChatRecord[] => {
-  const targetId = String(chatId ?? "");
+  const targetId = String(chatId ?? "").trim().toLowerCase();
   if (!targetId) return conversations;
 
   let firstMatch = -1;
@@ -239,11 +265,8 @@ export const updateConversationPreview = (
   const previewTimestamp = getConversationPreviewTimestamp(message);
   const previewTime = toEpoch(previewTimestamp);
   const normalizedConversations = dedupeConversationRecords(conversations);
-  if (!previewTime) return normalizedConversations;
   const next = normalizedConversations.map((conversation, index) => {
-    const conversationId = getConversationRecordId(conversation);
-
-    if (conversationId !== targetId) return conversation;
+    if (!getConversationIdentifierValues(conversation).includes(targetId)) return conversation;
     foundMatch = true;
 
     // SignalR events can arrive out of order after reconnects. An older event
@@ -258,14 +281,16 @@ export const updateConversationPreview = (
     const currentUnread = Number(conversation?.unreadCount ?? conversation?.unread_count ?? 0);
     const safeUnread = Number.isFinite(currentUnread) ? currentUnread : 0;
     const nextUnread = Math.max(0, safeUnread + unreadIncrement);
+    const currentPreviewTimestamp = getConversationPreviewTimestamp(conversation);
+    const nextPreviewTimestamp = previewTimestamp || currentPreviewTimestamp;
 
     return {
       ...conversation,
       lastMessage: message,
       last_message: message,
-      lastMessageAt: previewTimestamp,
-      last_message_at: previewTimestamp,
-      lastMessageTime: previewTimestamp,
+      lastMessageAt: nextPreviewTimestamp,
+      last_message_at: nextPreviewTimestamp,
+      lastMessageTime: nextPreviewTimestamp,
       unreadCount: nextUnread,
       unread_count: nextUnread,
     };
@@ -281,4 +306,20 @@ export const updateConversationPreview = (
 
   const [promoted] = next.splice(firstMatch, 1);
   return promoted ? [promoted, ...next] : next;
+};
+
+/** True when a conversation already shows the requested deleted message. */
+export const hasDeletedMessagePreview = (
+  conversation: ChatRecord | null | undefined,
+  messageId: unknown,
+): boolean => {
+  const expectedId = String(messageId ?? "").trim();
+  if (!conversation || !expectedId) return false;
+
+  const preview = conversation.lastMessage || conversation.last_message;
+  const previewId = String(
+    preview?.id ?? preview?.messageId ?? preview?.message_id ?? preview?.publicId ?? "",
+  ).trim();
+
+  return previewId === expectedId && Boolean(preview?.deletedAt || preview?.deleted_at);
 };
