@@ -39,6 +39,27 @@ const UPLOADS: { type: CommissionUploadType; title: string; accept: string; shee
     sheet:
       "'Eligibility Sheet': NAME, NTID, Start Date ... Active Status Shared by Kiran in L, Market / NTID in N-O. First sheet of an .xlsx file",
   },
+  {
+    type: "writeups",
+    title: "Write-Ups Chargebacks",
+    accept: ".xlsx",
+    sheet:
+      "'Write-Ups Chargebacks' sheet: Date, NTID, Employee Name, Market, Amount. One row per chargeback. Appends to prior uploads; recalculated with today's commission.",
+  },
+  {
+    type: "other_spiff",
+    title: "Other Spiff",
+    accept: ".xlsx",
+    sheet:
+      "'Other Spiff' sheet: Date, NTID, Employee Name, Market, Total OTHER SPIFF. One row per spiff payment. Appends to prior uploads; recalculated with today's commission.",
+  },
+  {
+    type: "contest",
+    title: "Contest",
+    accept: ".xlsx",
+    sheet:
+      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. One row per contest prize. Appends to prior uploads; recalculated with today's commission.",
+  },
 ];
 
 /* Demo file per upload: the real header row and two made-up rows */
@@ -408,6 +429,33 @@ const TEMPLATES: Record<
       ],
     ],
   },
+  writeups: {
+    file: "Write-Ups-Chargebacks_template.xlsx",
+    sheet: "Write-Ups Chargebacks",
+    rows: [
+      ["Date", "NTID", "Employee Name", "Market", "Amount"],
+      ["11/1/2026", "ABC12345", "Demo User One", "ARIZONA", -50.00],
+      ["11/2/2026", "XYZ67890", "Demo User Two", "DALLAS", -25.00],
+    ],
+  },
+  other_spiff: {
+    file: "Other-Spiff_template.xlsx",
+    sheet: "Other Spiff",
+    rows: [
+      ["Date", "NTID", "Employee Name", "Market", "Total OTHER SPIFF"],
+      ["11/1/2026", "ABC12345", "Demo User One", "ARIZONA", 100.00],
+      ["11/2/2026", "XYZ67890", "Demo User Two", "DALLAS", 75.00],
+    ],
+  },
+  contest: {
+    file: "Contest_template.xlsx",
+    sheet: "Contest",
+    rows: [
+      ["Date", "NTID", "Employee Name", "Market", "Contest Payout"],
+      ["11/1/2026", "ABC12345", "Demo User One", "ARIZONA", 500.00],
+      ["11/2/2026", "XYZ67890", "Demo User Two", "DALLAS", 300.00],
+    ],
+  },
 };
 
 const downloadTemplate = (type: CommissionUploadType) => {
@@ -463,11 +511,26 @@ export default function DailyCommissionUploadPanel() {
     setUploading(type);
     try {
       const result = await dailyCommissionFilterService.dailyCommissionUpload(type, file);
-      toast.success(
-        result.fromDate
-          ? `${result.rows} rows uploaded for ${dayLabel(result.fromDate)} to ${dayLabel(result.toDate)}. ${result.deleted ?? 0} old rows removed.`
-          : `${result.rows} rows uploaded. Old ${type} data replaced.`,
-      );
+      const isAdjustment = type === "writeups" || type === "other_spiff" || type === "contest";
+      if (result.recalculationError) {
+        toast.warning(
+          `${result.acceptedRows ?? result.rows} accepted / ${
+            result.rejectedRows ?? 0
+          } rejected rows. Total ${(result.totalAmount ?? 0).toFixed(2)}. Upload OK, but recalculation failed: ${result.recalculationError}`,
+        );
+      } else if (isAdjustment) {
+        toast.success(
+          `${result.acceptedRows ?? result.rows} accepted / ${
+            result.rejectedRows ?? 0
+          } rejected rows. Total ${(result.totalAmount ?? 0).toFixed(2)}.`,
+        );
+      } else if (result.fromDate) {
+        toast.success(
+          `${result.rows} rows uploaded for ${dayLabel(result.fromDate)} to ${dayLabel(result.toDate)}. ${result.deleted ?? 0} old rows removed.`,
+        );
+      } else {
+        toast.success(`${result.rows} rows uploaded. Old ${type} data replaced.`);
+      }
       await load();
     } catch (e) {
       toast.error((e as Error).message || "Could not upload");
@@ -496,8 +559,9 @@ export default function DailyCommissionUploadPanel() {
         <div>
           <h1 className="text-xl font-semibold">Commission Uploads</h1>
           <p className="text-sm text-muted-foreground">
-            Every upload replaces all the old data of that type. Recalculate after uploading to
-            apply it to today's commission.
+            ADR / SDR / Retention / Eligibility uploads replace all old data of that type. Write-Ups,
+            Other Spiff and Contest uploads append rows and are recalculated with today's commission.
+            Recalculate after uploading to apply it to today's commission.
           </p>
         </div>
         <Button variant="outline" onClick={onRefresh} disabled={refreshing || uploading !== null}>
@@ -512,7 +576,10 @@ export default function DailyCommissionUploadPanel() {
 
       <div className="grid gap-4 md:grid-cols-2">
         {UPLOADS.map((u) => {
-          const rows = uploads.find((x) => x.type === u.type)?.rows ?? 0;
+          const up = uploads.find((x) => x.type === u.type);
+          const rows = up?.rows ?? 0;
+          const isAdjustment =
+            u.type === "writeups" || u.type === "other_spiff" || u.type === "contest";
           return (
             <Card key={u.type}>
               <CardContent className="space-y-3 p-4">
@@ -521,6 +588,11 @@ export default function DailyCommissionUploadPanel() {
                   <div className="text-sm text-muted-foreground">
                     {loading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : isAdjustment && up ? (
+                      <>
+                        {up.acceptedRows} accepted / {up.rejectedRows} rejected &nbsp;|&nbsp;
+                        Total ${(up.totalAmount ?? 0).toFixed(2)}
+                      </>
                     ) : (
                       `${rows} rows in database`
                     )}

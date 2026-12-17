@@ -50,7 +50,14 @@ export interface PdfImport {
   skipped: string[];
 }
 
-export type CommissionUploadType = "adr" | "sdr" | "retention" | "eligibility";
+export type CommissionUploadType =
+  | "adr"
+  | "sdr"
+  | "retention"
+  | "eligibility"
+  | "writeups"
+  | "other_spiff"
+  | "contest";
 
 export interface CommissionUpload {
   type: CommissionUploadType;
@@ -58,6 +65,12 @@ export interface CommissionUpload {
   deleted?: number | null;
   fromDate?: string | null;
   toDate?: string | null;
+  /* Adjustment uploaders: row validation counts */
+  acceptedRows?: number;
+  rejectedRows?: number;
+  totalAmount?: number;
+  /* Set when upload succeeds but commission recalculation fails afterward */
+  recalculationError?: string | null;
 }
 
 export interface SdrFilter {
