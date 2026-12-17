@@ -28,8 +28,7 @@ export function useChatOlderMessages({
     const chatId = selectedChat.chatId || selectedChat.id;
     setLoadingOlderMessages(true);
     try {
-      const response: any = await getChatMessagesService(chatId, {
-        limit: 100,
+      const response = await getChatMessagesService(chatId, {
         before: pagination.nextCursor,
       });
       const payload = unwrapChatMessagesResponse(response);

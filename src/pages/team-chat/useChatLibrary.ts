@@ -35,7 +35,7 @@ const loadConversationCallHistory = async (
       if (!conversationId) continue;
 
       try {
-        const response = await getChatMessagesService(conversationId, { limit: 100 });
+        const response = await getChatMessagesService(conversationId);
         const normalized = normalizeChatMessages(unwrapChatMessagesResponse(response), {
           currentUserId,
         });

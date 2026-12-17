@@ -46,7 +46,6 @@ import {
 
 type ChatRecord = Record<string, any>;
 type ChatRuntimeOptions = Record<string, any>;
-const CHAT_RECONNECT_PAGE_SIZE = 100;
 
 export function useChatRuntime(options: ChatRuntimeOptions) {
   const {
@@ -265,7 +264,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
           let foundInHistory = false;
           if (pending.chatId) {
             try {
-              const response: any = await getChatMessagesService(pending.chatId, { limit: 100 });
+              const response = await getChatMessagesService(pending.chatId);
               const history = normalizeChatMessages(unwrapChatMessagesResponse(response), {
                 ...(selectedChat || pendingChatSendToChat(pending)),
                 chatId: pending.chatId,
@@ -372,10 +371,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         let hasMore = false;
 
         do {
-          const response: any = await getChatMessagesService(chatId, {
-            limit: CHAT_RECONNECT_PAGE_SIZE,
-            ...(cursor ? { after: cursor } : {}),
-          });
+          const response = await getChatMessagesService(chatId, cursor ? { after: cursor } : {});
           const payload = unwrapChatMessagesResponse(response);
           const recoveredPage = normalizeChatMessages(payload, {
             ...conversation,

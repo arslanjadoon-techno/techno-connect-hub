@@ -21,15 +21,14 @@ import {
   getChatSettingsService,
   getChatStatusService,
   getChatUsersService,
-  type ChatConversationsResponse,
+  type ChatPagination,
 } from "@/services/Team-chat/chat.service";
 import { getStoredUser } from "@/lib/api/client";
 
 type ChatRecord = Record<string, any>;
-const CONVERSATION_PAGE_SIZE = 20;
 
-const hasMoreConversations = (response: ChatConversationsResponse): boolean =>
-  response.pagination.hasMore;
+const nextConversationCursor = (pagination: ChatPagination) =>
+  pagination.hasMore ? pagination.nextCursor : null;
 
 type ChatDataOptions = {
   chatClearVersionsRef: { current: Map<string, number> };
@@ -99,10 +98,9 @@ export function useChatData({
   // fetch settings a second time.
   const [desktopNotifications, setDesktopNotifications] = useState<boolean | undefined>();
   const [userSearchLoading, setUserSearchLoading] = useState(false);
-  const [conversationsHasMore, setConversationsHasMore] = useState(false);
+  const [conversationCursor, setConversationCursor] = useState<string | null>(null);
   const [conversationsLoading, setConversationsLoading] = useState(false);
-  const conversationPageRef = useRef(1);
-  const conversationsHasMoreRef = useRef(false);
+  const conversationRefreshRef = useRef(0);
   const conversationsLoadingRef = useRef(false);
   const messagesByChatRef = useRef(messagesByChat);
   const initialChatUsersRef = useRef<ChatRecord[]>([]);
@@ -276,7 +274,7 @@ export function useChatData({
         }
 
         // 2. Fetch fresh history.
-        const messagesResponse: any = await getChatMessagesService(chatId, { limit: 100 });
+        const messagesResponse = await getChatMessagesService(chatId);
 
         if ((chatClearVersionsRef.current.get(chatKey) || 0) !== requestClearVersion) {
           return;
@@ -375,7 +373,7 @@ export function useChatData({
       loadedChatHistoryRef.current.add(chatKey);
 
       try {
-        const messagesResponse: any = await getChatMessagesService(chat.id, { limit: 100 });
+        const messagesResponse = await getChatMessagesService(chat.id);
         if ((chatClearVersionsRef.current.get(chatKey) || 0) !== requestClearVersion) return;
 
         const historyPayload = unwrapChatMessagesResponse(messagesResponse);
@@ -436,13 +434,17 @@ export function useChatData({
   );
 
   const fetchChatData = useCallback(async () => {
+    // A refresh supersedes any page still loading for the previous list.
+    const refreshId = ++conversationRefreshRef.current;
+    conversationsLoadingRef.current = true;
+    setConversationsLoading(false);
     setLoading(true);
     setLoadError("");
 
     try {
       const [buddyResult, channelResult, statusResult, settingsResult] = await Promise.allSettled([
         getChatUsersService({ excludeSelf: true }),
-        getChatConversationsService({ page: 1, pageSize: CONVERSATION_PAGE_SIZE }),
+        getChatConversationsService(),
         getChatStatusService().catch((err) => {
           console.warn("[chat] status load failed", err);
           return null;
@@ -453,10 +455,11 @@ export function useChatData({
         }),
       ]);
 
+      if (refreshId !== conversationRefreshRef.current) return;
       if (channelResult.status === "rejected") throw channelResult.reason;
 
       const buddyResponse = buddyResult.status === "fulfilled" ? buddyResult.value : null;
-      const channelResponse = channelResult.value as ChatConversationsResponse;
+      const channelResponse = channelResult.value;
       const statusResponse = statusResult.status === "fulfilled" ? statusResult.value : null;
       const settingsResponse =
         settingsResult.status === "fulfilled" ? settingsResult.value : null;
@@ -503,9 +506,7 @@ export function useChatData({
       }
 
       const chatConversations: ChatRecord[] = dedupeConversationRecords(channelResponse.data);
-      conversationPageRef.current = 1;
-      conversationsHasMoreRef.current = hasMoreConversations(channelResponse);
-      setConversationsHasMore(conversationsHasMoreRef.current);
+      setConversationCursor(nextConversationCursor(channelResponse.pagination));
 
       const otherConversations = chatConversations.filter(
         (conversation) => !isSelfConversation(conversation),
@@ -724,9 +725,12 @@ export function useChatData({
         }
       }
     } catch (error) {
-      setLoadError(normalizeChatError(error));
+      if (refreshId === conversationRefreshRef.current) setLoadError(normalizeChatError(error));
     } finally {
-      setLoading(false);
+      if (refreshId === conversationRefreshRef.current) {
+        conversationsLoadingRef.current = false;
+        setLoading(false);
+      }
     }
   }, [
     currentUserEmail,
@@ -748,32 +752,30 @@ export function useChatData({
   ]);
 
   const loadMoreConversations = useCallback(async () => {
-    if (conversationsLoadingRef.current || !conversationsHasMoreRef.current) return;
+    if (conversationsLoadingRef.current || !conversationCursor) return;
 
+    const refreshId = conversationRefreshRef.current;
     conversationsLoadingRef.current = true;
     setConversationsLoading(true);
+    setLoadError("");
 
-    const nextPage = conversationPageRef.current + 1;
     try {
-      const response = await getChatConversationsService({
-        page: nextPage,
-        pageSize: CONVERSATION_PAGE_SIZE,
-      });
+      const response = await getChatConversationsService({ before: conversationCursor });
+      if (refreshId !== conversationRefreshRef.current) return;
 
-      const nextConversations = response.data as ChatRecord[];
       setChannels((previous: ChatRecord[]) =>
-        dedupeConversationRecords([...previous, ...nextConversations]),
+        dedupeConversationRecords([...previous, ...response.data]),
       );
-      conversationPageRef.current = nextPage;
-      conversationsHasMoreRef.current = hasMoreConversations(response);
-      setConversationsHasMore(conversationsHasMoreRef.current);
+      setConversationCursor(nextConversationCursor(response.pagination));
     } catch (error) {
-      setLoadError(normalizeChatError(error));
+      if (refreshId === conversationRefreshRef.current) setLoadError(normalizeChatError(error));
     } finally {
-      conversationsLoadingRef.current = false;
-      setConversationsLoading(false);
+      if (refreshId === conversationRefreshRef.current) {
+        conversationsLoadingRef.current = false;
+        setConversationsLoading(false);
+      }
     }
-  }, [setChannels, setLoadError]);
+  }, [conversationCursor, setChannels, setLoadError]);
 
   const searchChatUsers = useCallback(
     async (search: string) => {
@@ -816,7 +818,7 @@ export function useChatData({
     searchChatUsers,
     loadDirectChatHistory,
     loadChannelHistory,
-    conversationsHasMore,
+    conversationsHasMore: Boolean(conversationCursor),
     conversationsLoading,
     desktopNotifications,
     setDesktopNotifications,

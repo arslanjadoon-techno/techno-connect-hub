@@ -10,12 +10,29 @@ type ChatParams = Record<string, unknown>;
 type ChatPayload = Record<string, unknown>;
 type UserIdList = Array<string | number>;
 
+const CHAT_PAGE_SIZE = 50;
+
+type ChatPageParams = {
+  limit?: number;
+} & ({ before?: string; after?: never } | { before?: never; after?: string });
+
 export interface ChatPagination {
-  page: number;
-  pageSize: number;
-  totalRecords: number;
-  totalPages: number;
+  limit: number;
   hasMore: boolean;
+  nextCursor: string | null;
+  syncCursor: string | null;
+}
+
+export interface ChatMessagesPage {
+  chatId: string;
+  messages: ChatPayload[];
+  unreadCount: number;
+  pagination: ChatPagination;
+}
+
+export interface ChatMessagesResponse {
+  success: boolean;
+  data: ChatMessagesPage;
 }
 
 export interface ChatConversationsResponse {
@@ -295,8 +312,11 @@ export const deleteNote = (id: ChatId) =>
 //  Conversations
 // ==================================================================
 
-export const getChatConversationsService = (params: ChatParams = {}) =>
-  api.get<ChatConversationsResponse>("/api/v1/chat", chatConfig(params));
+export const getChatConversationsService = (params: ChatPageParams = {}) =>
+  api.get<ChatConversationsResponse>(
+    "/api/v1/chat",
+    chatConfig({ limit: CHAT_PAGE_SIZE, ...params }),
+  );
 
 export const openDirectChatService = (userId: ChatId) =>
   api.post("/api/v1/chat/direct", { userId: String(userId || "") }, CHAT_HEADERS);
@@ -342,10 +362,13 @@ export const transferGroupOwnershipService = (chatId: ChatId, userId: ChatId) =>
 //  Messages
 // ==================================================================
 
-export const getChatMessagesService = (chatId: ChatId, params: ChatParams = {}) =>
-  api.get(
+export const getChatMessagesService = (
+  chatId: ChatId,
+  params: ChatPageParams = {},
+) =>
+  api.get<ChatMessagesResponse>(
     `/api/v1/chat/${encodeURIComponent(chatId)}/messages`,
-    chatConfig({ limit: 100, ...params }),
+    chatConfig({ limit: CHAT_PAGE_SIZE, ...params }),
   );
 
 export const getChatMessageInfoService = (chatId: ChatId, messageId: ChatId) =>

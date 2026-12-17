@@ -59,9 +59,7 @@ export function useChatMessageHistory({
 
       // 2. Fetch the latest server history.
       try {
-        const response: any = await getChatMessagesService(chatId, {
-          limit: 100,
-        });
+        const response = await getChatMessagesService(chatId);
 
         const responseData = unwrapChatMessagesResponse(response);
 
