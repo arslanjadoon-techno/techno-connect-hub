@@ -22,7 +22,9 @@ export class HousesService {
     address: string;
     email: string;
     phone: string;
+    stateId: number;
     districtId: number;
+    marketId: number;
   }) {
     return http.post<House>(HOUSE_API_PATHS.addHouse, payload);
   }
@@ -33,7 +35,9 @@ export class HousesService {
     address: string;
     email: string;
     phone: string;
+    stateId: number;
     districtId: number;
+    marketId: number;
   }) {
     return http.put<House>(HOUSE_API_PATHS.updateHouse, payload);
   }

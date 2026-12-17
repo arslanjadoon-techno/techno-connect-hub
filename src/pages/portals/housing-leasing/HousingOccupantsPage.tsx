@@ -5,6 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -12,13 +19,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { MultiSelect } from "@/components/multi-select";
-import { Users, Loader2, Plus, X, Download } from "lucide-react";
+import { Users, Loader2, Plus, X, Download, RefreshCw, Pencil } from "lucide-react";
 import { toast } from "sonner";
-import {
-  housingLeasingService,
-  type HousingLeaseRecord,
-  type HousingOccupant,
-} from "@/services/portals/housing-leasing";
+import { housingLeasingService, type HousingOccupant } from "@/services/portals/housing-leasing";
 import { usersService } from "@/services/user-manager/users.service";
 import { usersApi } from "@/lib/api/client";
 import type { BackendUser, ManagerCandidate, House } from "@/lib/api/client";
@@ -52,8 +55,7 @@ export default function HousingOccupantsPage() {
   const canShowOccupants = useCanShow("housingleasing.edit_occupants");
   const canWriteOccupants = useCanWrite("housingleasing.edit_occupants");
 
-  const [allLeases, setAllLeases] = useState<HousingLeaseRecord[]>([]);
-  const [loadingLeases, setLoadingLeases] = useState(true);
+  const [loadingHouses, setLoadingHouses] = useState(true);
   const [occupants, setOccupants] = useState<HousingOccupant[]>([]);
   const [loadingOccupants, setLoadingOccupants] = useState(false);
   const [addingOccupant, setAddingOccupant] = useState(false);
@@ -73,44 +75,91 @@ export default function HousingOccupantsPage() {
     new Map(),
   );
   const [togglingPocId, setTogglingPocId] = useState<number | null>(null);
+  const [editingOccupant, setEditingOccupant] = useState<HousingOccupant | null>(null);
+  const [editPocUserId, setEditPocUserId] = useState<string>("");
   const [shiftingOccupantId, setShiftingOccupantId] = useState<number | null>(null);
   const [shiftTargetUnitId, setShiftTargetUnitId] = useState("");
   const [shiftMoveDate, setShiftMoveDate] = useState(new Date().toISOString().slice(0, 10));
   const [shiftRemarks, setShiftRemarks] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
 
+  // Sourced from the Houses registry itself (not from `allLeases`) so every
+  // real house shows up here immediately - including one just added on the
+  // Manage Houses page that doesn't have a lease row yet. Using leases as the
+  // source used to leave brand-new houses out of this list entirely, and
+  // (whenever `?unitId=` in the URL referenced a lease that had since been
+  // deleted and a lease row happened to exist with an unexpected UnitId) could
+  // surface a bogus "Unit 0" option/selection with nothing real behind it.
+  const houseLabel = (h: House) => h.number || h.name || h.address || `House #${h.id}`;
+
   const unitOptions = useMemo(
-    () =>
-      allLeases
-        .filter((l) => l.unitId != null)
-        .map((l) => ({ value: String(l.unitId), label: l.unitName ?? `Unit ${l.unitId}` })),
-    [allLeases],
+    () => houses.map((h) => ({ value: String(h.id), label: houseLabel(h) })),
+    [houses],
   );
   const unitNameById = useMemo(() => {
     const map = new Map<number, string>();
-    for (const l of allLeases) if (l.unitId != null) map.set(l.unitId, l.unitName ?? `Unit ${l.unitId}`);
-    return map;
-  }, [allLeases]);
-
-  const marketIdByUnitId = useMemo(() => {
-    const map = new Map<number, number>();
-    for (const h of houses) map.set(h.id, h.marketId);
+    for (const h of houses) map.set(h.id, houseLabel(h));
     return map;
   }, [houses]);
 
-  useEffect(() => {
-    housesService
-      .getAll()
-      .then((res) => setHouses(res.success ? res.data : []))
-      .catch((error) => console.error("Error loading houses:", error));
+  const marketIdByUnitId = useMemo(() => {
+    const map = new Map<number, number>();
+    // The API nests this as market: { id, name } (HouseResponse), not a flat
+    // marketId - reading only h.marketId left this map empty for every house,
+    // which silently skipped fetching any market managers at all.
+    for (const h of houses) {
+      const marketId = h.market?.id ?? h.marketId;
+      if (marketId != null) map.set(h.id, marketId);
+    }
+    return map;
+  }, [houses]);
+
+  const loadHouses = useCallback(async () => {
+    setLoadingHouses(true);
+    try {
+      const res = await housesService.getAll();
+      setHouses(res.success ? res.data : []);
+    } catch (error) {
+      console.error("Error loading houses:", error);
+    } finally {
+      setLoadingHouses(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadHouses();
+  }, [loadHouses]);
+
+  // Drop any selected house id that doesn't match a real house once the
+  // registry has loaded - a stale/bookmarked `?unitId=` (or one left over
+  // from before a house was deleted) used to surface as an unresolvable
+  // "Unit 0"-style chip and heading with nothing real behind it.
+  useEffect(() => {
+    if (loadingHouses) return;
+    const validIds = new Set(houses.map((h) => h.id));
+    const filtered = selectedUnitIds.filter((id) => validIds.has(id));
+    if (filtered.length !== selectedUnitIds.length) {
+      setSearchParams(filtered.length ? { unitId: filtered.join(",") } : {}, { replace: true });
+    }
+  }, [loadingHouses, houses, selectedUnitIds, setSearchParams]);
 
   // Market managers are fetched per market (not per house) and cached, since
   // several houses can share a market - see GetMarketManagers / users/market-managers.
+  // Besides the houses selected in the top filter, this also needs the market
+  // of whichever house is picked in the Add/Shift dialogs - that house can be
+  // outside the current filter selection (the House picker there lists every
+  // house), and without this its Point of Contact dropdown found no managers.
   useEffect(() => {
+    const addTargetId = addingOccupant ? Number(addTargetUnitId) : NaN;
+    const shiftTargetId = shiftingOccupantId != null ? Number(shiftTargetUnitId) : NaN;
+    const relevantUnitIds = [
+      ...selectedUnitIds,
+      ...(Number.isFinite(addTargetId) ? [addTargetId] : []),
+      ...(Number.isFinite(shiftTargetId) ? [shiftTargetId] : []),
+    ];
     const marketIds = Array.from(
       new Set(
-        selectedUnitIds
+        relevantUnitIds
           .map((id) => marketIdByUnitId.get(id))
           .filter((v): v is number => v != null),
       ),
@@ -131,7 +180,15 @@ export default function HousingOccupantsPage() {
         return next;
       });
     });
-  }, [selectedUnitIds, marketIdByUnitId, managersByMarket]);
+  }, [
+    selectedUnitIds,
+    addingOccupant,
+    addTargetUnitId,
+    shiftingOccupantId,
+    shiftTargetUnitId,
+    marketIdByUnitId,
+    managersByMarket,
+  ]);
 
   const filteredOccupants = occupants.filter((o) => {
     if (statusFilter === "All") return true;
@@ -175,15 +232,6 @@ export default function HousingOccupantsPage() {
       },
     );
   };
-
-  useEffect(() => {
-    setLoadingLeases(true);
-    housingLeasingService
-      .getAllHousingLeasing()
-      .then(setAllLeases)
-      .catch((error) => console.error("Error loading units:", error))
-      .finally(() => setLoadingLeases(false));
-  }, []);
 
   const loadOccupants = useCallback(async () => {
     if (selectedUnitIds.length === 0) {
@@ -347,6 +395,17 @@ export default function HousingOccupantsPage() {
     }
   };
 
+  const openEditOccupant = (occupant: HousingOccupant) => {
+    setEditingOccupant(occupant);
+    setEditPocUserId(occupant.pointOfContactUserId ? String(occupant.pointOfContactUserId) : "");
+  };
+
+  const handleSaveEditOccupant = async () => {
+    if (!editingOccupant) return;
+    await handleSetPoc(editingOccupant, editPocUserId);
+    setEditingOccupant(null);
+  };
+
   if (!canShowOccupants) {
     return (
       <div className="py-20 text-center text-muted-foreground">
@@ -372,15 +431,26 @@ export default function HousingOccupantsPage() {
       </div>
 
       <Card className="p-4">
-        <div className="max-w-md">
-          <div className="mb-1 text-xs font-semibold text-muted-foreground">Houses</div>
-          <MultiSelect
-            options={unitOptions}
-            value={selectedUnitIds.map(String)}
-            onChange={(v) => setSearchParams(v.length ? { unitId: v.join(",") } : {})}
-            placeholder={loadingLeases ? "Loading houses..." : "Select houses"}
-            disabled={loadingLeases}
-          />
+        <div className="flex items-end gap-2">
+          <div className="max-w-md flex-1">
+            <div className="mb-1 text-xs font-semibold text-muted-foreground">Houses</div>
+            <MultiSelect
+              options={unitOptions}
+              value={selectedUnitIds.map(String)}
+              onChange={(v) => setSearchParams(v.length ? { unitId: v.join(",") } : {})}
+              placeholder={loadingHouses ? "Loading houses..." : "Select houses"}
+              disabled={loadingHouses}
+            />
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={loadHouses}
+            disabled={loadingHouses}
+            title="Refresh house list (e.g. after adding a new house)"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingHouses ? "animate-spin" : ""}`} />
+          </Button>
         </div>
       </Card>
 
@@ -427,23 +497,21 @@ export default function HousingOccupantsPage() {
 
           {addingOccupant && (
             <div className="mb-4 space-y-3 rounded-md border p-3">
-              {selectedUnitIds.length > 1 && (
-                <div>
-                  <div className="mb-1 text-xs font-semibold text-muted-foreground">House</div>
-                  <Select value={addTargetUnitId} onValueChange={setAddTargetUnitId}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue placeholder="Select a house" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {selectedUnitIds.map((id) => (
-                        <SelectItem key={id} value={String(id)}>
-                          {unitNameById.get(id) ?? `Unit ${id}`}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              )}
+              <div>
+                <div className="mb-1 text-xs font-semibold text-muted-foreground">House</div>
+                <Select value={addTargetUnitId} onValueChange={setAddTargetUnitId}>
+                  <SelectTrigger className="h-9">
+                    <SelectValue placeholder="Select a house" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {unitOptions.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="relative">
                 <div className="mb-1 text-xs font-semibold text-muted-foreground">Employee</div>
                 {selectedEmployee ? (
@@ -540,6 +608,7 @@ export default function HousingOccupantsPage() {
                         (m) => (
                           <SelectItem key={m.id} value={String(m.id)}>
                             {m.fullName}
+                            {m.title ? ` (${m.title})` : ""}
                           </SelectItem>
                         ),
                       )
@@ -586,9 +655,7 @@ export default function HousingOccupantsPage() {
                 <tbody>
                   {filteredOccupants.map((o) => {
                     const isActive = o.moveOutDate == null;
-                    const otherUnits = allLeases.filter(
-                      (l) => l.unitId != null && l.unitId !== o.unitId,
-                    );
+                    const otherUnits = houses.filter((h) => h.id !== o.unitId);
                     return (
                       <Fragment key={o.id}>
                         <tr className="border-b last:border-0">
@@ -602,28 +669,7 @@ export default function HousingOccupantsPage() {
                           <td className="px-3 py-2">{o.userId}</td>
                           <td className="whitespace-nowrap px-3 py-2">{o.employeePhone ?? "—"}</td>
                           <td className="px-3 py-2">
-                            {canWriteOccupants ? (
-                              <Select
-                                value={o.pointOfContactUserId ? String(o.pointOfContactUserId) : ""}
-                                onValueChange={(v) => handleSetPoc(o, v)}
-                                disabled={togglingPocId === o.id}
-                              >
-                                <SelectTrigger className="h-8 w-40">
-                                  <SelectValue placeholder="—" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  {(managersByMarket.get(marketIdByUnitId.get(o.unitId) ?? -1) ?? []).map(
-                                    (m) => (
-                                      <SelectItem key={m.id} value={String(m.id)}>
-                                        {m.fullName}
-                                      </SelectItem>
-                                    ),
-                                  )}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              <span className="text-sm">{o.pointOfContactName ?? "—"}</span>
-                            )}
+                            <span className="text-sm">{o.pointOfContactName ?? ""}</span>
                           </td>
                           <td className="whitespace-nowrap px-3 py-2">{o.moveInDate?.slice(0, 10)}</td>
                           <td className="whitespace-nowrap px-3 py-2">
@@ -644,30 +690,41 @@ export default function HousingOccupantsPage() {
                           <td className="px-3 py-2">{o.remarks ?? "—"}</td>
                           {canWriteOccupants && (
                             <td className="px-3 py-2 text-right">
-                              {isActive && (
-                                <div className="flex justify-end gap-2">
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() =>
-                                      shiftingOccupantId === o.id
-                                        ? resetShiftForm()
-                                        : setShiftingOccupantId(o.id)
-                                    }
-                                  >
-                                    Shift
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="text-destructive"
-                                    onClick={() => handleRemoveOccupant(o)}
-                                    disabled={savingOccupant}
-                                  >
-                                    Remove
-                                  </Button>
-                                </div>
-                              )}
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8"
+                                  title="Edit Occupant"
+                                  onClick={() => openEditOccupant(o)}
+                                >
+                                  <Pencil className="h-3.5 w-3.5" />
+                                </Button>
+                                {isActive && (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() =>
+                                        shiftingOccupantId === o.id
+                                          ? resetShiftForm()
+                                          : setShiftingOccupantId(o.id)
+                                      }
+                                    >
+                                      Shift
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      className="text-destructive"
+                                      onClick={() => handleRemoveOccupant(o)}
+                                      disabled={savingOccupant}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </>
+                                )}
+                              </div>
                             </td>
                           )}
                         </tr>
@@ -687,9 +744,9 @@ export default function HousingOccupantsPage() {
                                       <SelectValue placeholder="Select unit" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                      {otherUnits.map((l) => (
-                                        <SelectItem key={l.unitId} value={String(l.unitId)}>
-                                          {l.unitName ?? `Unit ${l.unitId}`}
+                                      {otherUnits.map((h) => (
+                                        <SelectItem key={h.id} value={String(h.id)}>
+                                          {houseLabel(h)}
                                         </SelectItem>
                                       ))}
                                     </SelectContent>
@@ -745,6 +802,59 @@ export default function HousingOccupantsPage() {
           )}
         </Card>
       )}
+
+      <Dialog open={!!editingOccupant} onOpenChange={(o) => !o && setEditingOccupant(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Occupant</DialogTitle>
+          </DialogHeader>
+          {editingOccupant && (
+            <div className="space-y-4">
+              <div>
+                <div className="mb-1 text-xs font-semibold text-muted-foreground">Occupant</div>
+                <div className="text-sm font-medium">
+                  {editingOccupant.employeeName ?? `User #${editingOccupant.userId}`}
+                </div>
+                <div className="text-xs text-muted-foreground">{editingOccupant.employeeEmail}</div>
+              </div>
+              <div>
+                <div className="mb-1 text-xs font-semibold text-muted-foreground">
+                  Point of Contact
+                </div>
+                <Select value={editPocUserId} onValueChange={setEditPocUserId}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="No manager selected" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(managersByMarket.get(marketIdByUnitId.get(editingOccupant.unitId) ?? -1) ?? []).map(
+                      (m) => (
+                        <SelectItem key={m.id} value={String(m.id)}>
+                          {m.fullName}
+                          {m.title ? ` (${m.title})` : ""}
+                        </SelectItem>
+                      ),
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingOccupant(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSaveEditOccupant}
+              disabled={togglingPocId === editingOccupant?.id}
+            >
+              {togglingPocId === editingOccupant?.id ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : null}
+              Save
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

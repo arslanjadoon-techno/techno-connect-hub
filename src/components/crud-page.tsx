@@ -79,6 +79,13 @@ interface CrudPageProps<T> {
   onSearchChange?: (val: string) => void;
   serverSearch?: boolean;
   isSearching?: boolean;
+
+  /** Opens the Add dialog automatically once (e.g. a caller deep-linking here with `?add=1`) - skips the extra click otherwise needed to open it manually. */
+  autoOpenAdd?: boolean;
+  /** Opens the Edit dialog automatically for the row whose rowKey matches this, once that row is present in `rows` (e.g. a caller deep-linking here with `?edit=<id>`). */
+  autoEditRowKey?: string;
+  /** Called once the auto-open-add/edit above has actually happened, so the caller can clear whatever flag triggered it (e.g. the `?add=1`/`?edit=` query param) and avoid reopening on a later re-render. */
+  onAutoOpenHandled?: () => void;
 }
 
 export function CrudPage<T>({
@@ -114,12 +121,37 @@ export function CrudPage<T>({
   onSearchChange,
   serverSearch,
   isSearching,
+  autoOpenAdd,
+  autoEditRowKey,
+  onAutoOpenHandled,
 }: CrudPageProps<T>) {
   const [editing, setEditing] = useState<T | null>(null);
   const [open, setOpen] = useState(false);
   const [loadingEditKey, setLoadingEditKey] = useState<string | null>(null);
 
   const [activeDeleteKey, setActiveDeleteKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (autoOpenAdd) {
+      setEditing(null);
+      setOpen(true);
+      onAutoOpenHandled?.();
+    }
+    // Only ever meant to fire once, right when the caller's deep-link flag is
+    // true - re-running on every `onAutoOpenHandled` identity change would
+    // reopen the dialog right after the caller clears its own flag.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoOpenAdd]);
+
+  useEffect(() => {
+    if (!autoEditRowKey) return;
+    const match = rows.find((r) => rowKey(r) === autoEditRowKey);
+    if (!match) return;
+    setEditing(match);
+    setOpen(true);
+    onAutoOpenHandled?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoEditRowKey, rows]);
 
   useEffect(() => {
     if (!isSaving) {
