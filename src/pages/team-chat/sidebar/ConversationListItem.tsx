@@ -21,7 +21,11 @@ import {
 type Conversation = Record<string, any>;
 
 // Created once. Building an Intl formatter is slow when done for every row on every render.
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: "numeric",
+  minute: "2-digit",
+  hour12: true,
+});
 const shortDateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
 const longDateFormat = new Intl.DateTimeFormat(undefined, {
   month: "short",

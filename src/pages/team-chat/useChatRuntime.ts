@@ -22,6 +22,7 @@ import {
 import { getStoredUser } from "@/lib/api/client";
 import { normalizeChatMessages, unwrapChatMessagesResponse } from "./chatMessageNormalization";
 import { getMessageClientId, getMessageServerId, mergeChatMessages } from "./chatMessageState";
+import { getRealtimeConversationId, getRealtimeMessage } from "./chatRealtimePayload";
 import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 import {
   getChatStateKeys,
@@ -63,6 +64,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     managedUsers,
     navigate,
     requestConfirmation,
+    refreshSelectedChatMessages,
     selectedChat,
     setBuddies,
     setChannels,
@@ -86,6 +88,8 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   } = options;
   const reconnectSyncInFlightRef = useRef<Promise<void> | null>(null);
   const notificationRecoveryTimersRef = useRef<Map<string, number>>(new Map());
+  const liveHistoryRepairTimerRef = useRef<number | null>(null);
+  const liveHistoryRepairInFlightRef = useRef<Promise<void> | null>(null);
   const realtimeClientRef = useRef<any>(null);
   const realtimeBootstrapUserRef = useRef("");
   const handleRealtimeMessageUpdated = useChatRealtimeMessageUpdate({
@@ -94,6 +98,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     currentUserId,
     selectedChat,
     setMessagesByChat,
+    setChannels,
   });
   const handleRealtimeMessageDelivered = useChatRealtimeMessageDelivered({
     channels,
@@ -191,6 +196,50 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setChannels,
     setMessagesByChat,
   });
+
+  // SignalR is the low-latency path, while the API history is the durable
+  // source of truth. A connection can receive message 8 after missing message
+  // 7 without raising a transport error, so reconcile the active conversation
+  // after a short burst of live events. Debouncing keeps rapid sends to one
+  // history request instead of one request per message.
+  const scheduleLiveHistoryRepair = useCallback(
+    (payload: ChatRecord = {}) => {
+      if (typeof refreshSelectedChatMessages !== "function") return;
+
+      const message = getRealtimeMessage(payload);
+      const conversationId = getRealtimeConversationId(payload, message);
+      const activeId = String(activeConversationId || "").trim();
+      if (!conversationId || !activeId || conversationId !== activeId) return;
+
+      if (liveHistoryRepairTimerRef.current !== null) {
+        window.clearTimeout(liveHistoryRepairTimerRef.current);
+      }
+
+      liveHistoryRepairTimerRef.current = window.setTimeout(() => {
+        liveHistoryRepairTimerRef.current = null;
+        const repair = Promise.resolve(refreshSelectedChatMessages(conversationId))
+          .catch((error) => {
+            console.warn("[ChatSync] Live history repair failed", { conversationId, error });
+          })
+          .finally(() => {
+            if (liveHistoryRepairInFlightRef.current === repair) {
+              liveHistoryRepairInFlightRef.current = null;
+            }
+          });
+        liveHistoryRepairInFlightRef.current = repair;
+      }, 600);
+    },
+    [activeConversationId, refreshSelectedChatMessages],
+  );
+
+  const handleRealtimeMessageWithRepair = useCallback(
+    (payload: ChatRecord = {}) => {
+      const result = handleRealtimeMessage(payload);
+      scheduleLiveHistoryRepair(payload);
+      return result;
+    },
+    [handleRealtimeMessage, scheduleLiveHistoryRepair],
+  );
 
   const resumePendingSends = useCallback(async () => {
     if (!currentUserId) return;
@@ -489,7 +538,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
             ).trim();
             if (!recoveredMessageId) return;
 
-            const result = handleRealtimeMessage({
+            const result = handleRealtimeMessageWithRepair({
               chatId,
               conversationId: chatId,
               message: recoveredMessage,
@@ -518,6 +567,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     [
       handledRealtimeMessageKeysRef,
       handleRealtimeMessage,
+      handleRealtimeMessageWithRepair,
       onNotification,
     ],
   );
@@ -526,6 +576,10 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     () => () => {
       notificationRecoveryTimersRef.current.forEach((timer) => window.clearTimeout(timer));
       notificationRecoveryTimersRef.current.clear();
+      if (liveHistoryRepairTimerRef.current !== null) {
+        window.clearTimeout(liveHistoryRepairTimerRef.current);
+        liveHistoryRepairTimerRef.current = null;
+      }
     },
     [],
   );
@@ -535,15 +589,30 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
       const chatId = String(payload?.chatId || payload?.conversationId || "");
       const conversation = payload?.conversation;
       if (!chatId || !conversation) return;
+      const isMessageDeletion = payload?.metadata?.messageDeleted === true;
 
       const normalizedConversation = {
         ...conversation,
         id: conversation.id || conversation.conversationId || conversation.chatId || chatId,
       };
 
-      setChannels((previous: ChatRecord[]) =>
-        upsertConversationRecord(previous, normalizedConversation),
-      );
+      setChannels((previous: ChatRecord[]) => {
+        if (!isMessageDeletion) {
+          return upsertConversationRecord(previous, normalizedConversation);
+        }
+
+        const index = previous.findIndex((item) => getConversationRecordId(item) === chatId);
+        if (index < 0) return upsertConversationRecord(previous, normalizedConversation);
+
+        const existing = previous[index];
+        const replacement = {
+          ...existing,
+          ...normalizedConversation,
+          type: existing.type,
+          raw: { ...(existing.raw || {}), ...normalizedConversation },
+        };
+        return [replacement, ...previous.filter((_, itemIndex) => itemIndex !== index)];
+      });
       setSelectedChat((previous: ChatRecord | null) => {
         if (!previous) return previous;
         const ids = [previous.id, previous.chatId].filter(Boolean).map(String);
@@ -593,7 +662,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   const callSocketRef = useChatRealtime({
     enabled: Boolean(currentUserId),
     activeConversationId,
-    onMessage: handleRealtimeMessage,
+    onMessage: handleRealtimeMessageWithRepair,
     onMessageAccepted: handleMessageAccepted,
     onMessageFailed: handleMessageFailed,
     onConnected: handleRealtimeReconnected,

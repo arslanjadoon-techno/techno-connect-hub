@@ -47,6 +47,8 @@ const toPreview = (value: unknown): string => {
 export const getLastMessagePreview = (item: ChatItem, isChannel: boolean): string => {
   const rawLastMessage =
     item?.lastMessage || item?.last_message || item?.latestMessage || item?.latest_message || null;
+  if (rawLastMessage?.deletedAt || rawLastMessage?.deleted_at) return "Message deleted";
+
   const text = toPreview(
     getMessageText(rawLastMessage) || item?.lastMessageText || item?.last_message_text,
   );

@@ -1,7 +1,11 @@
 import { deleteConversationMessageService } from "@/services/Team-chat/chat.service";
 import { normalizeChatError } from "./chatHealper";
 import { normalizeRealtimeMessage } from "./chatMessageNormalization";
-import { deleteCachedChatMessage } from "./chatMessageIndexedDb";
+import {
+  cancelPendingChatSend,
+  deleteCachedChatMessage,
+  markCachedChatMessageDeleted,
+} from "./chatMessageIndexedDb";
 
 type ChatRecord = Record<string, any>;
 
@@ -10,6 +14,7 @@ type ChatDeleteOptions = {
   messagesByChat: Record<string, ChatRecord[]>;
   requestConfirmation: (options: ChatRecord) => Promise<boolean>;
   selectedChat: ChatRecord | null;
+  cancelPendingSend?: (clientMessageId: string) => Promise<void>;
   setMessagesByChat: (updater: any) => void;
   setSendError: (value: string) => void;
 };
@@ -19,6 +24,7 @@ export function useChatDeleteMessages({
   messagesByChat,
   requestConfirmation,
   selectedChat,
+  cancelPendingSend,
   setMessagesByChat,
   setSendError,
 }: ChatDeleteOptions) {
@@ -31,14 +37,18 @@ export function useChatDeleteMessages({
     if (!selectedChat || messageList.length === 0) return false;
 
     const chatId = selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId;
-    const messageIds = messageList
-      .map((message) => message?.id)
-      .filter((messageId) => messageId !== null && messageId !== undefined && messageId !== "")
-      .map(String);
-    if (!chatId || messageIds.length === 0) return false;
+    const getPendingClientMessageId = (message: ChatRecord): string => {
+      const clientMessageId = String(
+        message?.clientMessageId ?? message?.client_message_id ?? "",
+      ).trim();
+      if (clientMessageId) return clientMessageId;
 
-    const hasUnsentMessage = messageList.some((message) => {
+      const id = String(message?.id ?? "").trim();
+      return id.toLowerCase().startsWith("client-") ? id : "";
+    };
+    const isPendingMessage = (message: ChatRecord): boolean => {
       const messageId = String(message?.id ?? "").toLowerCase();
+      const hasServerMessageId = Boolean(messageId) && !messageId.startsWith("client-");
       const state = String(
         message?.deliveryStatus ??
           message?.delivery_status ??
@@ -47,27 +57,89 @@ export function useChatDeleteMessages({
           "",
       ).toLowerCase();
       return (
-        messageId.startsWith("client-") ||
-        ["pending", "sending", "retrying", "failed", "cancelled"].includes(state)
+        !hasServerMessageId &&
+        (Boolean(getPendingClientMessageId(message)) ||
+          ["pending", "sending", "retrying", "failed", "cancelled"].includes(state) ||
+          messageId.startsWith("client-"))
       );
-    });
-    if (hasUnsentMessage) {
-      setSendError("Wait until the message is sent before deleting it.");
-      return false;
-    }
+    };
+    const pendingClientMessageIds = messageList
+      .filter(isPendingMessage)
+      .map(getPendingClientMessageId)
+      .filter(Boolean);
+    const messageIds = messageList
+      .filter((message) => !isPendingMessage(message))
+      .map((message) => message?.id)
+      .filter((messageId) => messageId !== null && messageId !== undefined && messageId !== "")
+      .map(String);
+    if (pendingClientMessageIds.length === 0 && (!chatId || messageIds.length === 0)) return false;
 
     const confirmed = await requestConfirmation({
-      title: messageIds.length === 1 ? "Delete message?" : "Delete messages?",
-      message: `Delete ${messageIds.length === 1 ? "this message" : `${messageIds.length} messages`}? This cannot be undone.`,
+      title: messageList.length === 1 ? "Delete message?" : "Delete messages?",
+      message: `Delete ${messageList.length === 1 ? "this message" : `${messageList.length} messages`}? This cannot be undone.`,
       confirmLabel: "Delete",
     });
     if (!confirmed) return false;
 
     const keys = Array.from(
-      new Set([selectedChat.id, selectedChat.chatId].filter(Boolean).map(String)),
+      new Set([selectedChat.id, selectedChat.chatId, chatId].filter(Boolean).map(String)),
     );
+    const pendingIds = new Set(pendingClientMessageIds);
+
+    if (pendingClientMessageIds.length > 0) {
+      try {
+        await Promise.all(
+          pendingClientMessageIds.map((clientMessageId) =>
+            cancelPendingSend
+              ? cancelPendingSend(clientMessageId)
+              : cancelPendingChatSend(clientMessageId),
+          ),
+        );
+      } catch (error) {
+        setSendError(normalizeChatError(error));
+        return false;
+      }
+
+      setMessagesByChat((previous: Record<string, ChatRecord[]>) => {
+        const next = { ...previous };
+        keys.forEach((key) => {
+          next[key] = (previous[key] || []).filter((message) => {
+            const id = String(message?.id ?? "");
+            const clientMessageId = String(
+              message?.clientMessageId ?? message?.client_message_id ?? "",
+            );
+            return !pendingIds.has(id) && !pendingIds.has(clientMessageId);
+          });
+        });
+        return next;
+      });
+
+      await Promise.allSettled(
+        keys.flatMap((key) =>
+          pendingClientMessageIds.map((clientMessageId) =>
+            deleteCachedChatMessage(key, clientMessageId),
+          ),
+        ),
+      );
+    }
+
+    if (messageIds.length === 0) return true;
+
+    if (!chatId) {
+      setSendError("This sent message has no conversation ID.");
+      return false;
+    }
     const snapshots = new Map<string, ChatRecord[]>(
-      keys.map((key) => [key, messagesByChat[key] || []]),
+      keys.map((key) => [
+        key,
+        (messagesByChat[key] || []).filter((message) => {
+          const id = String(message?.id ?? "");
+          const clientMessageId = String(
+            message?.clientMessageId ?? message?.client_message_id ?? "",
+          );
+          return !pendingIds.has(id) && !pendingIds.has(clientMessageId);
+        }),
+      ]),
     );
     setMessagesByChat((previous: Record<string, ChatRecord[]>) => {
       const next = { ...previous };
@@ -135,11 +207,17 @@ export function useChatDeleteMessages({
       });
 
       // Keep the local history cache consistent with the successful server
-      // delete. Cache cleanup must not turn a successful delete into a failed
-      // chat action if IndexedDB is unavailable or temporarily locked.
+      // delete by retaining a tombstone. Cache persistence must not turn a
+      // successful delete into a failed chat action if IndexedDB is unavailable.
       const cacheResults = await Promise.allSettled(
         keys.flatMap((key) =>
-          [...successfulIds].map((messageId) => deleteCachedChatMessage(key, messageId)),
+          [...successfulIds].map((messageId) =>
+            markCachedChatMessageDeleted(
+              key,
+              messageId,
+              deletedById.get(messageId)?.deletedAt || new Date().toISOString(),
+            ),
+          ),
         ),
       );
       const failedCacheUpdates = cacheResults.filter((result) => result.status === "rejected");

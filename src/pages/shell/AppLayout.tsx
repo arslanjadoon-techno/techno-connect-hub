@@ -15,7 +15,7 @@ import { API_BASE_URL } from "@/lib/config";
 import { getToken } from "@/lib/api/client";
 import type { AppNotification } from "@/lib/types";
 import { getNotificationLink } from "./notificationUtils";
-import { parseChatDate } from "../team-chat/chatHealper";
+import { CHAT_NOTIFICATIONS_CHANGED_EVENT, parseChatDate } from "../team-chat/chatHealper";
 
 const getNotificationTimestamp = (value: string | number | Date | null | undefined): number => {
   const timestamp = parseChatDate(value).getTime();
@@ -24,7 +24,15 @@ const getNotificationTimestamp = (value: string | number | Date | null | undefin
 
 const formatNotificationDate = (value: string): string => {
   const date = parseChatDate(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+  return Number.isNaN(date.getTime())
+    ? ""
+    : new Intl.DateTimeFormat(undefined, {
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(date);
 };
 
 export default function AppLayout() {
@@ -77,6 +85,11 @@ export default function AppLayout() {
           item.chatNotificationId ?? item.chat_notification_id ?? "",
         ).trim();
         const messageId = item.messageId ?? item.message_id ?? undefined;
+        const notificationType = String(item.type ?? "").toLowerCase();
+        const isChatNotification =
+          Boolean(chatNotificationId) ||
+          notificationType.startsWith("chat_") ||
+          notificationType.startsWith("otp");
         const link = getNotificationLink(
           item.type,
           item.requestId,
@@ -96,7 +109,10 @@ export default function AppLayout() {
           title: item.title ?? "Notification",
           body: item.message ?? item.body ?? "",
           link,
-          createdAt: item.createdAt ?? new Date().toISOString(),
+          createdAt:
+            item.createdAt ??
+            item.created_at ??
+            (isChatNotification ? "" : new Date().toISOString()),
           read: Boolean(item.isRead ?? item.read),
         };
       });
@@ -125,6 +141,20 @@ export default function AppLayout() {
     };
 
     void loadNotifications();
+    const handleNotificationsChanged = (event: Event) => {
+      const messageId = String(
+        (event as CustomEvent<{ messageId?: unknown }>).detail?.messageId ?? "",
+      ).trim();
+      if (messageId) {
+        const next = notificationsRef.current.filter(
+          (notification) => String(notification.messageId || "") !== messageId,
+        );
+        notificationsRef.current = next;
+        set("notifications", next);
+      }
+      void loadNotifications();
+    };
+    window.addEventListener(CHAT_NOTIFICATIONS_CHANGED_EVENT, handleNotificationsChanged);
     // Realtime notification:new updates the bell immediately. Polling is only
     // a recovery path for notifications received while disconnected, so avoid
     // querying the API every few seconds on every MIS page.
@@ -132,6 +162,7 @@ export default function AppLayout() {
     return () => {
       disposed = true;
       window.clearInterval(interval);
+      window.removeEventListener(CHAT_NOTIFICATIONS_CHANGED_EVENT, handleNotificationsChanged);
     };
   }, [set, user?.id]);
 

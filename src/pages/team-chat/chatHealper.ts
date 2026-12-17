@@ -13,6 +13,8 @@ export type ChatPresenceStatus =
 
 export const CHAT_PRESENCE_UPDATED_EVENT = "chat:presence-updated";
 export const CHAT_MUTE_UPDATED_EVENT = "chat:mute-updated";
+export const CHAT_MESSAGE_DELETED_EVENT = "chat:message-deleted";
+export const CHAT_NOTIFICATIONS_CHANGED_EVENT = "chat:notifications-changed";
 export interface ChatAttachment extends ChatRecord {
   id: ChatId;
   name: string;
@@ -538,6 +540,7 @@ export const formatMessageTime = (value: string | number | Date): string => {
   return new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
     minute: "2-digit",
+    hour12: true,
   }).format(date);
 };
 export const getMessageDayKey = (value: string | number | Date): string => {

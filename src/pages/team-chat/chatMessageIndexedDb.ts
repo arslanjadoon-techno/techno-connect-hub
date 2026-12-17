@@ -764,6 +764,63 @@ export async function deleteCachedChatMessage(
   }
 }
 
+/** Keep a server-deleted message in cached history as a tombstone. */
+export async function markCachedChatMessageDeleted(
+  chatId: string | number,
+  messageId: string | number,
+  deletedAt = new Date().toISOString(),
+): Promise<void> {
+  const key = String(chatId);
+
+  try {
+    await enqueueCacheWrite(key, async () => {
+      let db: IDBDatabase | undefined;
+      try {
+        db = await openChatDatabase();
+
+        await new Promise<void>((resolve, reject) => {
+          const transaction = db!.transaction(STORE_NAME, "readwrite");
+          const store = transaction.objectStore(STORE_NAME);
+          const request = store.get(key);
+
+          request.onsuccess = () => {
+            const cached = request.result as CachedChatState | undefined;
+            if (!cached) return;
+
+            store.put({
+              ...cached,
+              messages: mergeChatMessages(
+                cached.messages.map((message: any) =>
+                  String(getMessageId(message)) === String(messageId)
+                    ? {
+                        ...message,
+                        text: "Message deleted",
+                        deletedAt,
+                        deleted_at: deletedAt,
+                        edited: false,
+                        sendState: "sent",
+                      }
+                    : message,
+                ),
+              ),
+              updatedAt: Date.now(),
+            } satisfies CachedChatState);
+          };
+          request.onerror = () => reject(request.error);
+          transaction.oncomplete = () => resolve();
+          transaction.onerror = () => reject(transaction.error);
+          transaction.onabort = () => reject(transaction.error);
+        });
+      } finally {
+        db?.close();
+      }
+    });
+  } catch (error) {
+    console.warn("Could not mark cached chat message deleted:", error);
+    throw error;
+  }
+}
+
 /**
  * Adapt this function to your actual message response shape.
  */

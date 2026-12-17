@@ -9,7 +9,6 @@ import {
   getUnreadCount,
 } from "./chatHealper";
 import { getConversationId } from "./chatConversationKeys";
-import { hasConversationHistory } from "./ChatSystemUtils";
 
 type ChatRecord = Record<string, any>;
 
@@ -85,6 +84,15 @@ export function useChatConversationView({
   );
 
   const getUserIdentityKey = useCallback((user: ChatRecord) => {
+    // Directory and conversation payloads can carry different email fields for
+    // the same person. The application user ID is the canonical identity and
+    // must win before email/name fallbacks, otherwise search can render one
+    // person twice when history and directory data are merged.
+    const userId = String(getBuddySendId(user) || "")
+      .trim()
+      .toLowerCase();
+    if (userId) return `id:${userId}`;
+
     const email = String(
       user?.email || user?.email_id || user?.mailid || user?.primary_email || user?.emailid || "",
     )
@@ -96,9 +104,7 @@ export function useChatConversationView({
     const name = String(getBuddyName(user)).trim().toLowerCase();
     if (name && name !== "chat user") return `name:${name}`;
 
-    return `id:${String(getBuddySendId(user) || "")
-      .trim()
-      .toLowerCase()}`;
+    return "id:";
   }, []);
 
   const getUserMergeScore = useCallback((user: ChatRecord) => {
@@ -196,7 +202,8 @@ export function useChatConversationView({
       .filter(
         (conversation: ChatRecord) =>
           !isSelfConversation(conversation) &&
-          hasConversationHistory(conversation) &&
+          // Conversation membership is authoritative. The latest preview may
+          // be null briefly after deleting a message or while a page is stale.
           (conversation?.isDirect ||
             String(conversation?.type || "").toLowerCase() === "direct" ||
             String(conversation?.conversationType || "").toLowerCase() === "direct"),

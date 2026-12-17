@@ -227,12 +227,10 @@ export function useChatMarkRead({
       addToQueue(queue, chatId, unreadIds);
 
       if (flushNow) {
-        // If the local cache has no eligible IDs yet, still perform the authenticated
-        // conversation-level read. This covers a freshly opened chat whose history is
-        // still loading and legacy rows whose message shape cannot be normalized locally.
-        if (unreadIds.length === 0) {
-          void markConversationReadFallback(String(chatId));
-        } else {
+        // A refresh can run this callback before history has mounted. Do not mark
+        // the entire conversation read with no concrete message IDs; the history
+        // effect will queue the messages once they are actually rendered.
+        if (unreadIds.length > 0) {
           void flushReadQueue();
         }
         return;

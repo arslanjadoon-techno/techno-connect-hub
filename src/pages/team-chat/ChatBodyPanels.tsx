@@ -74,6 +74,7 @@ type MediaTab = "visual" | "files" | "links";
 const dateTimeFormat = new Intl.DateTimeFormat(undefined, {
   dateStyle: "medium",
   timeStyle: "short",
+  hour12: true,
 });
 
 // Shows nothing for a missing or invalid date, instead of falling back to "now".

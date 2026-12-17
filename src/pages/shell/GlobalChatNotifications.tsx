@@ -10,13 +10,17 @@ import {
   getChatStatusService,
 } from "@/services/Team-chat/chat.service";
 import {
+  CHAT_MESSAGE_DELETED_EVENT,
   CHAT_MUTE_UPDATED_EVENT,
+  CHAT_NOTIFICATIONS_CHANGED_EVENT,
   CHAT_PRESENCE_UPDATED_EVENT,
   getImageUrl,
   getBuddyName,
   getMessageSenderId,
   getMessageText,
+  getMessageTime,
   normalizePresence,
+  parseChatDate,
 } from "../team-chat/chatHealper";
 import { CHAT_APP_BASE_PATH, getChatRoute } from "../team-chat/chatRoutes";
 import {
@@ -35,6 +39,18 @@ import {
 
 const EMPTY_CHAT_RECORDS: Record<string, any>[] = [];
 const EMPTY_MUTED_CHAT_IDS: string[] = [];
+
+const getNotificationTimestamp = (value: string | number | Date | null | undefined): number => {
+  const timestamp = parseChatDate(value).getTime();
+  return Number.isFinite(timestamp) ? timestamp : 0;
+};
+
+const sortNotifications = (items: AppNotification[]): AppNotification[] =>
+  [...items].sort(
+    (left, right) =>
+      getNotificationTimestamp(right.createdAt) - getNotificationTimestamp(left.createdAt) ||
+      String(right.id).localeCompare(String(left.id)),
+  );
 
 const unwrapChatResponse = (response: any): Record<string, any> => {
   const value = response?.data?.data ?? response?.data ?? response;
@@ -229,13 +245,15 @@ export default function GlobalChatNotifications() {
         type: item.type,
         title: item.title || "Notification",
         body: item.message ?? item.body ?? "",
-        link: getNotificationLink(
-          item.type,
-          item.requestId,
-          item.chatId ?? item.chat_id,
-          messageId || undefined,
-        ) || item.link,
-        createdAt: item.createdAt || new Date().toISOString(),
+        link:
+          getNotificationLink(
+            item.type,
+            item.requestId,
+            item.chatId ?? item.chat_id,
+            messageId || undefined,
+          ) || item.link,
+        createdAt:
+          item.createdAt || item.created_at || (isChatNotification ? "" : new Date().toISOString()),
         read: Boolean(item.isRead ?? item.read),
       };
 
@@ -260,9 +278,12 @@ export default function GlobalChatNotifications() {
       if (replacedSyntheticMessage) {
         const next = [...notificationsRef.current];
         next[matchingNotificationIndex] = notification;
-        notificationsRef.current = next;
+        notificationsRef.current = sortNotifications(next).slice(0, 100);
       } else {
-        notificationsRef.current = [notification, ...notificationsRef.current].slice(0, 100);
+        notificationsRef.current = sortNotifications([
+          notification,
+          ...notificationsRef.current,
+        ]).slice(0, 100);
       }
       set("notifications", notificationsRef.current);
 
@@ -322,9 +343,7 @@ export default function GlobalChatNotifications() {
             : notification.chatNotificationId
               ? `chat-notification:${notification.chatNotificationId}`
               : `notification:${id}`),
-        url:
-          notification.link ||
-          getChatRoute(notification.chatId, notification.messageId),
+        url: notification.link || getChatRoute(notification.chatId, notification.messageId),
       });
       if (shown) playMessageNotificationSound();
     },
@@ -386,11 +405,16 @@ export default function GlobalChatNotifications() {
         body,
         link,
         type: "chat_message",
-        createdAt: new Date().toISOString(),
+        // Realtime arrival time is not message order. The API persists the
+        // canonical UTC message timestamp while holding the conversation lock.
+        createdAt: getMessageTime(message),
         read: false,
       };
 
-      notificationsRef.current = [notification, ...notificationsRef.current].slice(0, 100);
+      notificationsRef.current = sortNotifications([
+        notification,
+        ...notificationsRef.current,
+      ]).slice(0, 100);
       set("notifications", notificationsRef.current);
 
       const shown = showChatNotification({
@@ -407,6 +431,40 @@ export default function GlobalChatNotifications() {
     },
     [location.pathname, set, user?.id],
   );
+
+  const removeDeletedMessageNotification = useCallback(
+    (payload: any = {}) => {
+      const message = getRealtimeMessage(payload);
+      const chatId = getRealtimeConversationId(payload, message);
+      const messageId = getRealtimeMessageId(payload, message);
+      const deletedAt = message?.deletedAt ?? message?.deleted_at;
+      if (!messageId || !deletedAt) return;
+
+      const next = notificationsRef.current.filter((notification) => {
+        if (String(notification.messageId || "") !== String(messageId)) return true;
+        if (!chatId || !notification.chatId) return false;
+        return String(notification.chatId) !== String(chatId);
+      });
+
+      notificationsRef.current = next;
+      set("notifications", next);
+      window.dispatchEvent(
+        new CustomEvent(CHAT_NOTIFICATIONS_CHANGED_EVENT, {
+          detail: { chatId, messageId },
+        }),
+      );
+    },
+    [set],
+  );
+
+  useEffect(() => {
+    const handleDeletedMessage = (event: Event) => {
+      removeDeletedMessageNotification((event as CustomEvent).detail);
+    };
+
+    window.addEventListener(CHAT_MESSAGE_DELETED_EVENT, handleDeletedMessage);
+    return () => window.removeEventListener(CHAT_MESSAGE_DELETED_EVENT, handleDeletedMessage);
+  }, [removeDeletedMessageNotification]);
 
   // SignalR is the primary notification path. This is a bounded recovery read
   // used only when the socket first connects or reconnects; it is deliberately
@@ -510,6 +568,7 @@ export default function GlobalChatNotifications() {
     // connections or process the same event twice while Chat is open.
     enabled: Boolean(user) && !location.pathname.startsWith(CHAT_APP_BASE_PATH),
     onMessage,
+    onMessageUpdated: removeDeletedMessageNotification,
     onReactionAdded: onAllowedReaction,
     onNotification: addPersistentNotification,
     onConnected: recoverMissedConversationNotifications,

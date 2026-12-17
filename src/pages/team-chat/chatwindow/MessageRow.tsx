@@ -24,6 +24,7 @@ import {
   getBuddyName,
   getBuddySendId,
   getImageUrl,
+  formatMessageTime,
   parseChatDate,
 } from "../chatHealper";
 import MessageAttachments from "./MessageAttachments";
@@ -74,7 +75,16 @@ const TICK_READ = "text-primary";
 const formatDate = (value?: string | number | Date) => {
   if (!value) return "";
   const date = parseChatDate(value);
-  return Number.isNaN(date.getTime()) ? "" : date.toLocaleString();
+  return Number.isNaN(date.getTime())
+    ? ""
+    : new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+        hour12: true,
+      }).format(date);
 };
 
 function Status({ status }: { status?: string }) {
@@ -250,7 +260,19 @@ function MessageRow({
   const hasText = Boolean(message.text) && message.text !== "[Attachment]";
   const isLong = text.length > COLLAPSE_AT;
   const reactions: RecordValue[] = Array.isArray(message.reactions) ? message.reactions : [];
-  const fullDate = formatDate(message.sentAt);
+  const sendState = String(
+    message.sendState ?? message.send_state ?? message.deliveryStatus ?? message.delivery_status ?? "",
+  ).toLowerCase();
+  const messageTime =
+    message.sentAt ||
+    message.sent_at ||
+    message.createdAt ||
+    message.created_at ||
+    message.timestamp ||
+    "";
+  const fullDate = ["pending", "sending", "retrying"].includes(sendState)
+    ? ""
+    : formatDate(messageTime);
 
   const canEdit = isMe && getChatMessageEditRestriction(message) === null;
 
@@ -549,7 +571,7 @@ function MessageRow({
                 className={`float-right -mb-0.5 ml-3 mt-1 inline-flex translate-y-0.5 items-center gap-1 text-[11px] leading-none ${TEXT_META}`}
               >
                 {message.edited && !deleted && <span>Edited</span>}
-                {message.timestamp || ""}
+                {message.timestamp || (messageTime ? formatMessageTime(messageTime) : "")}
                 {isMe && (
                   <Status
                     status={

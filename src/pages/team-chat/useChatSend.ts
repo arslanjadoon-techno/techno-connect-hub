@@ -26,6 +26,7 @@ import {
   updateMessageByClientId,
 } from "./chatMessageState";
 import {
+  cancelPendingChatSend,
   getPendingChatSend,
   saveCachedChatMessages,
   savePendingChatSend,
@@ -41,6 +42,7 @@ import {
   pendingChatSendToOptimisticMessage,
 } from "./pendingChatSendUtils";
 import {
+  deleteConversationMessageService,
   editConversationMessageService,
   deleteConversationFileService,
   getChatConversationsService,
@@ -163,7 +165,8 @@ const updateDirectBuddyPreview = (
   const selectedIndex = buddies.findIndex(matchesSelected);
   if (selectedIndex < 0) return buddies;
 
-  const previewTimestamp = getConversationPreviewTimestamp(message, new Date().toISOString());
+  const previewTimestamp = getConversationPreviewTimestamp(message);
+  if (!previewTimestamp) return buddies;
   const updated = {
     ...buddies[selectedIndex],
     lastMessage: message,
@@ -175,6 +178,37 @@ const updateDirectBuddyPreview = (
   };
   return [updated, ...buddies.filter((_, index) => index !== selectedIndex)];
 };
+
+const enqueueOrderedSend = <T>(
+  queues: Map<string, Promise<void>>,
+  queueKey: string,
+  operation: () => Promise<T>,
+): Promise<T> => {
+  const previous = queues.get(queueKey) || Promise.resolve();
+  const queued = previous.catch(() => undefined).then(operation);
+  const settled = queued.then(
+    () => undefined,
+    () => undefined,
+  );
+  queues.set(queueKey, settled);
+  void settled.then(() => {
+    if (queues.get(queueKey) === settled) queues.delete(queueKey);
+  });
+  return queued;
+};
+
+const getSendQueueKey = (
+  pending: Pick<PendingChatSend, "chatId" | "localChatKey" | "targetId">,
+  selectedChat?: ChatRecord | null,
+): string =>
+  String(
+    pending.chatId ||
+      pending.localChatKey ||
+      pending.targetId ||
+      selectedChat?.chatId ||
+      selectedChat?.id ||
+      "",
+  );
 
 type ChatSendOptions = {
   blockedUserIds: string[];
@@ -233,6 +267,7 @@ export function useChatSend({
   const uploadControllersRef = useRef(new Map<string, AbortController>());
   const latestUploadClientMessageIdRef = useRef<string | null>(null);
   const cancelRequestedRef = useRef(new Set<string>());
+  const sendQueuesRef = useRef(new Map<string, Promise<void>>());
 
   const updatePendingMessageState = (
     pending: PendingChatSend,
@@ -274,6 +309,18 @@ export function useChatSend({
     controller.abort();
   };
 
+  const cancelPendingSend = async (clientMessageId: string): Promise<void> => {
+    const id = String(clientMessageId || "").trim();
+    if (!id) return;
+
+    // Keep the in-flight send aware of the cancellation. If the request has
+    // already reached the API, sendPendingRecord will delete the accepted
+    // server message before completing the cancellation.
+    cancelRequestedRef.current.add(id);
+    uploadControllersRef.current.get(id)?.abort();
+    await cancelPendingChatSend(id);
+  };
+
   const sendPendingRecord = async (
     initialPending: PendingChatSend,
     optimisticMessage: ChatRecord,
@@ -291,6 +338,14 @@ export function useChatSend({
     const uploadController = new AbortController();
     const hasAttachments = attachments.length > 0;
     let messageAccepted = false;
+
+    const storedPending = await getPendingChatSend(pending.clientMessageId).catch(() => undefined);
+    if (
+      cancelRequestedRef.current.has(pending.clientMessageId) ||
+      storedPending?.status === "cancelled"
+    ) {
+      return { success: false, chatId, hadConversationId };
+    }
 
     uploadControllersRef.current.set(pending.clientMessageId, uploadController);
     latestUploadClientMessageIdRef.current = pending.clientMessageId;
@@ -393,6 +448,16 @@ export function useChatSend({
       const messageText = pending.text || (attachmentIds.length ? "[Attachment]" : "");
       if (!messageText) throw new Error("Message was not sent");
 
+      const cancelledBeforeRequest = await getPendingChatSend(pending.clientMessageId).catch(
+        () => undefined,
+      );
+      if (
+        cancelRequestedRef.current.has(pending.clientMessageId) ||
+        cancelledBeforeRequest?.status === "cancelled"
+      ) {
+        return { success: false, chatId, hadConversationId };
+      }
+
       let response: any;
       if (pending.targetType === "channel") {
         response = await sendConversationMessageService(
@@ -420,6 +485,42 @@ export function useChatSend({
       }
 
       if (!response) throw new Error("Message was not sent");
+
+      const pendingAfterResponse = await getPendingChatSend(pending.clientMessageId).catch(
+        () => undefined,
+      );
+      const cancellationRequested =
+        cancelRequestedRef.current.has(pending.clientMessageId) ||
+        pendingAfterResponse?.status === "cancelled";
+      if (cancellationRequested) {
+        const cancelledPayload = getConfirmedMessageFromResponse(
+          response,
+          pending.clientMessageId,
+        );
+        const cancelledMessage = cancelledPayload
+          ? normalizeRealtimeMessage(cancelledPayload, {
+              ...selectedChatSnapshot,
+              chatId,
+              currentUserId,
+            })
+          : null;
+        const cancelledMessageId = cancelledMessage?.id
+          ? String(cancelledMessage.id)
+          : "";
+
+        if (chatId && cancelledMessageId) {
+          await deleteConversationMessageService(chatId, cancelledMessageId);
+        }
+
+        await persistPendingUpdate(pending.clientMessageId, {
+          status: "cancelled",
+          error: "Cancelled by user",
+          unknownOutcome: false,
+          nextRetryAt: undefined,
+        });
+        return { success: false, chatId, hadConversationId };
+      }
+
       messageAccepted = true;
 
       if (chatId && chatId !== pending.chatId) {
@@ -488,14 +589,11 @@ export function useChatSend({
         nextRetryAt: undefined,
       });
 
-      const previewMessage = confirmedWithClientId || {
-        ...optimisticMessage,
-        chatId,
-        chat_id: chatId,
-        sendState: "accepted",
-        deliveryStatus: "sent",
-      };
-      if (chatId) {
+      // Only a server-confirmed timestamp is allowed to update the accepted
+      // sidebar preview. The optimistic message uses a local timestamp only
+      // while it is pending and must never become the persisted send time.
+      const previewMessage = confirmedWithClientId;
+      if (chatId && previewMessage) {
         const confirmedChatId = chatId;
         setChannels((previous: ChatRecord[]) =>
           updateConversationPreview(previous, {
@@ -505,10 +603,7 @@ export function useChatSend({
               selectedChatSnapshot.type === "person" && !hadConversationId
                 ? () => {
                     const peer = selectedChatSnapshot.raw || selectedChatSnapshot;
-                    const previewTimestamp = getConversationPreviewTimestamp(
-                      previewMessage,
-                      new Date().toISOString(),
-                    );
+                    const previewTimestamp = getConversationPreviewTimestamp(previewMessage);
                     return {
                       id: confirmedChatId,
                       chat_id: confirmedChatId,
@@ -653,7 +748,11 @@ export function useChatSend({
         });
         return next;
       });
-      await sendPendingRecord(pending, optimisticMessage, chatSnapshot, Boolean(pending.chatId));
+      await enqueueOrderedSend(
+        sendQueuesRef.current,
+        getSendQueueKey(pending, chatSnapshot),
+        () => sendPendingRecord(pending, optimisticMessage, chatSnapshot, Boolean(pending.chatId)),
+      );
     })().finally(() => {
       activePendingSends.delete(clientMessageId);
     });
@@ -773,19 +872,8 @@ export function useChatSend({
       setPendingFiles([]);
       setReplyToMessage(null);
 
-      const optimisticChatId =
-        selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId || selectedChat.id;
-      if (optimisticChatId) {
-        setChannels((previous: ChatRecord[]) =>
-          updateConversationPreview(previous, {
-            chatId: optimisticChatId,
-            message: optimisticMessage,
-          }),
-        );
-        setBuddies((previous: ChatRecord[]) =>
-          updateDirectBuddyPreview(previous, selectedChat, optimisticMessage),
-        );
-      }
+      // Keep the open timeline optimistic, but wait for the server response
+      // before changing sidebar activity or timestamps.
     }
     try {
       const chatId = selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId;
@@ -853,11 +941,10 @@ export function useChatSend({
         return;
       }
 
-      const attempt = sendPendingRecord(
-        pendingSend,
-        optimisticMessage,
-        selectedChat,
-        hadConversationId,
+      const attempt = enqueueOrderedSend(
+        sendQueuesRef.current,
+        getSendQueueKey(pendingSend, selectedChat),
+        () => sendPendingRecord(pendingSend, optimisticMessage, selectedChat, hadConversationId),
       );
       const trackedAttempt = attempt.then(
         () => undefined,
@@ -905,6 +992,12 @@ export function useChatSend({
                 );
                 if (alreadyPresent) return conversations;
 
+                const confirmedPreview = result.confirmed;
+                if (!confirmedPreview) return conversations;
+                const confirmedPreviewTimestamp =
+                  getConversationPreviewTimestamp(confirmedPreview);
+                if (!confirmedPreviewTimestamp) return conversations;
+
                 const peer = selectedChat.raw || selectedChat;
                 conversations.push({
                   id: sentChatId,
@@ -913,14 +1006,10 @@ export function useChatSend({
                   type: "direct",
                   isDirect: true,
                   participants: [currentUser, peer].filter(Boolean),
-                  lastMessageAt: new Date().toISOString(),
-                  lastMessage: {
-                    id: `local-${Date.now()}`,
-                    conversationId: sentChatId,
-                    text,
-                    createdAt: new Date().toISOString(),
-                    sender: currentUser,
-                  },
+                  lastMessageAt: confirmedPreviewTimestamp,
+                  last_message_at: confirmedPreviewTimestamp,
+                  lastMessage: confirmedPreview,
+                  last_message: confirmedPreview,
                 });
                 return conversations;
               });
@@ -948,5 +1037,5 @@ export function useChatSend({
     }
   };
 
-  return { handleSend, uploadProgress, cancelUpload };
+  return { handleSend, uploadProgress, cancelUpload, cancelPendingSend };
 }

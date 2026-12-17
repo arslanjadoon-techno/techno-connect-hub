@@ -278,13 +278,13 @@ export function useChatRealtimeMessage({
                 message?.created_at ||
                 message?.sentAt ||
                 message?.sent_at ||
-                new Date().toISOString(),
+                "",
               last_message_at:
                 message?.createdAt ||
                 message?.created_at ||
                 message?.sentAt ||
                 message?.sent_at ||
-                new Date().toISOString(),
+                "",
             };
           },
         }),

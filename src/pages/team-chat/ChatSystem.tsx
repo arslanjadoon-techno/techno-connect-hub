@@ -277,6 +277,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     onNotification: handleRealtimeNotification,
     requestConfirmation,
     pendingSendRetryRef,
+    refreshSelectedChatMessages,
     setSendError,
     callsEnabled: CALLS_ENABLED,
   });
@@ -411,7 +412,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     Boolean(activeGroupCall) ||
     Boolean(incomingGroupCall);
 
-  const { handleSend, uploadProgress, cancelUpload } = useChatSend({
+  const { handleSend, uploadProgress, cancelUpload, cancelPendingSend } = useChatSend({
     blockedUserIds,
     currentUser,
     currentUserId,
@@ -503,6 +504,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     messagesByChat,
     requestConfirmation,
     selectedChat,
+    cancelPendingSend,
     setMessagesByChat,
     setSendError,
   });

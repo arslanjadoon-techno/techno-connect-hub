@@ -193,6 +193,11 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
         secondSendState || secondDeliveryStatus,
       );
 
+      // A pending message has no authoritative server timestamp yet. Keep it
+      // after accepted history instead of letting a browser clock move it into
+      // the middle of the server-ordered timeline.
+      if (firstIsPending !== secondIsPending) return firstIsPending ? 1 : -1;
+
       // Keep only still-pending optimistic messages from the same sender in
       // local submission order. Once a message is accepted, CreatedAt from
       // the server is the canonical ordering value and must win over any
@@ -311,7 +316,9 @@ export const createOptimisticMessage = ({
     text: text || (hasFiles ? "[Attachment]" : ""),
     createdAt,
     sentAt: createdAt,
-    timestamp: new Date(createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }),
+    // The server supplies the display timestamp after acceptance. Do not show
+    // the browser clock while the request is still pending.
+    timestamp: "",
     authorId: currentUserId,
     authorName: currentUser?.name || currentUser?.displayName || "You",
     direction: "outbound",

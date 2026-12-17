@@ -2,8 +2,9 @@ import { useCallback } from "react";
 import { normalizeRealtimeMessage, resolveLocalChatKey } from "./chatMessageNormalization";
 import { getCachedChatMessages, saveCachedChatMessages } from "./chatMessageIndexedDb";
 import { mergeChatMessages } from "./chatMessageState";
-import { getChatStateKeys } from "./chatConversationKeys";
+import { getChatStateKeys, updateConversationPreview } from "./chatConversationKeys";
 import { getRealtimeConversationId, getRealtimeMessage } from "./chatRealtimePayload";
+import { CHAT_MESSAGE_DELETED_EVENT } from "./chatHealper";
 
 export function useChatRealtimeMessageUpdate({
   channels,
@@ -11,6 +12,7 @@ export function useChatRealtimeMessageUpdate({
   currentUserId,
   selectedChat,
   setMessagesByChat,
+  setChannels,
 }: any) {
   return useCallback(
     (payload: any = {}) => {
@@ -30,6 +32,11 @@ export function useChatRealtimeMessageUpdate({
 
       if (!normalizedMessage) return;
 
+      const deletedAt = normalizedMessage.deletedAt ?? normalizedMessage.deleted_at;
+      if (deletedAt && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(CHAT_MESSAGE_DELETED_EVENT, { detail: payload }));
+      }
+
       const stateKeys = Array.from(
         new Set([localKey, chatId, ...getChatStateKeys(selectedChat)].filter(Boolean).map(String)),
       );
@@ -45,6 +52,19 @@ export function useChatRealtimeMessageUpdate({
         });
         return next;
       });
+
+      // The message update is already delivered to every participant. Keep the
+      // sidebar correct even when the separate conversation update is delayed
+      // or lost during a reconnect. updateConversationPreview ignores this
+      // event when a newer message is already the sidebar preview.
+      if (deletedAt) {
+        setChannels((previous: any[]) =>
+          updateConversationPreview(previous, {
+            chatId,
+            message: normalizedMessage,
+          }),
+        );
+      }
 
       // A delete/edit can arrive through realtime while this client is not
       // viewing the conversation. Persist the server update so reopening the
@@ -65,6 +85,6 @@ export function useChatRealtimeMessageUpdate({
         console.warn("Could not update cached chat message", error);
       });
     },
-    [buddies, channels, currentUserId, selectedChat, setMessagesByChat],
+    [buddies, channels, currentUserId, selectedChat, setChannels, setMessagesByChat],
   );
 }

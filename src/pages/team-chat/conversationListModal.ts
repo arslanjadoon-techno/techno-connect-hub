@@ -360,8 +360,14 @@ export function buildConversationItems({
     });
   }
 
-  if (selectedChat?.type === "person" && selectedChat?.chatId) {
-    const selectedConversationId = String(selectedChat.chatId);
+  const selectedIsDirect =
+    selectedChat?.type === "person" ||
+    selectedChat?.isDirect === true ||
+    String(selectedChat?.conversationType || "").toLowerCase() === "direct" ||
+    String(selectedChat?.raw?.type || "").toLowerCase() === "direct";
+  const selectedConversationId = selectedIsDirect ? conversationId(selectedChat) : "";
+
+  if (selectedChat && selectedIsDirect && selectedConversationId) {
     const selectedUserId = String(getBuddySendId(selectedChat) || "");
     const alreadyListed = directRows.some((row) => {
       const rowConversationId = String(
@@ -381,6 +387,9 @@ export function buildConversationItems({
       const selectedLastMessage =
         indexes.latestMessageByChatKey.get(String(selectedChat.id)) ||
         indexes.latestMessageByChatKey.get(String(selectedChat.id).toLowerCase()) ||
+        indexes.latestMessageByChatKey.get(String(selectedConversationId)) ||
+        indexes.latestMessageByChatKey.get(String(selectedConversationId).toLowerCase()) ||
+        indexes.latestMessageByConversationId.get(String(selectedConversationId).toLowerCase()) ||
         selectedChat.lastMessage ||
         selectedChat.last_message;
       const selectedLastMessageAt =
@@ -397,7 +406,7 @@ export function buildConversationItems({
         ...selectedChat.raw,
         ...selectedChat,
         id: selectedChat.id,
-        directConversationId: selectedChat.chatId,
+        directConversationId: selectedConversationId,
         type: "direct",
         isDirect: true,
         lastMessage: selectedLastMessage,

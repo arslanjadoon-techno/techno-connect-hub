@@ -258,7 +258,12 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
   }, [currentMessages]);
 
   const getMessageDate = (message: ChatMessage) =>
-    message.sentAt ?? message.timestamp ?? message.createdAt ?? message.created_at ?? null;
+    message.sentAt ||
+    message.sent_at ||
+    message.createdAt ||
+    message.created_at ||
+    message.timestamp ||
+    null;
 
   const scrollToMessage = useCallback((messageId: string): boolean => {
     const container = chatBoxRef?.current;

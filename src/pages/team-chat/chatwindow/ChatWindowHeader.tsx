@@ -274,6 +274,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
                                 month: "short",
                                 hour: "2-digit",
                                 minute: "2-digit",
+                                hour12: true,
                               })
                             : ""}
                         </span>
