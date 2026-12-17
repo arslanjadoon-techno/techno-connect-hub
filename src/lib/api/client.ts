@@ -171,6 +171,9 @@ export interface ManagerCandidate {
   fullName: string;
   email?: string | null;
   phone?: string | null;
+  // Only populated by getMarketManagers ("Market Manager" / "District
+  // Manager", from market_user_titles) - undefined for other callers.
+  title?: string | null;
 }
 
 // ---------- Auth ---------- //
@@ -731,6 +734,14 @@ export interface House {
   districtName: string;
   marketId: number;
   marketName: string;
+  // The actual API response (HouseResponse) nests these as
+  // state/district/market: { id, name } instead of the flat fields above
+  // (which this type has long declared but the backend has never actually
+  // sent) - added so callers can read the real shape without having to
+  // change what every other existing caller of this type already expects.
+  state?: { id: number; name: string };
+  district?: { id: number; name: string };
+  market?: { id: number; name: string };
   createdAt?: string;
   updatedAt?: string;
 }
