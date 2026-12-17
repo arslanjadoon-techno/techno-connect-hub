@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { rankerService } from "@/services/portals/ranker";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -339,11 +340,13 @@ export default function WallOfFamePage() {
   const currentYearStr = new Date().getFullYear().toString();
   const defaultYear = YEAR_OPTIONS.includes(currentYearStr) ? currentYearStr : "2026";
   const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
+  const [apiChampions, setApiChampions] = useState<MonthlyChampion[]>([]);
 
   const yearChampions = useMemo(() => {
+    if (apiChampions.length > 0) return apiChampions;
     const yr = parseInt(selectedYear, 10) || 2026;
     return CHAMPIONS_DATABASE[yr] || [];
-  }, [selectedYear]);
+  }, [selectedYear, apiChampions]);
 
   // The 3 primary large frames spotlighting top monthly champions of the year
   const primaryThreeChampions = useMemo(() => {
@@ -352,6 +355,48 @@ export default function WallOfFamePage() {
 
   // High-resolution poster/flyer preview modal state
   const [previewImg, setPreviewImg] = useState<{ url: string; title: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    rankerService.getWallOfFame(parseInt(selectedYear, 10)).then((records) => {
+      if (cancelled) return;
+      const names = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+      ];
+      setApiChampions(
+        records.map((record: any, index: number) => ({
+          id: `api-${record.year}-${record.month}-${record.id}`,
+          year: Number(record.year),
+          month: names[Number(record.month) - 1] || String(record.month),
+          monthNumber: Number(record.month),
+          championTitle:
+            record.title || `${names[Number(record.month) - 1]} ${record.year} Champion`,
+          name: record.championName || "Champion",
+          market: record.market || "Techno Communications",
+          photo: record.flyerUrl,
+          score: 0,
+          totalBoxes: 0,
+          highlight: "Wall of Fame Flyer",
+          awardCategory: record.title || "Star Performer",
+          tenure: "",
+        }))
+      );
+    }).catch(() => setApiChampions([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedYear]);
 
   return (
     <ConfettiBackground>

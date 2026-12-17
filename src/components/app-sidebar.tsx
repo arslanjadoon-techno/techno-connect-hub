@@ -265,6 +265,7 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
       { title: "Happening Board", url: "/ranker/happening-board", icon: CalendarDays },
       { title: "Criteria Details", url: "/ranker/criteria-details", icon: SlidersHorizontal },
       { title: "Rules", url: "/ranker/rules", icon: BookOpen },
+      { title: "Ranker Upload", url: "/ranker/upload", icon: Upload },
     ],
   },
   ticketing: {
@@ -829,6 +830,18 @@ export function AppSidebar() {
       return {
         ...master,
         items: filteredItems,
+      };
+    }
+
+    // Ranker portal: upload tools are admin-only.
+    if (key === "ranker") {
+      const rankerRole = getPortalRole("ranker").toLowerCase().replace(/[\s_-]/g, "");
+      const isRankerAdmin = rankerRole === "admin" || rankerRole === "superadmin";
+      return {
+        ...master,
+        items: isRankerAdmin
+          ? master.items
+          : master.items.filter((i) => i.url !== "/ranker/upload"),
       };
     }
 

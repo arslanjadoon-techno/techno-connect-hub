@@ -504,6 +504,163 @@ export class RankerService {
       tier: tiers[idx] || "normal",
     }));
   }
+
+  /**
+   * Preview standings upload with validation checks.
+   */
+  async previewStandingsUpload(file: File): Promise<any> {
+    const form = new FormData();
+    form.append("file", file);
+    return this.postRankerForm(RANKER_API_PATHS.standingsPreview, form);
+  }
+
+  /**
+   * Upload standings file to the server.
+   */
+  async uploadStandings(file: File): Promise<any> {
+    const form = new FormData();
+    form.append("file", file);
+    return this.postRankerForm(RANKER_API_PATHS.standingsUpload, form);
+  }
+
+  /**
+   * Download the standings template file.
+   */
+  async downloadStandingsTemplate(): Promise<void> {
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.standingsTemplate}`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      method: "GET",
+      headers: token
+        ? { Authorization: `Bearer ${token}`, token }
+        : { accept: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+    });
+
+    if (!response.ok) throw new Error(`Template download failed (${response.status})`);
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "Ranker_Standings_Template.xlsx";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  }
+
+  private async postRankerForm(path: string, form: FormData): Promise<any> {
+    const endpoint = `${this.baseUrl}${path}`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}`, token } : {},
+      body: form,
+    });
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data?.message || `Ranker standings request failed (${response.status})`);
+    }
+    return data;
+  }
+
+  /**
+   * Fetch Wall of Fame data for a specific year.
+   */
+  async getWallOfFame(year?: number): Promise<any[]> {
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.wallOfFame}${year ? `?year=${year}` : ""}`;
+    const response = await fetch(endpoint, { headers: { accept: "application/json" } });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.message || "Could not load Wall of Fame data");
+    return Array.isArray(data?.data) ? data.data : [];
+  }
+
+  /**
+   * Upload Wall of Fame flyer for a specific year and month.
+   */
+  async uploadWallOfFame(file: File, params: { year: number; month: number; title?: string; championName?: string; market?: string }): Promise<any> {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("year", String(params.year));
+    form.append("month", String(params.month));
+    if (params.title) form.append("title", params.title);
+    if (params.championName) form.append("championName", params.championName);
+    if (params.market) form.append("market", params.market);
+
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.wallOfFame}/upload`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}`, token } : {},
+      body: form,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.message || "Could not upload Wall of Fame flyer");
+    return data;
+  }
+
+  /**
+   * Delete Wall of Fame flyer for a specific year and month.
+   */
+  async deleteWallOfFame(year: number, month: number): Promise<any> {
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.wallOfFame}/${year}/${month}`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      method: "DELETE",
+      headers: token ? { Authorization: `Bearer ${token}`, token } : {},
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.message || "Could not delete Wall of Fame flyer");
+    return data;
+  }
+
+  /**
+   * Fetch verified manager list for the frontend.
+   */
+  async getRankerManagers(): Promise<Array<{ id: number; name: string; photoUrl: string | null }>> {
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.rankerManagers}`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      headers: token ? { accept: "application/json", Authorization: `Bearer ${token}`, token } : { accept: "application/json" },
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.message || "Could not load Ranker managers");
+    return Array.isArray(data?.data) ? data.data : [];
+  }
+
+  /**
+   * Upload manager photo for a specific manager ID.
+   */
+  async uploadRankerManagerPhoto(id: number, file: File): Promise<any> {
+    const form = new FormData();
+    form.append("file", file);
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.rankerManagers}/${id}/photo`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}`, token } : {},
+      body: form,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.message || "Could not upload manager photo");
+    return data;
+  }
+
+  /**
+   * Delete manager photo for a specific manager ID.
+   */
+  async deleteRankerManagerPhoto(id: number): Promise<any> {
+    const endpoint = `${this.baseUrl}${RANKER_API_PATHS.rankerManagers}/${id}/photo`;
+    const token = this.getAuthToken();
+    const response = await fetch(endpoint, {
+      method: "DELETE",
+      headers: token ? { Authorization: `Bearer ${token}`, token } : {},
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.message || "Could not delete manager photo");
+    return data;
+  }
 }
 
 export const rankerService = new RankerService();
