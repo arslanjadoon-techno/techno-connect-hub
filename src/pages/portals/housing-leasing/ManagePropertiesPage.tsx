@@ -3,75 +3,52 @@ import { useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { DataTable, type Column } from "@/components/data-table";
-import { Home, ExternalLink, Loader2, ArrowRight } from "lucide-react";
+import { Home, Plus, Loader2, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { housingLeasingService } from "@/services/portals/housing-leasing";
+import { StatesApi } from "@/lib/api/client";
 import { housesService } from "@/services/portals/commission";
+import { HouseForm, type House, type State } from "@/pages/portals/commission/house-form";
 import { useCanWrite } from "@/lib/housing-leasing-permissions";
 
-// Mirrors the local `House` interface in commission/HousesPage.tsx - the
-// @/lib/api/client House type only declares the legacy flat stateName/
-// districtName/marketName fields, not the nested state/district/market
-// objects the backend actually returns alongside them.
-interface House {
-  id: number;
-  address: string;
-  number: string;
-  phone: string;
-  stateId: number;
-  stateName?: string;
-  districtId: number;
-  districtName?: string;
-  marketId: number;
-  marketName?: string;
-  state?: { id: number; name: string };
-  district?: { id: number; name: string };
-  market?: { id: number; name: string };
-  createdAt?: string;
-  updatedAt?: string;
-}
-
 /**
- * Lists houses from the pre-existing House registry (/api/houses/*, shared
- * with the Commission portal's Houses page) rather than owning a separate
- * add/edit UI of its own. A house with no Housing lease record yet is
- * flagged "No Lease" - clicking "Manage Lease" still works for it, since
- * HousingLeasingDetailedPage / PostHousingLeasingInfo create the lease row
- * on first save (see that page for details).
- *
- * "Add Property" links out to the Commission portal's Houses page
- * (/commission/houses) instead of embedding a duplicate add-house form here -
- * that page already owns the full State -> District -> Market cascading
- * create/edit flow, and nothing else in this codebase duplicates another
- * portal's registry form inline, so re-implementing it here would just be a
- * second, divergent copy of the same logic.
+ * Owns full Add/Edit/Delete for the House registry (/api/houses/*, shared
+ * with the Commission portal's Houses page) directly on this page - reusing
+ * the same add/edit form (HouseForm, see house-form.tsx) rather than a second,
+ * divergent copy of it. Purely about the property registry itself (address,
+ * phone, State/Market/District) - lease status/management already lives on
+ * "Manage Housing Leasing" and isn't duplicated here.
  */
 export default function ManagePropertiesPage() {
   const navigate = useNavigate();
   const canWrite = useCanWrite("housingleasing.show_manage_properties");
 
   const [houses, setHouses] = useState<House[]>([]);
-  const [leasedUnitIds, setLeasedUnitIds] = useState<Set<number>>(new Set());
+  const [states, setStates] = useState<State[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<House | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [housesRes, leases] = await Promise.all([
+      const [housesRes, statesRes] = await Promise.all([
         housesService.getAll(),
-        housingLeasingService.getAllHousingLeasing({ force: true }),
+        StatesApi.getAll(),
       ]);
       setHouses(housesRes.success ? housesRes.data : []);
-      setLeasedUnitIds(
-        new Set(
-          leases
-            .map((l) => l.unitId)
-            .filter((id): id is number => id != null),
-        ),
-      );
+      setStates(statesRes.success ? statesRes.data : []);
       if (!housesRes.success) {
         toast.error(housesRes.message || "Failed to load houses");
       }
@@ -98,6 +75,78 @@ export default function ManagePropertiesPage() {
         .some((v) => String(v).toLowerCase().includes(q)),
     );
   }, [houses, search]);
+
+  const openAdd = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (house: House) => {
+    setEditing(house);
+    setFormOpen(true);
+  };
+
+  const handleSave = async (formData: {
+    address: string;
+    phone: string;
+    stateId: number;
+    districtId: number;
+    marketId: number;
+  }) => {
+    setSaving(true);
+    try {
+      const res = editing
+        ? await housesService.update({
+            id: editing.id,
+            name: formData.address,
+            address: formData.address,
+            email: "",
+            phone: formData.phone,
+            stateId: formData.stateId,
+            districtId: formData.districtId,
+            marketId: formData.marketId,
+          })
+        : await housesService.add({
+            name: formData.address,
+            address: formData.address,
+            email: "",
+            phone: formData.phone,
+            stateId: formData.stateId,
+            districtId: formData.districtId,
+            marketId: formData.marketId,
+          });
+      if (res.success) {
+        toast.success(res.message || (editing ? "Property updated successfully" : "Property added successfully"));
+        setFormOpen(false);
+        setEditing(null);
+        fetchData();
+      } else {
+        toast.error(res.message || "Could not save property");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Save failed");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (house: House) => {
+    if (!window.confirm(`Delete property ${unitLabel(house)}?`)) return;
+    setDeletingId(house.id);
+    try {
+      const res = await housesService.delete(house.id);
+      if (res.success) {
+        toast.success(res.message || "Property deleted successfully");
+        fetchData();
+      } else {
+        toast.error(res.message || "Could not delete property");
+      }
+    } catch (err: any) {
+      toast.error(err?.message || "Delete failed");
+    } finally {
+      setDeletingId(null);
+    }
+  };
 
   const columns: Column<House>[] = [
     {
@@ -129,41 +178,47 @@ export default function ManagePropertiesPage() {
       header: "Market",
       accessor: (r) => r.market?.name ?? r.marketName ?? "—",
     },
-    {
-      key: "leaseStatus",
-      header: "Lease",
-      accessor: (r) =>
-        leasedUnitIds.has(r.id) ? (
-          <Badge
-            variant="outline"
-            className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-400"
-          >
-            Has Lease
-          </Badge>
-        ) : (
-          <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
-            No Lease
-          </Badge>
-        ),
-    },
-    {
-      key: "actions",
-      header: "",
-      accessor: (r) => (
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7"
-          onClick={(e) => {
-            e.stopPropagation();
-            navigate(`/housing-leasing/detail/${r.id}`);
-            window.scrollTo(0, 0);
-          }}
-        >
-          Manage Lease <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
-        </Button>
-      ),
-    },
+    ...(canWrite
+      ? [
+          {
+            key: "actions",
+            header: "",
+            accessor: (r: House) => (
+              <div className="flex justify-end gap-1">
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  title="Edit"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEdit(r);
+                  }}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  className="h-7 w-7"
+                  title="Delete"
+                  disabled={deletingId === r.id}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleDelete(r);
+                  }}
+                >
+                  {deletingId === r.id ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="h-3.5 w-3.5 text-destructive" />
+                  )}
+                </Button>
+              </div>
+            ),
+          } satisfies Column<House>,
+        ]
+      : []),
   ];
 
   return (
@@ -176,14 +231,13 @@ export default function ManagePropertiesPage() {
           <div>
             <h1 className="font-display text-xl font-semibold">Manage Properties</h1>
             <p className="text-sm text-muted-foreground">
-              Properties available for employee housing leases, sourced from the Houses
-              registry
+              Properties available for employee housing leases
             </p>
           </div>
         </div>
         {canWrite && (
-          <Button size="sm" onClick={() => navigate("/commission/houses")}>
-            <ExternalLink className="mr-1.5 h-4 w-4" /> Add Property
+          <Button size="sm" onClick={openAdd}>
+            <Plus className="mr-1.5 h-4 w-4" /> Add Property
           </Button>
         )}
       </div>
@@ -217,6 +271,23 @@ export default function ManagePropertiesPage() {
           />
         )}
       </Card>
+
+      <Dialog
+        open={formOpen}
+        onOpenChange={(o) => {
+          if (saving) return;
+          setFormOpen(o);
+          if (!o) setEditing(null);
+        }}
+      >
+        <DialogContent className="max-w-lg" onCloseAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit Property" : "Add Property"}</DialogTitle>
+          </DialogHeader>
+          <HouseForm initial={editing} states={states} isSaving={saving} onSave={handleSave} />
+          <DialogFooter />
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

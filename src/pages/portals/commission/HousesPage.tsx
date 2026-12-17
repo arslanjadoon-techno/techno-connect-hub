@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+﻿import { useState, useEffect, useRef, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AdminGuard, CrudPage } from "@/components/crud-page";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,47 +13,15 @@ import { toast } from "sonner";
 import { Loader2, Search, XCircle } from "lucide-react";
 import { StatesApi, DistrictsApi, MarketsApi } from "@/lib/api/client";
 import { housesService } from "@/services/portals/commission";
-
-interface House {
-  id: number;
-  address: string;
-  number: string;
-  phone: string;
-  // Legacy flat fields (kept for backward compatibility with create/update payloads)
-  stateId: number;
-  stateName?: string;
-  districtId: number;
-  districtName?: string;
-  marketId: number;
-  marketName?: string;
-  // New nested objects returned by the backend (same as stores)
-  state?: { id: number; name: string };
-  district?: { id: number; name: string };
-  market?: { id: number; name: string };
-  createdAt?: string;
-  updatedAt?: string;
-}
-
-interface State {
-  id: number;
-  name: string;
-  symbol: string;
-}
-
-interface District {
-  id: number;
-  name: string;
-  stateId: number;
-}
-
-interface Market {
-  id: number;
-  name: string;
-  stateId: number;
-  districtId: number;
-}
+import { HouseForm, type House, type State, type District, type Market } from "./house-form";
 
 export default function HousesPage() {
+  // Lets a caller (e.g. Housing Leasing's "Add Property" button) deep-link
+  // straight into the Add dialog with `?add=1`, instead of landing on the
+  // plain list and needing an extra click to open it.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const autoOpenAdd = searchParams.get("add") === "1";
+
   const [houses, setHouses] = useState<House[]>([]);
   const [states, setStates] = useState<State[]>([]);
 
@@ -165,36 +132,13 @@ export default function HousesPage() {
     fetchHouses(page, size, selectedStateFilter, selectedDistrictFilter, selectedMarketFilter);
   }, [page, size, selectedStateFilter, selectedDistrictFilter, selectedMarketFilter]);
 
-  // CASCADING HIERARCHY LAYER 1: State change handling triggers district load
+  // CASCADING HIERARCHY LAYER 1: State change handling triggers market load
+  // (districts.market_id is the real FK - a district belongs to one market -
+  // so Market must come before District here, same as the Add/Edit form).
   useEffect(() => {
     if (!selectedStateFilter || selectedStateFilter === "all") {
+      setMarketsForFilter([]);
       setDistrictsForFilter([]);
-      setMarketsForFilter([]);
-      return;
-    }
-
-    const loadDistrictsForToolbarFilter = async () => {
-      try {
-        setFilterDistrictsLoading(true);
-        const apiClient = DistrictsApi.getAll as any;
-        const res = await apiClient({ state: selectedStateFilter });
-        if (res.success) {
-          setDistrictsForFilter(res.data);
-        }
-      } catch (err) {
-        console.error("Failed to load cascading district options", err);
-      } finally {
-        setFilterDistrictsLoading(false);
-      }
-    };
-
-    loadDistrictsForToolbarFilter();
-  }, [selectedStateFilter]);
-
-  // CASCADING HIERARCHY LAYER 2: District change handling triggers market load
-  useEffect(() => {
-    if (!selectedDistrictFilter || selectedDistrictFilter === "all") {
-      setMarketsForFilter([]);
       return;
     }
 
@@ -202,7 +146,7 @@ export default function HousesPage() {
       try {
         setFilterMarketsLoading(true);
         const apiClient = MarketsApi.getAll as any;
-        const res = await apiClient({ district: selectedDistrictFilter });
+        const res = await apiClient({ state: selectedStateFilter });
         if (res.success) {
           setMarketsForFilter(res.data);
         }
@@ -214,30 +158,55 @@ export default function HousesPage() {
     };
 
     loadMarketsForToolbarFilter();
-  }, [selectedDistrictFilter]);
+  }, [selectedStateFilter]);
+
+  // CASCADING HIERARCHY LAYER 2: Market change handling triggers district load
+  useEffect(() => {
+    if (!selectedMarketFilter || selectedMarketFilter === "all") {
+      setDistrictsForFilter([]);
+      return;
+    }
+
+    const loadDistrictsForToolbarFilter = async () => {
+      try {
+        setFilterDistrictsLoading(true);
+        const apiClient = DistrictsApi.getAll as any;
+        const res = await apiClient({ market: selectedMarketFilter });
+        if (res.success) {
+          setDistrictsForFilter(res.data);
+        }
+      } catch (err) {
+        console.error("Failed to load cascading district options", err);
+      } finally {
+        setFilterDistrictsLoading(false);
+      }
+    };
+
+    loadDistrictsForToolbarFilter();
+  }, [selectedMarketFilter]);
 
   const handleStateFilterChange = (newState: string) => {
     lastFetchedKey.current = "";
     setPage(0);
+    setSelectedMarketFilter("all");
     setSelectedDistrictFilter("all");
-    setSelectedMarketFilter("all");
+    setMarketsForFilter([]);
     setDistrictsForFilter([]);
-    setMarketsForFilter([]);
     setSelectedStateFilter(newState);
-  };
-
-  const handleDistrictFilterChange = (newDistrict: string) => {
-    lastFetchedKey.current = "";
-    setPage(0);
-    setSelectedMarketFilter("all");
-    setMarketsForFilter([]);
-    setSelectedDistrictFilter(newDistrict);
   };
 
   const handleMarketFilterChange = (newMarket: string) => {
     lastFetchedKey.current = "";
     setPage(0);
+    setSelectedDistrictFilter("all");
+    setDistrictsForFilter([]);
     setSelectedMarketFilter(newMarket);
+  };
+
+  const handleDistrictFilterChange = (newDistrict: string) => {
+    lastFetchedKey.current = "";
+    setPage(0);
+    setSelectedDistrictFilter(newDistrict);
   };
 
   const handleResetFilters = () => {
@@ -295,8 +264,10 @@ export default function HousesPage() {
           address: formData.address,
           email: "",
           phone: formData.phone,
+          stateId: formData.stateId,
           districtId: formData.districtId,
-        } as any);
+          marketId: formData.marketId,
+        });
         if (res.success) {
           toast.success(res.message || "House updated successfully");
           lastFetchedKey.current = "";
@@ -317,8 +288,10 @@ export default function HousesPage() {
           address: formData.address,
           email: "",
           phone: formData.phone,
+          stateId: formData.stateId,
           districtId: formData.districtId,
-        } as any);
+          marketId: formData.marketId,
+        });
         if (res.success) {
           toast.success(res.message || "House added successfully");
           lastFetchedKey.current = "";
@@ -383,6 +356,11 @@ export default function HousesPage() {
             pageSize={size}
             onPageChange={(newPage) => setPage(newPage)}
             onPageSizeChange={(newSize) => setSize(newSize)}
+            autoOpenAdd={autoOpenAdd}
+            onAutoOpenHandled={() => {
+              searchParams.delete("add");
+              setSearchParams(searchParams, { replace: true });
+            }}
 
             extraToolbar={
               <div className="flex items-end gap-3 pb-0.5">
@@ -429,64 +407,14 @@ export default function HousesPage() {
                   </Select>
                 </div>
 
-                {/* 2. CASCADING DEPENDENT DISTRICT TOOLBAR FILTER */}
-                <div className="relative flex flex-col pt-2.5">
-                  <span className="absolute -top-1 left-2 bg-background px-1 text-[11px] font-semibold text-muted-foreground z-10">
-                    District
-                  </span>
-                  <Select
-                    value={selectedDistrictFilter}
-                    disabled={selectedStateFilter === "all" || filterDistrictsLoading}
-                    onValueChange={handleDistrictFilterChange}
-                    onOpenChange={(open) => {
-                      if (!open) setMainDistrictSearch("");
-                      else setTimeout(() => mainDistrictSearchRef.current?.focus(), 100);
-                    }}
-                  >
-                    <SelectTrigger className="w-[180px] h-9 focus:ring-0 border-muted-foreground/40 disabled:bg-zinc-100 dark:disabled:bg-zinc-900 disabled:opacity-60 disabled:cursor-not-allowed">
-                      {filterDistrictsLoading ? (
-                        <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
-                          <Loader2 className="h-3 w-3 animate-spin" /> Loading...
-                        </div>
-                      ) : (
-                        <SelectValue placeholder="All Districts" />
-                      )}
-                    </SelectTrigger>
-                    <SelectContent
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onKeyUp={(e) => e.stopPropagation()}
-                    >
-                      <div className="flex items-center px-2 py-1.5 border-b sticky top-0 bg-popover z-10">
-                        <Search className="h-3.5 w-3.5 mr-2 text-muted-foreground shrink-0" />
-                        <input
-                          ref={mainDistrictSearchRef}
-                          placeholder="Search districts..."
-                          value={mainDistrictSearch}
-                          onChange={(e) => {
-                            setMainDistrictSearch(e.target.value);
-                            setTimeout(() => mainDistrictSearchRef.current?.focus(), 0);
-                          }}
-                          className="w-full text-xs bg-transparent outline-none placeholder:text-muted-foreground"
-                        />
-                      </div>
-                      <SelectItem value="all">All Districts</SelectItem>
-                      {filteredMainDistrictsOptions.map((d) => (
-                        <SelectItem key={d.id} value={d.id.toString()}>
-                          {d.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* 3. CASCADING DEPENDENT MARKET TOOLBAR FILTER */}
+                {/* 2. CASCADING DEPENDENT MARKET TOOLBAR FILTER */}
                 <div className="relative flex flex-col pt-2.5">
                   <span className="absolute -top-1 left-2 bg-background px-1 text-[11px] font-semibold text-muted-foreground z-10">
                     Market
                   </span>
                   <Select
                     value={selectedMarketFilter}
-                    disabled={selectedDistrictFilter === "all" || filterMarketsLoading}
+                    disabled={selectedStateFilter === "all" || filterMarketsLoading}
                     onValueChange={handleMarketFilterChange}
                     onOpenChange={(open) => {
                       if (!open) setMainMarketSearch("");
@@ -523,6 +451,56 @@ export default function HousesPage() {
                       {filteredMainMarketsOptions.map((m) => (
                         <SelectItem key={m.id} value={m.id.toString()}>
                           {m.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* 3. CASCADING DEPENDENT DISTRICT TOOLBAR FILTER */}
+                <div className="relative flex flex-col pt-2.5">
+                  <span className="absolute -top-1 left-2 bg-background px-1 text-[11px] font-semibold text-muted-foreground z-10">
+                    District
+                  </span>
+                  <Select
+                    value={selectedDistrictFilter}
+                    disabled={selectedMarketFilter === "all" || filterDistrictsLoading}
+                    onValueChange={handleDistrictFilterChange}
+                    onOpenChange={(open) => {
+                      if (!open) setMainDistrictSearch("");
+                      else setTimeout(() => mainDistrictSearchRef.current?.focus(), 100);
+                    }}
+                  >
+                    <SelectTrigger className="w-[180px] h-9 focus:ring-0 border-muted-foreground/40 disabled:bg-zinc-100 dark:disabled:bg-zinc-900 disabled:opacity-60 disabled:cursor-not-allowed">
+                      {filterDistrictsLoading ? (
+                        <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
+                          <Loader2 className="h-3 w-3 animate-spin" /> Loading...
+                        </div>
+                      ) : (
+                        <SelectValue placeholder="All Districts" />
+                      )}
+                    </SelectTrigger>
+                    <SelectContent
+                      onKeyDown={(e) => e.stopPropagation()}
+                      onKeyUp={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center px-2 py-1.5 border-b sticky top-0 bg-popover z-10">
+                        <Search className="h-3.5 w-3.5 mr-2 text-muted-foreground shrink-0" />
+                        <input
+                          ref={mainDistrictSearchRef}
+                          placeholder="Search districts..."
+                          value={mainDistrictSearch}
+                          onChange={(e) => {
+                            setMainDistrictSearch(e.target.value);
+                            setTimeout(() => mainDistrictSearchRef.current?.focus(), 0);
+                          }}
+                          className="w-full text-xs bg-transparent outline-none placeholder:text-muted-foreground"
+                        />
+                      </div>
+                      <SelectItem value="all">All Districts</SelectItem>
+                      {filteredMainDistrictsOptions.map((d) => (
+                        <SelectItem key={d.id} value={d.id.toString()}>
+                          {d.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -585,7 +563,7 @@ export default function HousesPage() {
                 header: "State",
                 accessor: (s) => (
                   <div className="py-2 text-left text-muted-foreground">
-                    {s.state?.name ?? s.stateName ?? "—"}
+                    {s.state?.name ?? s.stateName ?? "â€”"}
                   </div>
                 ),
                 searchValue: (s) => s.state?.name ?? s.stateName ?? "",
@@ -595,7 +573,7 @@ export default function HousesPage() {
                 header: "District",
                 accessor: (s) => (
                   <div className="py-2 text-left text-zinc-700 dark:text-zinc-300 font-medium">
-                    {s.district?.name ?? s.districtName ?? "—"}
+                    {s.district?.name ?? s.districtName ?? "â€”"}
                   </div>
                 ),
                 searchValue: (s) => s.district?.name ?? s.districtName ?? "",
@@ -605,7 +583,7 @@ export default function HousesPage() {
                 header: "Market",
                 accessor: (s) => (
                   <div className="py-2 text-left text-zinc-700 dark:text-zinc-300 font-medium">
-                    {s.market?.name ?? s.marketName ?? "—"}
+                    {s.market?.name ?? s.marketName ?? "â€”"}
                   </div>
                 ),
                 searchValue: (s) => s.market?.name ?? s.marketName ?? "",
@@ -623,327 +601,6 @@ export default function HousesPage() {
           />
         </div>
       </div>
-    </div>
-  );
-}
-
-// ==========================================
-// FORM COMPONENT WITH INNER REFS/MUTATIONS
-// ==========================================
-
-interface HouseFormProps {
-  initial: House | null;
-  states: State[];
-  isSaving: boolean;
-  onSave: (data: {
-    address: string;
-    phone: string;
-    stateId: number;
-    districtId: number;
-    marketId: number;
-  }) => void;
-}
-
-function HouseForm({ initial, states, isSaving, onSave }: HouseFormProps) {
-  const [address, setAddress] = useState(initial?.address ?? "");
-  const [phone, setPhone] = useState(initial?.phone ?? "");
-
-  const initStateId = initial?.state?.id ?? initial?.stateId;
-  const initDistrictId = initial?.district?.id ?? initial?.districtId;
-  const initMarketId = initial?.market?.id ?? initial?.marketId;
-  const [stateId, setStateId] = useState<string>(initStateId ? initStateId.toString() : "");
-  const [districtId, setDistrictId] = useState<string>(
-    initDistrictId ? initDistrictId.toString() : "",
-  );
-  const [marketId, setMarketId] = useState<string>(initMarketId ? initMarketId.toString() : "");
-
-  // Form dependent state spaces
-  const [districts, setDistricts] = useState<District[]>([]);
-  const [markets, setMarkets] = useState<Market[]>([]);
-
-  const [districtsLoading, setDistrictsLoading] = useState(false);
-  const [marketsLoading, setMarketsLoading] = useState(false);
-
-  const [stateSearch, setStateSearch] = useState("");
-  const [districtSearch, setDistrictSearch] = useState("");
-  const [marketSearch, setMarketSearch] = useState("");
-
-  const stateSearchRef = useRef<HTMLInputElement>(null);
-  const districtSearchRef = useRef<HTMLInputElement>(null);
-  const marketSearchRef = useRef<HTMLInputElement>(null);
-
-  // Form Level Cascading Trigger 1: State sets up Valid District Listings
-  useEffect(() => {
-    if (!stateId) {
-      setDistricts([]);
-      setMarkets([]);
-      return;
-    }
-
-    const loadStateSpecificDistricts = async () => {
-      try {
-        setDistrictsLoading(true);
-        const apiClient = DistrictsApi.getAll as any;
-        const res = await apiClient({ state: stateId });
-        if (res.success) {
-          setDistricts(res.data);
-          if (initial && String(initial.state?.id ?? initial.stateId) === stateId) {
-            setDistrictId(String(initial.district?.id ?? initial.districtId ?? ""));
-          } else {
-            setDistrictId("");
-            setMarketId("");
-            setMarkets([]);
-          }
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setDistrictsLoading(false);
-      }
-    };
-
-    loadStateSpecificDistricts();
-  }, [stateId, initial]);
-
-  // Form Level Cascading Trigger 2: District sets up Valid Market Listings
-  useEffect(() => {
-    if (!districtId) {
-      setMarkets([]);
-      return;
-    }
-
-    const loadDistrictSpecificMarkets = async () => {
-      try {
-        setMarketsLoading(true);
-        const apiClient = MarketsApi.getAll as any;
-        const res = await apiClient({ district: districtId });
-        if (res.success) {
-          setMarkets(res.data);
-          if (initial && String(initial.district?.id ?? initial.districtId) === districtId) {
-            setMarketId(String(initial.market?.id ?? initial.marketId ?? ""));
-          } else {
-            setMarketId("");
-          }
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setMarketsLoading(false);
-      }
-    };
-
-    loadDistrictSpecificMarkets();
-  }, [districtId, initial]);
-
-  const filteredStates = useMemo(() => {
-    return states.filter((s) => s.name.toLowerCase().includes(stateSearch.toLowerCase()));
-  }, [states, stateSearch]);
-
-  const filteredDistricts = useMemo(() => {
-    return districts.filter((d) => d.name.toLowerCase().includes(districtSearch.toLowerCase()));
-  }, [districts, districtSearch]);
-
-  const filteredMarkets = useMemo(() => {
-    return markets.filter((m) => m.name.toLowerCase().includes(marketSearch.toLowerCase()));
-  }, [markets, marketSearch]);
-
-  return (
-    <div className="space-y-4">
-      {/* Row 1: Address & Door Code */}
-      <div className="grid grid-cols-1 gap-3">
-        <div className="col-span-1 space-y-1.5">
-          <Label>Address</Label>
-          <Input
-            value={address}
-            disabled={isSaving}
-            onChange={(e) => setAddress(e.target.value)}
-            placeholder="Complete street address details"
-          />
-        </div>
-      </div>
-
-      {/* Row 2: Email & Phone */}
-      <div className="grid grid-cols-1 gap-3">
-        <div className="space-y-1.5">
-          <Label>Phone Number</Label>
-          <Input
-            value={phone}
-            disabled={isSaving}
-            onChange={(e) => setPhone(e.target.value)}
-            placeholder="+1 23 456 865"
-          />
-        </div>
-      </div>
-
-      {/* Cascading Drops Hierarchy Matrix */}
-      <div className="grid grid-cols-3 gap-3">
-        {/* Drop 1: State Selection */}
-        <div className="space-y-1.5">
-          <Label>State</Label>
-          <Select
-            value={stateId}
-            disabled={isSaving || !!initial}
-            onValueChange={setStateId}
-            onOpenChange={(open) => {
-              if (!open) setStateSearch("");
-              else setTimeout(() => stateSearchRef.current?.focus(), 100);
-            }}
-          >
-            <SelectTrigger className="w-full bg-white dark:bg-zinc-950">
-              <SelectValue placeholder="Select state" />
-            </SelectTrigger>
-            <SelectContent
-              onKeyDown={(e) => e.stopPropagation()}
-              onKeyUp={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center px-2 py-1.5 border-b sticky top-0 bg-popover z-10">
-                <Search className="h-3.5 w-3.5 mr-2 text-muted-foreground shrink-0" />
-                <input
-                  ref={stateSearchRef}
-                  placeholder="Search states..."
-                  value={stateSearch}
-                  onChange={(e) => {
-                    setStateSearch(e.target.value);
-                    setTimeout(() => stateSearchRef.current?.focus(), 0);
-                  }}
-                  className="w-full text-xs bg-transparent outline-none placeholder:text-muted-foreground"
-                />
-              </div>
-              {filteredStates.map((s) => (
-                <SelectItem key={s.id} value={s.id.toString()}>
-                  {s.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Drop 2: Dependent District Selection */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label>District</Label>
-            {districtsLoading && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
-          </div>
-          <Select
-            value={districtId}
-            disabled={isSaving || !stateId || districtsLoading || !!initial}
-            onValueChange={setDistrictId}
-            onOpenChange={(open) => {
-              if (!open) setDistrictSearch("");
-              else setTimeout(() => districtSearchRef.current?.focus(), 100);
-            }}
-          >
-            <SelectTrigger className="w-full bg-white dark:bg-zinc-950">
-              <SelectValue placeholder={!stateId ? "Choose state" : "Select district"} />
-            </SelectTrigger>
-            <SelectContent
-              onKeyDown={(e) => e.stopPropagation()}
-              onKeyUp={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center px-2 py-1.5 border-b sticky top-0 bg-popover z-10">
-                <Search className="h-3.5 w-3.5 mr-2 text-muted-foreground shrink-0" />
-                <input
-                  ref={districtSearchRef}
-                  placeholder="Search districts..."
-                  value={districtSearch}
-                  onChange={(e) => {
-                    setDistrictSearch(e.target.value);
-                    setTimeout(() => districtSearchRef.current?.focus(), 0);
-                  }}
-                  className="w-full text-xs bg-transparent outline-none placeholder:text-muted-foreground"
-                />
-              </div>
-              {filteredDistricts.length === 0 ? (
-                <p className="text-[11px] text-center text-muted-foreground p-2">
-                  {districtsLoading ? "Fetching records..." : "No districts found"}
-                </p>
-              ) : (
-                filteredDistricts.map((d) => (
-                  <SelectItem key={d.id} value={d.id.toString()}>
-                    {d.name}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Drop 3: Dependent Market Selection */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label>Market</Label>
-            {marketsLoading && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
-          </div>
-          <Select
-            value={marketId}
-            disabled={isSaving || !districtId || marketsLoading || !!initial}
-            onValueChange={setMarketId}
-            onOpenChange={(open) => {
-              if (!open) setMarketSearch("");
-              else setTimeout(() => marketSearchRef.current?.focus(), 100);
-            }}
-          >
-            <SelectTrigger className="w-full bg-white dark:bg-zinc-950">
-              <SelectValue placeholder={!districtId ? "Choose district" : "Select market"} />
-            </SelectTrigger>
-            <SelectContent
-              onKeyDown={(e) => e.stopPropagation()}
-              onKeyUp={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-center px-2 py-1.5 border-b sticky top-0 bg-popover z-10">
-                <Search className="h-3.5 w-3.5 mr-2 text-muted-foreground shrink-0" />
-                <input
-                  ref={marketSearchRef}
-                  placeholder="Search markets..."
-                  value={marketSearch}
-                  onChange={(e) => {
-                    setMarketSearch(e.target.value);
-                    setTimeout(() => marketSearchRef.current?.focus(), 0);
-                  }}
-                  className="w-full text-xs bg-transparent outline-none placeholder:text-muted-foreground"
-                />
-              </div>
-              {filteredMarkets.length === 0 ? (
-                <p className="text-[11px] text-center text-muted-foreground p-2">
-                  {marketsLoading ? "Fetching records..." : "No markets found"}
-                </p>
-              ) : (
-                filteredMarkets.map((m) => (
-                  <SelectItem key={m.id} value={m.id.toString()}>
-                    {m.name}
-                  </SelectItem>
-                ))
-              )}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <Button
-        className="w-full flex items-center justify-center gap-2"
-        disabled={
-          !address.trim() ||
-          !phone.trim() ||
-          !stateId ||
-          !districtId ||
-          !marketId ||
-          isSaving ||
-          districtsLoading ||
-          marketsLoading
-        }
-        onClick={() =>
-          onSave({
-            address: address.trim(),
-            phone: phone.trim(),
-            stateId: Number(stateId),
-            districtId: Number(districtId),
-            marketId: Number(marketId),
-          })
-        }
-      >
-        {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
-        {initial ? "Update House" : "Save House"}
-      </Button>
     </div>
   );
 }
