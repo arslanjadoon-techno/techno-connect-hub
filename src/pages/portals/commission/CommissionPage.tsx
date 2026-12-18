@@ -515,7 +515,13 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
     { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(isDaily ? r.acc_Commission : r.acc_Sales) },
     { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
-    ...(isDaily ? [] : [{ key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) }]),
+    ...(isDaily
+      ? [
+          { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r: Row) => formatCurrency(r.write_Ups_Chargebacks) },
+          { key: "spiff", header: "OTHER SPIFF", accessor: (r: Row) => formatCurrency(r.other_Spiff) },
+          { key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) },
+        ]
+      : [{ key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) }]),
   ];
 
   const detailCols: Column<Row>[] = [
