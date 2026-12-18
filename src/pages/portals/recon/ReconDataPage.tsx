@@ -253,6 +253,8 @@ export default function ReconDataPage() {
   const [storeFilter, setStoreFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [storePickerOpen, setStorePickerOpen] = useState(false);
+  const [accountFilter, setAccountFilter] = useState<string[]>([]);
+  const [accountPickerOpen, setAccountPickerOpen] = useState(false);
   const { dateRange, setDateRange } = useReconDateRange();
   const [deleteCount, setDeleteCount] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -281,6 +283,7 @@ export default function ReconDataPage() {
     setMarketFilter("all");
     setStoreFilter("all");
     setStatusFilter("all");
+    setAccountFilter([]);
   }, [config]);
 
   useEffect(() => {
@@ -294,16 +297,20 @@ export default function ReconDataPage() {
   );
   const storeOptions = useMemo(() => Array.from(new Set(rows.filter((r) => marketFilter === "all" || String(r.market ?? "") === marketFilter).map((r) => String(r[storeKey] ?? "").trim().toUpperCase()).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [rows, marketFilter, storeKey]);
 
+  const hasAccount = config.columns.some((c) => c.key === "account");
+  const accountOptions = useMemo(() => Array.from(new Set(rows.filter((r) => (marketFilter === "all" || String(r.market ?? "") === marketFilter) && (storeFilter === "all" || String(r[storeKey] ?? "").trim().toUpperCase() === storeFilter)).map((r) => String(r.account ?? "").trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })), [rows, marketFilter, storeFilter, storeKey]);
+
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
       if (marketFilter !== "all" && String(row.market ?? "") !== marketFilter) return false;
       if (storeFilter !== "all" && String(row[storeKey] ?? "").trim().toUpperCase() !== storeFilter) return false;
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
+      if (accountFilter.length && !accountFilter.includes(String(row.account ?? "").trim())) return false;
       if (!q) return true;
       return config.columns.some((c) => formatValue(row[c.key], c.kind).toLowerCase().includes(q));
     });
-  }, [rows, search, marketFilter, storeFilter, statusFilter, storeKey, config]);
+  }, [rows, search, marketFilter, storeFilter, statusFilter, accountFilter, storeKey, config]);
   const hasStatus = config.columns.some((c) => c.key === "status");
   const statusCount = (status: string) => rows.filter((r) => r.status === status).length;
 
@@ -390,7 +397,7 @@ export default function ReconDataPage() {
         </Select>
         <ReconDateFilter value={dateRange} onSubmit={setDateRange} loading={loading} />
         {hasMarket && (
-          <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); }}>
+          <Select value={marketFilter} onValueChange={(value) => { setMarketFilter(value); setStoreFilter("all"); setAccountFilter([]); }}>
             <SelectTrigger className="h-9 w-44">
               <SelectValue placeholder="Market" />
             </SelectTrigger>
@@ -429,12 +436,12 @@ export default function ReconDataPage() {
               <CommandList className="max-h-72">
                 <CommandEmpty>No store found.</CommandEmpty>
                 <CommandGroup>
-                  <CommandItem value="All stores" onSelect={() => { setStoreFilter("all"); setStorePickerOpen(false); }}>
+                  <CommandItem value="All stores" onSelect={() => { setStoreFilter("all"); setAccountFilter([]); setStorePickerOpen(false); }}>
                     <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter === "all" ? "opacity-100" : "opacity-0")} />
                     All stores
                   </CommandItem>
                   {storeOptions.map((store) => (
-                    <CommandItem key={store} value={store} onSelect={() => { setStoreFilter(store); setStorePickerOpen(false); }}>
+                    <CommandItem key={store} value={store} onSelect={() => { setStoreFilter(store); setAccountFilter([]); setStorePickerOpen(false); }}>
                       <Check className={cn("mr-2 h-4 w-4 shrink-0", storeFilter === store ? "opacity-100" : "opacity-0")} />
                       {store}
                     </CommandItem>
@@ -444,6 +451,36 @@ export default function ReconDataPage() {
             </Command>
           </PopoverContent>
         </Popover>
+        {hasAccount && (
+          <Popover open={accountPickerOpen} onOpenChange={setAccountPickerOpen}>
+            <PopoverTrigger asChild>
+              <button type="button" role="combobox" className="flex h-9 w-48 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
+                <span className={cn("truncate", accountFilter.length === 0 && "text-muted-foreground")}>{accountFilter.length === 0 ? "All accounts" : accountFilter.length === 1 ? accountFilter[0] : `${accountFilter.length} accounts`}</span>
+                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+              <Command filter={(value, q) => (value.toLowerCase().includes(q.toLowerCase()) ? 1 : 0)}>
+                <CommandInput placeholder="Search account..." />
+                <CommandList className="max-h-72">
+                  <CommandEmpty>No account found.</CommandEmpty>
+                  <CommandGroup>
+                    <CommandItem value="All accounts" onSelect={() => { setAccountFilter([]); setAccountPickerOpen(false); }}>
+                      <Check className={cn("mr-2 h-4 w-4 shrink-0", accountFilter.length === 0 ? "opacity-100" : "opacity-0")} />
+                      All accounts
+                    </CommandItem>
+                    {accountOptions.map((account) => (
+                      <CommandItem key={account} value={account} onSelect={() => setAccountFilter((prev) => (prev.includes(account) ? prev.filter((a) => a !== account) : [...prev, account]))}>
+                        <Check className={cn("mr-2 h-4 w-4 shrink-0", accountFilter.includes(account) ? "opacity-100" : "opacity-0")} />
+                        {account}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                </CommandList>
+              </Command>
+            </PopoverContent>
+          </Popover>
+        )}
         <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search..." className="h-9 min-w-[200px] flex-1" />
       </Card>
 
