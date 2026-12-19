@@ -51,7 +51,6 @@ export function useChatPageState() {
   const currentUserEmail = String(
     currentUser?.email || currentUser?.email_id || currentUser?.mailid || "",
   ).toLowerCase();
-  const [messageInfoVersions, setMessageInfoVersions] = useState<Record<string, number>>({});
   const [typingUsersByChat, setTypingUsersByChat] = useState<Record<string, ChatState>>({});
   const [messagePaginationByChat, setMessagePaginationByChat] = useState<
     Record<string, ChatRecord>
@@ -110,7 +109,6 @@ export function useChatPageState() {
     managedUsers,
     managedUsersLoading,
     mentionNotifications,
-    messageInfoVersions,
     messagePaginationByChat,
     messagesByChat,
     mutedChatIds,
@@ -143,7 +141,6 @@ export function useChatPageState() {
     setManagedUsers,
     setManagedUsersLoading,
     setMentionNotifications,
-    setMessageInfoVersions,
     setMessagePaginationByChat,
     setMessagesByChat,
     setMutedChatIds,

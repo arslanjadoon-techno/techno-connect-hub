@@ -14,7 +14,7 @@ import { GroupCallProvider } from "./GroupCallProvider";
 import { API_BASE_URL } from "@/lib/config";
 import { getToken } from "@/lib/api/client";
 import type { AppNotification } from "@/lib/types";
-import { getNotificationLink } from "./notificationUtils";
+import { getNotificationLink, notificationKey } from "./notificationUtils";
 import { CHAT_NOTIFICATIONS_CHANGED_EVENT, parseChatDate } from "../team-chat/chatHealper";
 
 const getNotificationTimestamp = (value: string | number | Date | null | undefined): number => {
@@ -44,6 +44,8 @@ export default function AppLayout() {
   const notificationsRef = useRef(data.notifications);
   notificationsRef.current = data.notifications;
   const [serverUnreadCount, setServerUnreadCount] = useState(0);
+  const feedVersion = useRef(0);
+  const snapshotKeys = useRef(new Set<string>());
 
   useEffect(() => {
     if (!user) navigate("/login");
@@ -53,7 +55,10 @@ export default function AppLayout() {
     if (!user?.id) return;
     let disposed = false;
 
+    snapshotKeys.current.clear();
+    setServerUnreadCount(0);
     const loadNotifications = async () => {
+      const version = ++feedVersion.current;
       const token = getToken();
       if (!token || disposed) return;
 
@@ -77,7 +82,7 @@ export default function AppLayout() {
       } catch {
         return;
       }
-      if (disposed) return;
+      if (disposed || version !== feedVersion.current) return;
       setServerUnreadCount(Number(body?.unreadCount) || 0);
       const items = Array.isArray(body?.items) ? body.items : [];
       const serverNotifications = items.map((item: any) => {
@@ -120,15 +125,12 @@ export default function AppLayout() {
       // Keep a just-arrived realtime item if the polling request hit a stale
       // read replica. The next successful poll naturally replaces it once the
       // persisted row becomes visible.
-      const serverIds = new Set(serverNotifications.map((item: any) => item.id));
-      const serverKeys = new Set(
-        serverNotifications.map((item: any) => `${item.type || ""}|${item.title}|${item.body}`),
-      );
+      const serverKeys = new Set<string>(serverNotifications.map(notificationKey));
       const realtimeOnly = notificationsRef.current.filter(
-        (item) =>
-          !serverIds.has(item.id) &&
-          !serverKeys.has(`${item.type || ""}|${item.title}|${item.body}`),
+        (item) => String(item.userId) === String(user.id) &&
+          !snapshotKeys.current.has(notificationKey(item)) && !serverKeys.has(notificationKey(item)),
       );
+      snapshotKeys.current = serverKeys;
       const merged = [...serverNotifications, ...realtimeOnly]
         .sort(
           (left: any, right: any) =>
@@ -171,7 +173,9 @@ export default function AppLayout() {
     [data.notifications, user?.id],
   );
 
-  const unread = Math.max(serverUnreadCount, myNotifications.filter((n) => !n.read).length);
+  const unread = serverUnreadCount + myNotifications.filter(
+    (item) => !item.read && !snapshotKeys.current.has(notificationKey(item)),
+  ).length;
 
   useEffect(() => {
     if (typeof navigator === "undefined") return;
@@ -208,6 +212,7 @@ export default function AppLayout() {
     }
     if (!response.ok) return;
 
+    feedVersion.current++;
     const updated = notificationsRef.current.map((n) =>
       !n.userId || String(n.userId) === String(user.id) ? { ...n, read: true } : n,
     );
@@ -223,17 +228,20 @@ export default function AppLayout() {
       : /^\d+$/.test(notification.id)
         ? `${API_BASE_URL}/api/v1/notifications/${encodeURIComponent(notification.id)}/read`
         : "";
+    feedVersion.current++;
     if (token && readUrl) {
       void fetch(readUrl, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => undefined);
+      }).then((result) => {
+        if (!result.ok) window.dispatchEvent(new Event(CHAT_NOTIFICATIONS_CHANGED_EVENT));
+      }).catch(() => window.dispatchEvent(new Event(CHAT_NOTIFICATIONS_CHANGED_EVENT)));
     }
 
     const updated = notificationsRef.current.map((n) =>
       n.id === notification.id ? { ...n, read: true } : n,
     );
-    if (notificationsRef.current.some((n) => n.id === notification.id && !n.read)) {
+    if (snapshotKeys.current.has(notificationKey(notification)) && !notification.read) {
       setServerUnreadCount((count) => Math.max(0, count - 1));
     }
     notificationsRef.current = updated;

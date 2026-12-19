@@ -1,8 +1,10 @@
+import { useMemo } from "react";
 import { messageBelongsToChat, normalizeChatMessages } from "./chatMessageNormalization";
 import { mergeChatMessages } from "./chatMessageState";
 import { getChatStateKeys } from "./chatConversationKeys";
 
 export function useChatMessageList({ selectedChat, messagesByChat }: any) {
+  return useMemo(() => {
   const selectedLastMessage =
     selectedChat?.lastMessage ||
     selectedChat?.last_message ||
@@ -28,4 +30,5 @@ export function useChatMessageList({ selectedChat, messagesByChat }: any) {
     : [];
 
   return { currentMessages, messageStateKeys };
+  }, [messagesByChat, selectedChat]);
 }

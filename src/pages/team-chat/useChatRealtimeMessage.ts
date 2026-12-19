@@ -14,7 +14,7 @@ import {
 import { isMessageReadByUser, messageMentionsUser } from "./ChatSystemUtils";
 import { areChatMessagesSame, getMessageClientId, mergeChatMessages } from "./chatMessageState";
 import { saveCachedChatMessages, updatePendingChatSend } from "./chatMessageIndexedDb";
-import { applyRememberedReceiptStatus } from "./chatReceiptStatus";
+import { rememberReceiptStatus } from "./chatReceiptStatus";
 import { getChatRoute } from "./chatRoutes";
 import {
   getRealtimeConversationId,
@@ -73,7 +73,7 @@ export function useChatRealtimeMessage({
     (payload: ChatRecord = {}) => {
       // Accept both the wrapped notification shape and a raw message DTO so
       // clients remain compatible with every chat notification producer.
-      const message = getRealtimeMessage(payload);
+      const message: ChatRecord = getRealtimeMessage(payload);
       const chatId = getRealtimeConversationId(payload, message);
 
       if (!chatId || !message) return;
@@ -104,7 +104,8 @@ export function useChatRealtimeMessage({
       // The immediate message event and durable outbox event can share an ID.
       // Keep ordinary duplicates suppressed, but allow a later event carrying
       // the reply quote to enrich an earlier low-latency snapshot.
-      if (hasMessageId && messageKeysRef.current.has(realtimeMessageKey) && !hasReplyQuote) {
+      const duplicate = hasMessageId && messageKeysRef.current.has(realtimeMessageKey);
+      if (duplicate && !hasReplyQuote) {
         return;
       }
 
@@ -115,16 +116,14 @@ export function useChatRealtimeMessage({
         currentUserId,
       });
 
-      const baseNormalizedMessage = normalizeRealtimeMessage(message, {
+      const normalizedMessage = normalizeRealtimeMessage(message, {
         ...(selectedChat || {}),
         id: localKey || selectedChat?.id,
         currentUser,
         currentUserId,
         currentUserEmail,
       });
-      const normalizedMessage = baseNormalizedMessage
-        ? applyRememberedReceiptStatus(baseNormalizedMessage)
-        : null;
+
 
       if (!normalizedMessage) {
         return;
@@ -135,6 +134,9 @@ export function useChatRealtimeMessage({
       }
 
       const normalizedClientMessageId = getMessageClientId(normalizedMessage);
+      if (isOwnMessage) {
+        rememberReceiptStatus([normalizedMessage.id, normalizedClientMessageId], normalizedMessage.deliveryStatus || "sent");
+      }
       if (isOwnMessage && normalizedClientMessageId) {
         void updatePendingChatSend(normalizedClientMessageId, {
           status: "accepted",
@@ -150,6 +152,10 @@ export function useChatRealtimeMessage({
       // Record the event only after validation so invalid messages can be retried.
       if (hasMessageId) {
         messageKeysRef.current.add(realtimeMessageKey);
+        if (messageKeysRef.current.size > 10000) {
+          const first = messageKeysRef.current.values().next().value;
+          if (first !== undefined) messageKeysRef.current.delete(first);
+        }
       }
 
       const selectedChatIds = getChatStateKeys(selectedChat);
@@ -166,10 +172,6 @@ export function useChatRealtimeMessage({
         ),
       );
 
-      const existingMessages = chatKeys.reduce<ChatRecord[]>((allMessages, key) => {
-        return [...allMessages, ...(messagesByChat[key] || [])];
-      }, []);
-
       const normalizedMessageId =
         normalizedMessage.id ?? normalizedMessage.message_id ?? normalizedMessage.messageId;
 
@@ -180,11 +182,13 @@ export function useChatRealtimeMessage({
 
       const isAlreadyLoaded =
         hasNormalizedMessageId &&
-        existingMessages.some((item) => areChatMessagesSame(item, normalizedMessage));
+        chatKeys.some((key) => (messagesByChat[key] ?? []).some((item) => areChatMessagesSame(item, normalizedMessage)));
 
       const isReadByCurrentUser = isMessageReadByUser(message, currentUserId, currentUserEmail);
       const isMentioned = messageMentionsUser(message, currentUserId, currentUserEmail);
-      const shouldTreatAsRead = isActiveChat && !document.hidden;
+      const shouldTreatAsRead = isActiveChat && !document.hidden && document.hasFocus();
+      const increment = !isOwnMessage && !duplicate && !isAlreadyLoaded && !isReadByCurrentUser ? 1 : 0;
+      const preview = { ...message, direction: isOwnMessage ? "outbound" : "inbound" };
 
       // Insert the incoming message, or reconcile its optimistic version.
       if (chatKeys.length > 0) {
@@ -193,20 +197,11 @@ export function useChatRealtimeMessage({
 
           chatKeys.forEach((key) => {
             const existing = next[key] || [];
-            const reconciled = mergeChatMessages(existing, [normalizedMessage]);
-            next[key] = reconciled.map((item) =>
-              areChatMessagesSame(item, normalizedMessage)
-                ? {
-                    ...item,
-                    sendState: "accepted",
-                    deliveryStatus: ["pending", "sending"].includes(
-                      String(item.deliveryStatus || "").toLowerCase(),
-                    )
-                      ? "sent"
-                      : item.deliveryStatus || "sent",
-                  }
-                : item,
-            );
+            next[key] = mergeChatMessages(existing, [{
+              ...normalizedMessage,
+              sendState: "accepted",
+              deliveryStatus: normalizedMessage.deliveryStatus || "sent",
+            }]);
           });
 
           return next;
@@ -235,8 +230,8 @@ export function useChatRealtimeMessage({
       setChannels((prev: ChatRecord[]) =>
         updateConversationPreview(prev, {
           chatId,
-          message,
-          unreadIncrement: !isOwnMessage && !shouldTreatAsRead ? 1 : 0,
+          message: preview,
+          unreadIncrement: increment,
           createConversation: () => {
             // Create a conversation preview when this chat is not currently in the list.
             const sender =
@@ -268,7 +263,7 @@ export function useChatRealtimeMessage({
                 previewSender?.email || previewSender?.email_id || matchingBuddy?.email || "",
             };
 
-            const initialUnreadCount = !isOwnMessage && !shouldTreatAsRead ? 1 : 0;
+            const initialUnreadCount = increment;
 
             return {
               id: String(chatId),
@@ -282,8 +277,8 @@ export function useChatRealtimeMessage({
               participants: [senderUser, currentUser].filter(Boolean),
               unreadCount: initialUnreadCount,
               unread_count: initialUnreadCount,
-              lastMessage: message,
-              last_message: message,
+              lastMessage: preview,
+              last_message: preview,
               lastMessageAt:
                 message?.createdAt ||
                 message?.created_at ||
@@ -304,8 +299,8 @@ export function useChatRealtimeMessage({
         setBuddies((prev: ChatRecord[]) =>
           updateConversationPreview(prev, {
             chatId: localKey,
-            message,
-            unreadIncrement: !isOwnMessage && !shouldTreatAsRead ? 1 : 0,
+            message: preview,
+            unreadIncrement: increment,
           }),
         );
       }
@@ -323,7 +318,7 @@ export function useChatRealtimeMessage({
       const shouldNotifyMention = shouldNotify && isMentioned && mentionNotifications;
 
       if (shouldNotify) {
-        const isMuted = mutedChatIds.includes(String(chatId)) && !shouldNotifyMention;
+        const isMuted = mutedChatIds.includes(String(chatId));
 
         if (!isMuted) {
           const matchingBuddy = buddies.find(

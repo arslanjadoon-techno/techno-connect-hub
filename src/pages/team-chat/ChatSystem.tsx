@@ -60,6 +60,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     routeParams.id ||
     (wildcardId && !nonConversationSegments.has(wildcardId.toLowerCase()) ? wildcardId : undefined);
   const pageState = useChatPageState();
+  const retryFailedMessage = useCallback((id: string) => { void pendingSendRetryRef.current?.(id); }, []);
   const pendingSendRetryRef = useRef<((clientMessageId: string) => Promise<void>) | null>(null);
   const {
     addMemberUserIds,
@@ -92,7 +93,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     loadingOlderMessages,
     managedUsers,
     managedUsersLoading,
-    messageInfoVersions,
     messagePaginationByChat,
     messagesByChat,
     mutedChatIds,
@@ -139,7 +139,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setManagedUsers,
     setManagedUsersLoading,
     setMentionNotifications,
-    setMessageInfoVersions,
     setMessagePaginationByChat,
     setMessagesByChat,
     setMutedChatIds,
@@ -279,14 +278,11 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     visibleDirectChannels,
     visibleGroupChannels,
     handleRealtimeMessageUpdated,
-    handleRealtimeMessageDelivered,
-    handleRealtimeMessageRead,
     handleRealtimeReactionAdded,
     handleRealtimePresence,
     handleRealtimeAvatar,
     handleRealtimeMemberRemoved,
     callSocketRef,
-    clearUnreadForChat,
     isSelfConversation,
     loadOlderMessages,
     handleToggleChatMute,
@@ -315,7 +311,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     userSearchLoading,
   } = useChatData({
     ...pageState,
-    clearUnreadForChat,
     id,
     isCurrentUserRecord,
     isSelfConversation,
@@ -356,7 +351,6 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
   });
 
   const { selectBuddy, selectChannel } = useChatSelection({
-    clearUnreadForChat,
     currentUserEmail,
     currentUserId,
     loadedChatHistoryRef,
@@ -629,7 +623,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         loadMoreManagedUsers,
         managedUsersLoading,
         managedUsersHasMore,
-        messageInfoVersions,
+        onRetry: retryFailedMessage,
         mutedChatIds,
         navigate,
         notes,

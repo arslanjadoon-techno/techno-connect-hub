@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import {
   LogOut,
@@ -198,7 +198,8 @@ export function UserMenu() {
   const navigate = useNavigate();
   const pathname = useLocation().pathname;
   const [loadingPayroll, setLoadingPayroll] = useState(false);
-  const [storedUser, setStoredUser] = useState<Record<string, any> | null>(() => readStoredUser());
+  const [storedUser, setStoredUser] = useState<Record<string, any> | null>(readStoredUser);
+  const storedUserRef = useRef(storedUser);
   const [presence, setPresence] = useState<ChatPresenceStatus>(readStoredPresence);
 
   useEffect(() => {
@@ -240,9 +241,10 @@ export function UserMenu() {
   useEffect(() => {
     const syncUser = (event?: Event) => {
       const detail = event instanceof CustomEvent ? event.detail : null;
-      setStoredUser(
-        detail && typeof detail === "object" ? (detail as Record<string, any>) : readStoredUser(),
-      );
+      const nextUser =
+        detail && typeof detail === "object" ? (detail as Record<string, any>) : readStoredUser();
+      storedUserRef.current = nextUser;
+      setStoredUser(nextUser);
     };
 
     window.addEventListener("user:profile-updated", syncUser);
@@ -265,16 +267,18 @@ export function UserMenu() {
       .then((response) => {
         if (!active || !response.data) return;
 
-        setStoredUser((previous) => {
-          const nextUser = { ...(previous || {}), ...(response.data as Record<string, any>) };
-          try {
-            window.localStorage.setItem("user", JSON.stringify(nextUser));
-          } catch {
-            // Keep the in-memory profile available if storage is unavailable.
-          }
-          window.dispatchEvent(new CustomEvent("user:profile-updated", { detail: nextUser }));
-          return nextUser;
-        });
+        const nextUser = {
+          ...(storedUserRef.current || {}),
+          ...(response.data as Record<string, any>),
+        };
+        storedUserRef.current = nextUser;
+        setStoredUser(nextUser);
+        try {
+          window.localStorage.setItem("user", JSON.stringify(nextUser));
+        } catch {
+          // Keep the in-memory profile available if storage is unavailable.
+        }
+        window.dispatchEvent(new CustomEvent("user:profile-updated", { detail: nextUser }));
       })
       .catch(() => {
         // The cached profile remains usable if the refresh endpoint is unavailable.

@@ -222,6 +222,7 @@ export const normalizeChatMessages = (
         message?.delivery_status ||
         (direction === "outbound" ? "sent" : undefined),
       sendState: message?.sendState || message?.send_state || undefined,
+      isUnread: message?.isUnread ?? message?.is_unread,
       reactions: normalizeMessageReactions(message?.reactions || [], currentUserId),
       metadata:
         message?.metadata ||

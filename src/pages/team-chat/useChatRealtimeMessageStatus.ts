@@ -1,10 +1,10 @@
 import { useCallback } from "react";
-import { getMessageClientId } from "./chatMessageState";
+import { rememberReceiptStatus, resolveReceiptStatus, receiptStatusRank } from "./chatReceiptStatus";
 import { updatePendingChatSend } from "./chatMessageIndexedDb";
 
 type ChatRecord = Record<string, any>;
 
-export function useChatRealtimeMessageStatus({ setMessagesByChat, setSendError }: any) {
+export function useChatRealtimeMessageStatus({ setSendError }: { setSendError: (error: string) => void }) {
   const updateStatus = useCallback(
     (payload: ChatRecord = {}) => {
       const event =
@@ -33,27 +33,8 @@ export function useChatRealtimeMessageStatus({ setMessagesByChat, setSendError }
           event.id ||
           "",
       );
-      setMessagesByChat((previous: Record<string, ChatRecord[]>) => {
-        const next = { ...previous };
-        Object.keys(previous).forEach((key) => {
-          next[key] = (previous[key] || []).map((message) =>
-            getMessageClientId(message) === clientMessageId ||
-            String(message.id) === clientMessageId
-              ? {
-                  ...message,
-                  // message:accepted means the server has accepted the
-                  // message. Do not leave the optimistic bubble spinning
-                  // while REST or message:new reconciliation catches up.
-                  sendState: failed ? "failed" : "accepted",
-                  deliveryStatus: failed ? "failed" : "sent",
-                  sendError: failed ? errorMessage : undefined,
-                  acceptedAt: payload.acceptedAt || event.acceptedAt || message.acceptedAt,
-                }
-              : message,
-          );
-        });
-        return next;
-      });
+      if (failed && receiptStatusRank(resolveReceiptStatus(serverMessageId, clientMessageId, ""))) return;
+      rememberReceiptStatus([clientMessageId, serverMessageId], failed ? "failed" : "sent");
 
       void updatePendingChatSend(clientMessageId, {
         status: failed ? "failed" : "accepted",
@@ -67,7 +48,7 @@ export function useChatRealtimeMessageStatus({ setMessagesByChat, setSendError }
 
       if (failed) setSendError(errorMessage);
     },
-    [setMessagesByChat, setSendError],
+    [setSendError],
   );
 
   return { handleMessageAccepted: updateStatus, handleMessageFailed: updateStatus };

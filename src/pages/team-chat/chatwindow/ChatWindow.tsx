@@ -40,7 +40,7 @@ interface ChatWindowProps {
   currentUser?: ChatRecord;
   currentMessages?: MessageRecord[];
   targetMessageId?: string;
-  messageInfoVersions?: Record<string, number>;
+  onRetry?: (id: string) => void;
   editingMessage?: MessageRecord | null;
   handleFileUpload?: (event: ChangeEvent<HTMLInputElement>) => void;
   onPasteFiles?: (files: File[]) => void;
@@ -108,7 +108,6 @@ interface ChatWindowProps {
 
 // Stable defaults. A new `[]` or `{}` on every render would break memoization of the children.
 const EMPTY_LIST: any[] = [];
-const EMPTY_OBJECT: Record<string, number> = {};
 
 const SEARCH_DEBOUNCE_MS = 300;
 const TYPING_IDLE_MS = 2500;
@@ -167,7 +166,7 @@ export default function ChatWindow({
   currentUser,
   currentMessages = EMPTY_LIST,
   targetMessageId,
-  messageInfoVersions = EMPTY_OBJECT,
+  onRetry,
   editingMessage,
   handleFileUpload,
   onPasteFiles,
@@ -853,7 +852,7 @@ export default function ChatWindow({
           highlightedMessageId,
           loadingOlderMessages,
           mentionableUsers,
-          messageInfoVersions,
+          onRetry,
           messageSearchOpen,
           messageSearchTerm,
           onLoadOlderMessages,

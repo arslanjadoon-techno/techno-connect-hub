@@ -85,25 +85,9 @@ export const getLastMessagePreview = (item: ChatItem, isChannel: boolean): strin
   return getAvailability(item)?.label || getBuddyEmail(item) || "Direct message";
 };
 
-export const getDeliveryState = (item: ChatItem): string =>
-  String(
-    item?.deliveryState ||
-      item?.delivery_state ||
-      item?.messageStatus ||
-      item?.message_status ||
-      item?.deliveryStatus ||
-      item?.delivery_status ||
-      item?.sendState ||
-      item?.send_state ||
-      item?.lastMessage?.deliveryStatus ||
-      item?.lastMessage?.delivery_status ||
-      item?.lastMessage?.sendState ||
-      item?.lastMessage?.send_state ||
-      item?.last_message?.deliveryStatus ||
-      item?.last_message?.delivery_status ||
-      item?.last_message?.sendState ||
-      item?.last_message?.send_state ||
-      item?.lastMessage?.status ||
-      item?.last_message?.status ||
-      "",
-  ).toLowerCase();
+export const getDeliveryState = (item: ChatItem): string => {
+  const last = item.lastMessage ?? item.last_message;
+  if (!last || last.direction === "inbound") return "";
+  return String(last.deliveryStatus || last.delivery_status || last.sendState ||
+    last.send_state || last.status || (last.direction === "outbound" ? "sent" : "")).toLowerCase();
+};

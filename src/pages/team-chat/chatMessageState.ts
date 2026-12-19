@@ -1,3 +1,4 @@
+import { receiptStatusRank } from "./chatReceiptStatus";
 import { getMessageTimestamp } from "./ChatSystemUtils";
 import { getChatStateKeys } from "./chatConversationKeys";
 
@@ -6,24 +7,6 @@ export type ChatRecord = Record<string, any>;
 const nonEmptyString = (value: unknown): string => {
   const normalized = String(value ?? "").trim();
   return normalized ? normalized : "";
-};
-
-const receiptStatusRank = (status: unknown): number => {
-  switch (
-    String(status ?? "")
-      .trim()
-      .toLowerCase()
-  ) {
-    case "read":
-    case "seen":
-      return 3;
-    case "delivered":
-      return 2;
-    case "sent":
-      return 1;
-    default:
-      return 0;
-  }
 };
 
 const getReceiptStatus = (message: ChatRecord): string =>
@@ -241,42 +224,33 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
  * SignalR confirmation cannot create a second row for the optimistic message.
  */
 export function mergeChatMessages(...groups: ChatRecord[][]): ChatRecord[] {
-  let merged: ChatRecord[] = [];
-
+  const rows: Array<ChatRecord | undefined> = [];
+  const indexes = new Map<string, number>();
   for (const group of groups) {
-    for (const message of group || []) {
+    for (const message of group ?? []) {
       if (!message) continue;
-
-      const incomingKeys = new Set(getMessageIdentityKeys(message));
-      const matchingIndexes = merged.reduce<number[]>((indexes, candidate, index) => {
-        if (getMessageIdentityKeys(candidate).some((key) => incomingKeys.has(key))) {
-          indexes.push(index);
-        }
-        return indexes;
-      }, []);
-
-      if (matchingIndexes.length === 0) {
-        merged.push(message);
-        continue;
+      const keys = getMessageIdentityKeys(message);
+      const first = indexes.get(keys[0]);
+      const second = keys.length > 1 ? indexes.get(keys[1]) : undefined;
+      let index = first ?? second;
+      // A confirmation can bridge an optimistic row and an already loaded server row.
+      if (first !== undefined && second !== undefined && first !== second) {
+        index = Math.min(first, second);
+        const other = Math.max(first, second);
+        rows[index] = mergeMessageRecords(rows[index]!, rows[other]!);
+        for (const key of getMessageIdentityKeys(rows[other]!)) indexes.set(key, index);
+        rows[other] = undefined;
       }
-
-      const firstIndex = matchingIndexes[0];
-      const matchingSet = new Set(matchingIndexes);
-      const combined = matchingIndexes.reduce(
-        (current, index) => mergeMessageRecords(current, merged[index]),
-        {} as ChatRecord,
-      );
-      const nextMessage = mergeMessageRecords(combined, message);
-      const insertionIndex = merged
-        .slice(0, firstIndex)
-        .filter((_, index) => !matchingSet.has(index)).length;
-
-      merged = merged.filter((_, index) => !matchingSet.has(index));
-      merged.splice(insertionIndex, 0, nextMessage);
+      if (index === undefined) {
+        index = rows.length;
+        rows.push(message);
+      } else {
+        rows[index] = mergeMessageRecords(rows[index]!, message);
+      }
+      for (const key of keys) indexes.set(key, index);
     }
   }
-
-  return sortMessagesByTime(merged);
+  return sortMessagesByTime(rows.filter((row): row is ChatRecord => row !== undefined));
 }
 
 export const getOptimisticMessageKeys = (selectedChat: ChatRecord | null | undefined): string[] =>

@@ -12,7 +12,6 @@ import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 type ChatRecord = Record<string, any>;
 
 type ChatSelectionOptions = {
-  clearUnreadForChat: (chat: ChatRecord) => void;
   currentUserEmail: string;
   currentUserId: string;
   loadedChatHistoryRef: { current: Set<string> };
@@ -22,7 +21,6 @@ type ChatSelectionOptions = {
 };
 
 export function useChatSelection({
-  clearUnreadForChat,
   currentUserEmail,
   currentUserId,
   loadedChatHistoryRef,
@@ -54,13 +52,11 @@ export function useChatSelection({
       setSelectedChat(chat);
       setSendError("");
       loadedChatHistoryRef.current.delete(String(sendId));
-      clearUnreadForChat({ chatId: directConversationId, userId: sendId, email });
       if (directConversationId) {
         navigate(`${CHAT_APP_BASE_PATH}/${encodeURIComponent(directConversationId)}`);
       }
     },
     [
-      clearUnreadForChat,
       currentUserEmail,
       currentUserId,
       loadedChatHistoryRef,
@@ -92,11 +88,9 @@ export function useChatSelection({
       setSelectedChat(chat);
       setSendError("");
       loadedChatHistoryRef.current.delete(String(channelId));
-      clearUnreadForChat({ chatId: channelId });
       navigate(`${CHAT_APP_BASE_PATH}/${encodeURIComponent(channelId)}`);
     },
     [
-      clearUnreadForChat,
       currentUserEmail,
       currentUserId,
       loadedChatHistoryRef,

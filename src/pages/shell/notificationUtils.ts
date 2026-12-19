@@ -36,3 +36,14 @@ export const getNotificationLink = (
 
   return requestId ? `/expenses/requests/${encodeURIComponent(String(requestId))}` : undefined;
 };
+
+// Temporary message:new and persisted notification:new rows share one identity.
+// Reactions and OTP decisions have distinct durable IDs even for the same message.
+export function notificationKey(item: {
+  id: string; type?: string | null; chatId?: string | number | null; messageId?: string | number | null;
+}) {
+  const type = String(item.type ?? "").split(":")[0].toLowerCase();
+  return type === "chat_message" && item.messageId
+    ? JSON.stringify([type, item.chatId, item.messageId])
+    : item.id;
+}

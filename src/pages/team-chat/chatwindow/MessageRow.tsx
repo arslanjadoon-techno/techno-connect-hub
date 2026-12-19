@@ -1,3 +1,4 @@
+import { useReceiptStatus } from "../chatReceiptStatus";
 import { memo, useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -39,7 +40,7 @@ interface MessageRowProps {
   currentUser?: RecordValue;
   message: RecordValue;
   mentionableUsers?: RecordValue[];
-  messageInfoVersion?: number;
+  onRetry?: (id: string) => void;
   blocked?: boolean;
   selected?: boolean;
   selectionMode?: boolean;
@@ -71,7 +72,7 @@ const BUBBLE_INBOUND = "bg-card/95 ring-1 ring-inset ring-border/80";
 const BUBBLE_OUTBOUND = "bg-primary/[0.12] ring-1 ring-inset ring-primary/25";
 const TEXT_MAIN = "text-foreground";
 const TEXT_META = "text-muted-foreground";
-const TICK_READ = "text-primary";
+const TICK_READ = "text-blue-600 dark:text-blue-400";
 const formatDate = (value?: string | number | Date) => {
   if (!value) return "";
   const date = parseChatDate(value);
@@ -94,7 +95,7 @@ function Status({ status }: { status?: string }) {
       return <CheckCheck aria-label="Read" className={`h-4 w-4 ${TICK_READ}`} />;
 
     case "delivered":
-      return <CheckCheck aria-label="Delivered" className="h-4 w-4" />;
+      return <CheckCheck aria-label="Delivered" className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
 
     case "sending":
     case "pending":
@@ -109,8 +110,11 @@ function Status({ status }: { status?: string }) {
     case "cancelled":
       return <AlertCircle aria-label="Cancelled" className="h-4 w-4 text-muted-foreground" />;
 
+    case "sent":
+    case "accepted":
+      return <Check aria-label="Sent" className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
     default:
-      return <Check aria-label="Sent" className="h-4 w-4" />;
+      return <Clock aria-label="Sending" className="h-3 w-3" />;
   }
 }
 
@@ -166,6 +170,7 @@ function MessageRow({
   onPin,
   onReact,
   onReply,
+  onRetry,
   onViewUser,
   onJumpToMessage,
   onOpenReactionPicker,
@@ -262,6 +267,9 @@ function MessageRow({
   const hasText = Boolean(message.text) && message.text !== "[Attachment]";
   const isLong = text.length > COLLAPSE_AT;
   const reactions: RecordValue[] = Array.isArray(message.reactions) ? message.reactions : [];
+  const receipt = useReceiptStatus(isMe ? message : undefined, String(
+    message.deliveryStatus || message.delivery_status || message.sendState || message.send_state || message.status || "",
+  ));
   const sendState = String(
     message.sendState ?? message.send_state ?? message.deliveryStatus ?? message.delivery_status ?? "",
   ).toLowerCase();
@@ -592,15 +600,15 @@ function MessageRow({
                 {message.edited && !deleted && <span>Edited</span>}
                 {message.timestamp || (messageTime ? formatMessageTime(messageTime) : "")}
                 {isMe && (
-                  <Status
-                    status={
-                      message.deliveryStatus ||
-                      message.delivery_status ||
-                      message.status ||
-                      message.sendState ||
-                      message.send_state
-                    }
-                  />
+                  receipt === "failed" && onRetry && message.clientMessageId ? (
+                    <button type="button" className="inline-flex items-center gap-1 text-red-600"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onRetry(String(message.clientMessageId));
+                      }}>
+                      <Status status="failed" /> Retry
+                    </button>
+                  ) : <Status status={receipt} />
                 )}
               </span>
             </div>

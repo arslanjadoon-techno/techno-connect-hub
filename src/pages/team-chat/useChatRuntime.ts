@@ -5,9 +5,8 @@ import { useChatRealtime } from "./useChatRealtime";
 import { useChatRealtimeAvatar } from "./useChatRealtimeAvatar";
 import { useChatRealtimeMessage } from "./useChatRealtimeMessage";
 import { useChatRealtimeMessageUpdate } from "./useChatRealtimeMessageUpdate";
-import { useChatRealtimeMessageDelivered } from "./useChatRealtimeMessageDelivered";
+import { handleMessageDelivered, handleMessagesRead, rememberReceiptStatus } from "./chatReceiptStatus";
 import { useChatRealtimeMessageStatus } from "./useChatRealtimeMessageStatus";
-import { useChatRealtimeMessageRead } from "./useChatRealtimeMessageRead";
 import { useChatRealtimeMemberRemoved } from "./useChatRealtimeMemberRemoved";
 import { useChatRealtimePresence } from "./useChatRealtimePresence";
 import { useChatRealtimeReaction } from "./useChatRealtimeReaction";
@@ -53,6 +52,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     buddies,
     channels,
     chatClearVersionsRef,
+    chatBoxRef,
     currentStatus,
     currentUser,
     currentUserEmail,
@@ -70,7 +70,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setChannels,
     setCurrentStatus,
     setLoadError,
-    setMessageInfoVersions,
     setMessagesByChat,
     setMutedChatIds,
     setProfileUser,
@@ -90,7 +89,8 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   const notificationRecoveryTimersRef = useRef<Map<string, number>>(new Map());
   const liveHistoryRepairTimerRef = useRef<number | null>(null);
   const liveHistoryRepairInFlightRef = useRef<Promise<void> | null>(null);
-  const realtimeClientRef = useRef<any>(null);
+  const latestMessages = useRef(messagesByChat);
+  latestMessages.current = messagesByChat;
   const realtimeBootstrapUserRef = useRef("");
   const handleRealtimeMessageUpdated = useChatRealtimeMessageUpdate({
     channels,
@@ -101,25 +101,8 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setChannels,
     setBuddies,
   });
-  const handleRealtimeMessageDelivered = useChatRealtimeMessageDelivered({
-    setMessagesByChat,
-    setChannels,
-    setBuddies,
-  });
   const { handleMessageAccepted, handleMessageFailed } = useChatRealtimeMessageStatus({
-    setMessagesByChat,
     setSendError,
-  });
-  const handleRealtimeMessageRead = useChatRealtimeMessageRead({
-    channels,
-    buddies,
-    currentUser,
-    currentUserEmail,
-    currentUserId,
-    setMessageInfoVersions,
-    setMessagesByChat,
-    setChannels,
-    setBuddies,
   });
   const handleRealtimeReactionAdded = useChatRealtimeReaction({
     channels,
@@ -235,7 +218,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   const handleRealtimeMessageWithRepair = useCallback(
     (payload: ChatRecord = {}) => {
       const result = handleRealtimeMessage(payload);
-      scheduleLiveHistoryRepair(payload);
+      if (!result && !getRealtimeMessage(payload).id) scheduleLiveHistoryRepair(payload);
       return result;
     },
     [handleRealtimeMessage, scheduleLiveHistoryRepair],
@@ -323,7 +306,29 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     if (existingSync) return existingSync;
 
     const sync = (async () => {
-      handledRealtimeMessageKeysRef?.current?.clear();
+      const socket = callSocketRef.current;
+      const sent = new Set<string>();
+      for (const row of channels ?? []) {
+        const last = row?.lastMessage ?? row?.last_message;
+        if (last?.id && last.deliveryStatus) sent.add(String(last.id));
+      }
+      for (const messages of Object.values(latestMessages.current) as ChatRecord[][]) {
+        for (const message of messages) {
+          const id = getMessageServerId(message);
+          if (message.direction === "outbound" && id && !id.startsWith("client-") &&
+              !message.deletedAt && !message.metadata?.callHistory) sent.add(id);
+        }
+      }
+      const ids = Array.from(sent);
+      const syncReceipts = async () => {
+        for (let offset = 0; offset < ids.length && socket?.connected; offset += 200) {
+          const result = await socket.emit("message:receipts:sync", { messageIds: ids.slice(offset, offset + 200) });
+          for (const row of result?.receipts ?? []) {
+            rememberReceiptStatus([row.messageId, row.clientMessageId], row.status);
+          }
+        }
+      };
+      const receiptSync = syncReceipts();
       void resumePendingSends();
 
       const getPersistedConversationId = (chat: ChatRecord | null | undefined) => {
@@ -378,6 +383,10 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
             chatId,
             currentUserId,
           });
+          for (const message of recoveredPage) {
+            if (message.direction === "inbound" && !message.deletedAt && !message.metadata?.callHistory)
+              socket?.received(chatId, String(message.id));
+          }
           const pagination = payload?.pagination || {};
           const nextCursor = String(pagination.nextCursor || pagination.syncCursor || "").trim();
           const pageCursor = isInitialRecoveryRequest
@@ -453,7 +462,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
       };
 
       await Promise.all(
-        Array.from({ length: Math.min(4, pendingConversations.length) }, () => syncWorker()),
+        [receiptSync, ...Array.from({ length: Math.min(3, pendingConversations.length) }, () => syncWorker())],
       );
     })();
 
@@ -472,7 +481,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   }, [
     currentUserId,
     channels,
-    handledRealtimeMessageKeysRef,
     resumePendingSends,
     selectedChat,
     setMessagesByChat,
@@ -542,10 +550,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
             });
 
             if (result?.acknowledgeDelivery) {
-              await realtimeClientRef.current?.emit("message:delivered:ack", {
-                chatId,
-                messageId: recoveredMessageId,
-              });
+              callSocketRef.current?.received(chatId, recoveredMessageId);
             }
           } catch (error) {
             // The normal message:new event or reconnect recovery can still repair
@@ -741,6 +746,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
 
   const callSocketRef = useChatRealtime({
     enabled: Boolean(currentUserId),
+    ownerId: String(currentUserId),
     activeConversationId,
     onMessage: handleRealtimeMessageWithRepair,
     onMessageAccepted: handleMessageAccepted,
@@ -748,14 +754,14 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     onConnected: handleRealtimeReconnected,
     onReconnected: handleRealtimeReconnected,
     onMessageUpdated: handleRealtimeMessageUpdated,
-    onMessageDelivered: handleRealtimeMessageDelivered,
+    onMessageDelivered: handleMessageDelivered,
     onTyping: useCallback(({ chatId, userId, name, typing }: any) => {
       setTypingUsersByChat((prev: Record<string, ChatRecord | null>) => ({
         ...prev,
         [String(chatId)]: typing ? { userId: String(userId), name } : null,
       }));
     }, []),
-    onMessageRead: handleRealtimeMessageRead,
+    onMessageRead: handleMessagesRead,
     onMemberRemoved: handleRealtimeMemberRemoved,
     onConversationUpdated: handleRealtimeConversationUpdated,
     onConversationDeleted: handleRealtimeConversationDeleted,
@@ -765,7 +771,6 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     onNotification: handleRealtimeNotification,
   });
 
-  realtimeClientRef.current = callSocketRef.current;
 
   useEffect(() => {
     if (
@@ -832,12 +837,10 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   useChatMarkRead({
     activeConversationId,
     callSocketRef,
-    currentUser,
-    currentUserEmail,
+    chatBoxRef,
     currentUserId,
-    messagesByChat,
-    selectedChat,
     setChannels,
+    setBuddies,
   });
 
   return {
@@ -852,15 +855,12 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     visibleDirectChannels,
     visibleGroupChannels,
     handleRealtimeMessageUpdated,
-    handleRealtimeMessageDelivered,
-    handleRealtimeMessageRead,
     handleRealtimeReactionAdded,
     handleRealtimePresence,
     handleRealtimeAvatar,
     handleRealtimeMemberRemoved,
     loadOlderMessages,
     callSocketRef,
-    clearUnreadForChat,
     handleToggleChatMute,
     handleClearChat,
   };

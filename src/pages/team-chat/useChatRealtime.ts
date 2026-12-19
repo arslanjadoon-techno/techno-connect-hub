@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
+import { getMessageSenderId } from "./chatHealper";
 import { getToken } from "@/lib/api/client";
 import { CHAT_API_BASE_URL } from "@/lib/config";
 import {
@@ -25,6 +26,7 @@ type RealtimePayload = Record<string, any> | string | number;
 
 type RealtimeOptions = {
   enabled?: boolean;
+  ownerId?: string;
   activeConversationId?: string | number | null;
 
   onMessage?: RealtimeHandler;
@@ -47,6 +49,7 @@ type RealtimeOptions = {
 };
 
 type ChatRealtimeClient = {
+  received: (chatId: string, messageId: string) => void;
   emit: (event: string, payload?: RealtimePayload, acknowledge?: RealtimeHandler) => Promise<any>;
   on: (event: string, handler: RealtimeHandler) => void;
   off: (event: string, handler: RealtimeHandler) => void;
@@ -71,6 +74,7 @@ const getErrorMessage = (error: unknown): string =>
 
 export function useChatRealtime({
   enabled = true,
+  ownerId,
   activeConversationId,
   onMessage,
   onMessageAccepted,
@@ -137,6 +141,56 @@ export function useChatRealtime({
       .configureLogging(LogLevel.Warning)
       .build();
 
+    const connectionListeners = new Set<RealtimeHandler>();
+    const pending = new Map<string, Set<string>>();
+    let deliveryTimer: number | undefined;
+    let flushing = false;
+    let attempt = 0;
+    const schedule = (delay = 25) => {
+      if (disposed || flushing || deliveryTimer !== undefined || !pending.size ||
+          connection.state !== HubConnectionState.Connected) return;
+      deliveryTimer = window.setTimeout(async () => {
+        deliveryTimer = undefined;
+        if (disposed || !pending.size) return;
+        flushing = true;
+        const [chatId, ids] = pending.entries().next().value!;
+        const batch: string[] = [];
+        for (const id of ids) {
+          batch.push(id);
+          if (batch.length === 200) break;
+        }
+        try {
+          const result = batch.length === 1
+            ? await connection.invoke("AcknowledgeMessageDelivered", chatId, batch[0])
+            : await connection.invoke("AcknowledgeMessagesDelivered", chatId, batch);
+          if (!result?.ok && !["CHAT_MESSAGE_NOT_FOUND", "CHAT_CONVERSATION_FORBIDDEN",
+            "CHAT_RECEIPT_NOT_FOUND", "CHAT_INVALID_RECEIPT"].includes(result?.code))
+            throw new Error("Delivery receipt was not persisted");
+          for (const id of batch) ids.delete(id);
+          attempt = 0;
+        } catch {
+          attempt = Math.min(7, attempt + 1);
+          if (attempt === 1) console.warn("[Chat] Delivery acknowledgement queued for retry");
+        } finally {
+          pending.delete(chatId);
+          if (ids.size) pending.set(chatId, ids);
+          flushing = false;
+          schedule(attempt ? (0.5 + Math.random() / 2) * Math.min(30000, 250 * 2 ** attempt) : 0);
+        }
+      }, delay);
+    };
+    const received = (chatId: string, messageId: string) => {
+      if (!chatId || !messageId || disposed || messageId.startsWith("call:")) return;
+      const ids = pending.get(chatId) ?? new Set<string>();
+      ids.add(messageId);
+      pending.set(chatId, ids);
+      schedule();
+    };
+    const connected = () => {
+      schedule(0);
+      connectionListeners.forEach((listener) => listener());
+    };
+
     const events: Record<string, string> = {
       "message:new": "onMessage",
       "message:accepted": "onMessageAccepted",
@@ -166,22 +220,8 @@ export function useChatRealtime({
             const message = getRealtimeMessage(payload);
             const chatId = getRealtimeConversationId(payload, message);
             const messageId = getRealtimeMessageId(payload, message);
-            if (chatId && messageId) {
-              void connection
-                .invoke("AcknowledgeMessageDelivered", String(chatId), String(messageId))
-                .then((acknowledgement) => {
-                  if (acknowledgement?.ok === false) {
-                    console.warn("[Chat realtime] Delivery acknowledgement was rejected", {
-                      chatId: String(chatId),
-                      messageId: String(messageId),
-                      code: acknowledgement.code,
-                    });
-                  }
-                })
-                .catch((error) => {
-                  console.warn("[Chat realtime] Delivery acknowledgement failed", error);
-                });
-            }
+            if (chatId && messageId && String(getMessageSenderId(message)) !== ownerId)
+              received(chatId, messageId);
           }
 
           if (!callback) return;
@@ -235,6 +275,7 @@ export function useChatRealtime({
             }
 
             await joinActiveConversation();
+            connected();
             if (hasConnected) {
               handlers.current.onReconnected?.();
             } else {
@@ -265,7 +306,9 @@ export function useChatRealtime({
     };
 
     connection.onreconnected(async () => {
+      if (disposed) return;
       await joinActiveConversation();
+      connected();
       handlers.current.onReconnected?.();
     });
 
@@ -292,11 +335,12 @@ export function useChatRealtime({
       "leave:conversation": "LeaveConversation",
       "typing:update": "TypingUpdate",
       // This requires an exact matching method on ChatHub.
-      "message:delivered:ack": "AcknowledgeMessageDelivered",
+      "message:receipts:sync": "SyncMessageReceipts",
       "message:read:ack": "AcknowledgeMessagesRead",
     };
 
     const compat: ChatRealtimeClient = {
+      received,
       emit: (event, payload = {}, acknowledge) => {
         const method = methods[event];
         if (!method) {
@@ -324,26 +368,8 @@ export function useChatRealtime({
 
           // Important: pass the string ID positionally, matching the Hub method.
           invocation = connection.invoke(method, conversationId);
-        } else if (event === "message:delivered:ack") {
-          const chatId = payloadObject.chatId;
-          const messageId = payloadObject.messageId;
-
-          if (
-            chatId === undefined ||
-            chatId === null ||
-            messageId === undefined ||
-            messageId === null
-          ) {
-            const result = {
-              ok: false,
-              error: "chatId and messageId are required",
-            };
-            acknowledge?.(result);
-            return Promise.resolve(result);
-          }
-
-          // Confirm this signature against ChatHub.cs before relying on it.
-          invocation = connection.invoke(method, String(chatId), String(messageId));
+        } else if (event === "message:receipts:sync") {
+          invocation = connection.invoke(method, payloadObject.messageIds);
         } else if (event === "message:read:ack") {
           const chatId = payloadObject.chatId ?? payloadObject[0];
           const messageIds = payloadObject.messageIds ?? payloadObject[1];
@@ -381,7 +407,7 @@ export function useChatRealtime({
 
       on: (event, handler) => {
         if (event === "connect" || event === "reconnected") {
-          connection.onreconnected(handler);
+          connectionListeners.add(handler);
         } else {
           connection.on(event, handler);
         }
@@ -389,7 +415,7 @@ export function useChatRealtime({
 
       off: (event, handler) => {
         if (event === "connect" || event === "reconnected") {
-          connection.off("reconnected", handler);
+          connectionListeners.delete(handler);
         } else {
           connection.off(event, handler);
         }
@@ -410,13 +436,17 @@ export function useChatRealtime({
 
     return () => {
       disposed = true;
+      if (deliveryTimer !== undefined) window.clearTimeout(deliveryTimer);
+      pending.clear();
+      connectionListeners.clear();
+      Object.keys(events).forEach((event) => connection.off(event));
       window.removeEventListener("auth:logout", handleAuthLogout);
       if (ref.current === compat) ref.current = null;
 
       // Wait for start/negotiation to settle before stopping the connection.
       void startPromise.then(() => connection.stop()).catch(() => undefined);
     };
-  }, [enabled]);
+  }, [enabled, ownerId]);
 
   useEffect(() => {
     const connection = ref.current;
@@ -451,7 +481,7 @@ export function useChatRealtime({
         }
       });
     };
-  }, [activeConversationId, enabled]);
+  }, [activeConversationId, enabled, ownerId]);
 
   return ref;
 }

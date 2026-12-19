@@ -1,3 +1,5 @@
+import { API_BASE_URL } from "@/lib/config";
+import { getToken } from "@/lib/api/client";
 import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
@@ -30,7 +32,7 @@ import {
   playMessageNotificationSound,
   showChatNotification,
 } from "../team-chat/chatNotifications";
-import { getNotificationLink } from "./notificationUtils";
+import { getNotificationLink, notificationKey } from "./notificationUtils";
 import { useChatRealtimeReaction } from "../team-chat/useChatRealtimeReaction";
 import {
   getRealtimeConversationId,
@@ -259,14 +261,9 @@ export default function GlobalChatNotifications() {
         read: Boolean(item.isRead ?? item.read),
       };
 
+      const key = notificationKey(notification);
       const matchingNotificationIndex = notificationsRef.current.findIndex(
-        (existing) =>
-          existing.id === id ||
-          (Boolean(chatNotificationId) && existing.chatNotificationId === chatNotificationId) ||
-          (isChatMessageNotification &&
-            Boolean(messageId) &&
-            existing.messageId === messageId &&
-            (!existing.chatId || !chatId || String(existing.chatId) === chatId)),
+        (existing) => notificationKey(existing) === key,
       );
       const matchingNotification =
         matchingNotificationIndex >= 0
@@ -279,6 +276,14 @@ export default function GlobalChatNotifications() {
 
       if (replacedSyntheticMessage) {
         const next = [...notificationsRef.current];
+        if (matchingNotification?.read && !notification.read && chatNotificationId) {
+          notification.read = true;
+          const token = getToken();
+          if (token) void fetch(
+            `${API_BASE_URL}/api/v1/notifications/chat/${encodeURIComponent(chatNotificationId)}/read`,
+            { method: "POST", headers: { Authorization: "Bearer " + token } },
+          ).catch(() => undefined);
+        }
         next[matchingNotificationIndex] = notification;
         notificationsRef.current = sortNotifications(next).slice(0, 100);
       } else {
@@ -306,10 +311,10 @@ export default function GlobalChatNotifications() {
         Boolean(notification.chatId) && String(notification.chatId) === activeChatId;
       const isActiveChatMessageOrSystemNotification =
         isActiveChatNotification && !isChatReactionNotification;
-      if (
+      if (notification.read || (!document.hidden && document.hasFocus() && (
         (isInsideChatModule && (!notification.chatId || isActiveChatMessageOrSystemNotification)) ||
         (linkedChatId && activeChatId === linkedChatId)
-      ) {
+      ))) {
         return;
       }
 
@@ -382,7 +387,7 @@ export default function GlobalChatNotifications() {
         notificationsRef.current.some(
           (item) =>
             item.id === notificationId ||
-            (item.messageId &&
+            (item.type?.startsWith("chat_message") && item.messageId &&
               String(item.messageId) === String(messageId) &&
               (!item.chatId || String(item.chatId) === String(chatId))),
         )
@@ -390,7 +395,7 @@ export default function GlobalChatNotifications() {
         return;
       }
 
-      const sender = message?.sender || {};
+      const sender: Record<string, unknown> = message.sender && typeof message.sender === "object" ? { ...message.sender } : {};
       const senderIdKey = String(senderId || "").trim();
       const cachedSender = senderIdKey
         ? knownSenderProfilesRef.current.get(senderIdKey)
@@ -521,7 +526,6 @@ export default function GlobalChatNotifications() {
         const isOwnMessage = senderId && String(senderId) === String(user.id);
 
         if (
-          previousMessageId &&
           previousMessageId !== String(messageId) &&
           unreadCount > 0 &&
           !isOwnMessage
@@ -585,6 +589,7 @@ export default function GlobalChatNotifications() {
     // The Chat page has its own stateful realtime connection. Keep this shell
     // listener for the other MIS modules so we do not maintain two SignalR
     // connections or process the same event twice while Chat is open.
+    ownerId: String(user?.id ?? ""),
     enabled: Boolean(user) && !location.pathname.startsWith(CHAT_APP_BASE_PATH),
     onMessage,
     onMessageUpdated: removeDeletedMessageNotification,

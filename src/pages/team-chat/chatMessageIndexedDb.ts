@@ -652,6 +652,11 @@ export async function updatePendingChatSend(
             ...(typeof update === "function" ? update(current) : { ...current, ...update }),
             updatedAt: Date.now(),
           };
+          // SignalR can confirm a commit before a timed-out HTTP request returns.
+          if (current.status === "accepted" && updated.status !== "accepted") {
+            updated = current;
+            return;
+          }
           store.put(updated);
         };
         request.onerror = () => reject(request.error);

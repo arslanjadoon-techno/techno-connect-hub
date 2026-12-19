@@ -1,3 +1,4 @@
+import { useReceiptStatus } from "../chatReceiptStatus";
 import { memo } from "react";
 import { Check, CheckCheck, UsersRound } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -116,7 +117,8 @@ function ConversationListItem({
   const disabled = !itemId;
   const unreadCount = getUnreadCount(item);
   const hasUnread = unreadCount > 0;
-  const deliveryState = getDeliveryState(item);
+  const last = item.lastMessage ?? item.last_message;
+  const deliveryState = useReceiptStatus(last, getDeliveryState(item));
   const preview = getLastMessagePreview(item, isChannel);
   const unreadLabel = unreadCount > 99 ? "99+" : String(unreadCount);
 
@@ -152,7 +154,7 @@ function ConversationListItem({
 
         <span className="mt-0.5 flex min-w-0 items-center gap-1.5">
           {deliveryState === "read" ? (
-            <CheckCheck aria-label="Read" className="h-4 w-4 shrink-0 text-primary" />
+            <CheckCheck aria-label="Read" className="h-4 w-4 shrink-0 text-blue-600 dark:text-blue-400" />
           ) : deliveryState === "delivered" ? (
             <CheckCheck aria-label="Delivered" className="h-4 w-4 shrink-0 text-muted-foreground" />
           ) : deliveryState === "sent" ? (

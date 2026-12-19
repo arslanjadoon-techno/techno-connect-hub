@@ -94,7 +94,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     loadingOlderMessages,
     managedUsersLoading,
     managedUsersHasMore,
-    messageInfoVersions,
+    onRetry,
     mutedChatIds,
     navigate,
     notes,
@@ -262,7 +262,7 @@ export default function ChatSystemView(props: Record<string, any>) {
                 callStarting={callStarting || Boolean(activeCall) || Boolean(incomingCall)}
                 availableChats={conversationItems}
                 currentUser={currentUser}
-                messageInfoVersions={messageInfoVersions}
+                onRetry={onRetry}
                 editingMessage={editingMessage}
                 currentMessages={currentMessages}
                 targetMessageId={targetMessageId}

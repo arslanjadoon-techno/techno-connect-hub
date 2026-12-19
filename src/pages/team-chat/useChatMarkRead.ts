@@ -1,295 +1,156 @@
-import { useCallback, useEffect, useRef } from "react";
-import { markConversationReadService } from "@/services/Team-chat/chat.service";
-import { getChannelId } from "./chatHealper";
-import { isMessageFromCurrentUser, messageBelongsToChat } from "./chatMessageNormalization";
+import { useEffect, useRef, type RefObject } from "react";
+import { getConversationRecordId } from "./chatConversationKeys";
+import type { ChatRecord } from "./chatHealper";
 
-const READ_DEBOUNCE_MS = 75;
-const READ_MAX_DELAY_MS = 250;
-const READ_RETRY_DELAY_MS = 250;
-const READ_BATCH_SIZE = 200;
-
-type ChatRecord = Record<string, any>;
-type ReadQueue = Map<string, Set<string>>;
-
-const getChatKeys = (chatId: string | number, selectedChat: ChatRecord | null): string[] =>
-  Array.from(
-    new Set(
-      [
-        chatId,
-        selectedChat?.id,
-        selectedChat?.chatId,
-        selectedChat?.chat_id,
-        selectedChat?.directConversationId,
-        selectedChat?.conversationId,
-        selectedChat?.raw?.id,
-        selectedChat?.raw?.chatId,
-        selectedChat?.raw?.chat_id,
-        selectedChat?.raw?.directConversationId,
-        selectedChat?.raw?.conversationId,
-        selectedChat?.raw?.conversation_id,
-      ]
-        .filter(Boolean)
-        .map(String),
-    ),
-  );
-
-const getReadMessageIds = (
-  chatId: string | number,
-  selectedChat: ChatRecord | null,
-  messagesByChat: Record<string, ChatRecord[]>,
-  currentUser: ChatRecord | null,
-  currentUserId: string,
-  currentUserEmail: string,
-): string[] => {
-  const chatKeys = getChatKeys(chatId, selectedChat);
-  return Array.from(
-    new Set(
-      chatKeys
-        .flatMap((key) => messagesByChat[key] || [])
-        .filter((message) => messageBelongsToChat(message, selectedChat))
-        .filter(
-          (message) =>
-            !isMessageFromCurrentUser(message, currentUser, currentUserId, currentUserEmail) &&
-            message.id,
-        )
-        .map((message) => String(message.id)),
-    ),
-  );
+type Socket = {
+  connected: boolean;
+  received: (chatId: string, id: string) => void;
+  emit: (event: string, payload: { chatId: string; messageIds: string[] }) =>
+    Promise<{ ok?: boolean; code?: string; changedMessageIds?: string[] }>;
+  on: (event: string, listener: () => void) => void;
+  off: (event: string, listener: () => void) => void;
 };
+type UpdateRows = (update: (rows: ChatRecord[]) => ChatRecord[]) => void;
 
-const addToQueue = (queue: ReadQueue, chatId: string | number, messageIds: string[]) => {
-  const key = String(chatId);
-  const ids = queue.get(key) || new Set<string>();
-  messageIds.forEach((messageId) => ids.add(String(messageId)));
-  if (ids.size > 0) queue.set(key, ids);
-};
+export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRef, currentUserId,
+  setChannels, setBuddies }: {
+  activeConversationId?: string | number | null;
+  callSocketRef: RefObject<Socket | null>;
+  chatBoxRef: RefObject<HTMLDivElement | null>;
+  currentUserId: string;
+  setChannels: UpdateRows;
+  setBuddies: UpdateRows;
+}) {
+  const queued = useRef(new Map<string, Set<string>>());
+  const schedule = useRef<() => void>(() => {});
 
-export function useChatMarkRead({
-  activeConversationId,
-  callSocketRef,
-  currentUser,
-  currentUserEmail,
-  currentUserId,
-  messagesByChat,
-  selectedChat,
-  setChannels,
-}: any) {
-  const latestMessagesByChat = useRef(messagesByChat);
-  const latestSelectedChat = useRef(selectedChat);
-  const pendingReadIds = useRef<ReadQueue>(new Map());
-  const acknowledgedReadIds = useRef(new Set<string>());
-  const flushTimer = useRef<number | null>(null);
-  const firstQueuedAt = useRef<number | null>(null);
-  const flushing = useRef(false);
-  const retryTimer = useRef<number | null>(null);
-
-  latestMessagesByChat.current = messagesByChat;
-  latestSelectedChat.current = selectedChat;
-
-  const clearFlushTimer = useCallback(() => {
-    if (flushTimer.current !== null) {
-      window.clearTimeout(flushTimer.current);
-      flushTimer.current = null;
-    }
-    firstQueuedAt.current = null;
-  }, []);
-
-  const updateLocalUnreadCount = useCallback(
-    (chatId: string) => {
-      setChannels((previousChannels: ChatRecord[]) =>
-        previousChannels.map((channel) => {
-          const channelIds = [channel?.id, channel?.chatId, channel?.chat_id, getChannelId(channel)]
-            .filter(Boolean)
-            .map(String);
-          return channelIds.includes(chatId)
-            ? { ...channel, unreadCount: 0, unread_count: 0 }
-            : channel;
-        }),
-      );
-    },
-    [setChannels],
-  );
-
-  const markConversationReadFallback = useCallback(
-    async (chatId: string): Promise<boolean> => {
+  useEffect(() => {
+    const socket = callSocketRef.current;
+    const queue = queued.current;
+    if (!socket) return;
+    let stopped = false;
+    let busy = false;
+    let timer: number | undefined;
+    let failures = 0;
+    const flush = async () => {
+      timer = undefined;
+      if (stopped || busy || !socket.connected || !queue.size) return;
+      const [chatId, ids] = queue.entries().next().value!;
+      const messageIds: string[] = [];
+      for (const id of ids) {
+        messageIds.push(id);
+        if (messageIds.length === 200) break;
+      }
+      busy = true;
       try {
-        const response: any = await markConversationReadService(chatId);
-        if (response?.data?.success === false || response?.success === false) return false;
-        updateLocalUnreadCount(chatId);
-        return true;
-      } catch (error) {
-        console.warn("[Chat realtime] REST read acknowledgement failed", error);
-        return false;
-      }
-    },
-    [updateLocalUnreadCount],
-  );
-
-  const flushReadQueue = useCallback(async () => {
-    if (flushing.current) return;
-    flushing.current = true;
-    clearFlushTimer();
-
-    try {
-      const acknowledgeRead = callSocketRef?.current?.emit;
-
-      const queuedBatches: Array<{ chatId: string; messageIds: string[] }> = [];
-      pendingReadIds.current.forEach((ids, chatId) => {
-        const eligibleIds = Array.from(ids).filter(
-          (messageId) => !acknowledgedReadIds.current.has(`${chatId}:${messageId}`),
-        );
-        for (let index = 0; index < eligibleIds.length; index += READ_BATCH_SIZE) {
-          queuedBatches.push({
-            chatId,
-            messageIds: eligibleIds.slice(index, index + READ_BATCH_SIZE),
+        const result = await socket.emit("message:read:ack", { chatId, messageIds });
+        if (stopped) return;
+        if (!result?.ok && result?.code !== "CHAT_CONVERSATION_FORBIDDEN")
+          throw new Error("Read receipt was not persisted");
+        for (const id of messageIds) ids.delete(id);
+        failures = 0;
+        const count = result.changedMessageIds?.length ?? 0;
+        if (count) {
+          const update = (rows: ChatRecord[]) => rows.map((row) => {
+            if (getConversationRecordId(row) !== chatId) return row;
+            const unread = Math.max(0, Number(row.unreadCount ?? row.unread_count ?? 0) - count);
+            return { ...row, unreadCount: unread, unread_count: unread };
           });
+          setChannels(update);
+          setBuddies(update);
         }
-      });
-      pendingReadIds.current.clear();
-
-      if (queuedBatches.length === 0) return;
-
-      await Promise.all(
-        queuedBatches.map(async ({ chatId, messageIds }) => {
-          messageIds.forEach((messageId) =>
-            acknowledgedReadIds.current.add(`${chatId}:${messageId}`),
-          );
-
-          let signalRRead = false;
-          if (acknowledgeRead) {
-            try {
-              const result = await acknowledgeRead("message:read:ack", [chatId, messageIds]);
-              signalRRead = Boolean(
-                result?.ok && Array.isArray(result.messageIds) && result.messageIds.length > 0,
-              );
-              if (signalRRead) {
-                // The SignalR read ACK advances the participant watermark and
-                // updates individual receipt rows. Keep the sidebar in sync only
-                // after the server accepted the batch.
-                updateLocalUnreadCount(chatId);
-                return;
-              }
-            } catch (error) {
-              console.warn("[Chat realtime] Read acknowledgement batch failed", error);
-            }
-          }
-
-          // History can be opened while SignalR is reconnecting, and a legacy receipt
-          // set may not contain every loaded message ID. The authenticated REST endpoint
-          // marks the recipient's durable receipt rows and broadcasts the same read state.
-          if (await markConversationReadFallback(chatId)) return;
-
-          messageIds.forEach((messageId) => {
-            acknowledgedReadIds.current.delete(`${chatId}:${messageId}`);
-            addToQueue(pendingReadIds.current, chatId, [messageId]);
-          });
-        }),
-      );
-    } catch (error) {
-      // A disconnected socket must not lose the queued IDs. They are retried
-      // after reconnect/focus instead of falling back to duplicate REST writes.
-      console.warn("[Chat realtime] Unable to flush read acknowledgements", error);
-      pendingReadIds.current.forEach((ids, chatId) => {
-        ids.forEach((messageId) => acknowledgedReadIds.current.delete(`${chatId}:${messageId}`));
-      });
-    } finally {
-      flushing.current = false;
-      if (pendingReadIds.current.size > 0 && retryTimer.current === null) {
-        retryTimer.current = window.setTimeout(() => {
-          retryTimer.current = null;
-          void flushReadQueue();
-        }, READ_RETRY_DELAY_MS);
-      }
-    }
-  }, [callSocketRef, clearFlushTimer, markConversationReadFallback, updateLocalUnreadCount]);
-
-  const scheduleRead = useCallback(
-    (chatId: string | number, flushNow = false) => {
-      if (!chatId || document.hidden) return;
-
-      const messageIds = getReadMessageIds(
-        chatId,
-        latestSelectedChat.current,
-        latestMessagesByChat.current,
-        currentUser,
-        currentUserId,
-        currentUserEmail,
-      );
-      const queue = pendingReadIds.current;
-      const acknowledgedOrQueuedIds = new Set(
-        Array.from(queue.get(String(chatId)) || []).map(String),
-      );
-      const unreadIds = messageIds.filter(
-        (messageId) =>
-          !acknowledgedReadIds.current.has(`${String(chatId)}:${messageId}`) &&
-          !acknowledgedOrQueuedIds.has(messageId),
-      );
-      addToQueue(queue, chatId, unreadIds);
-
-      if (flushNow) {
-        // A refresh can run this callback before history has mounted. Do not mark
-        // the entire conversation read with no concrete message IDs; the history
-        // effect will queue the messages once they are actually rendered.
-        if (unreadIds.length > 0) {
-          void flushReadQueue();
+      } catch {
+        failures = Math.min(failures + 1, 7);
+      } finally {
+        busy = false;
+        if (!stopped) {
+          queue.delete(chatId);
+          if (ids.size) queue.set(chatId, ids);
+          schedule.current();
         }
-        return;
-      }
-
-      if (queue.size === 0 || flushTimer.current !== null) return;
-      const now = Date.now();
-      firstQueuedAt.current ??= now;
-      const elapsed = now - firstQueuedAt.current;
-      const delay = Math.max(0, Math.min(READ_DEBOUNCE_MS, READ_MAX_DELAY_MS - elapsed));
-      flushTimer.current = window.setTimeout(() => {
-        flushTimer.current = null;
-        firstQueuedAt.current = null;
-        void flushReadQueue();
-      }, delay);
-    },
-    [currentUser, currentUserEmail, currentUserId, flushReadQueue, markConversationReadFallback],
-  );
-
-  const markChatAsRead = useCallback(
-    async ({ chatId }: { chatId?: string | number } = {}) => {
-      if (!chatId) return;
-      scheduleRead(chatId, true);
-    },
-    [scheduleRead],
-  );
-
-  useEffect(() => {
-    if (!activeConversationId || document.hidden) return;
-    scheduleRead(activeConversationId);
-  }, [activeConversationId, messagesByChat, scheduleRead, selectedChat?.id]);
-
-  useEffect(() => {
-    const socket = callSocketRef?.current;
-    const flushActiveConversation = () => {
-      if (!document.hidden && activeConversationId) {
-        scheduleRead(activeConversationId, true);
       }
     };
-
-    socket?.on("connect", flushActiveConversation);
-    window.addEventListener("focus", flushActiveConversation);
-    document.addEventListener("visibilitychange", flushActiveConversation);
-    flushActiveConversation();
-
+    const wake = () => {
+      if (!busy && !stopped && queue.size && timer === undefined && socket.connected) {
+        const delay = failures ? Math.min(30000, 250 * 2 ** failures) * (0.5 + Math.random() / 2) : 75;
+        timer = window.setTimeout(flush, delay);
+      }
+    };
+    schedule.current = wake;
+    socket.on("connect", wake);
     return () => {
-      socket?.off("connect", flushActiveConversation);
-      window.removeEventListener("focus", flushActiveConversation);
-      document.removeEventListener("visibilitychange", flushActiveConversation);
+      stopped = true;
+      window.clearTimeout(timer);
+      socket.off("connect", wake);
+      queue.clear();
     };
-  }, [activeConversationId, callSocketRef, scheduleRead]);
+  }, [callSocketRef, currentUserId, setChannels, setBuddies]);
 
-  useEffect(
-    () => () => {
-      clearFlushTimer();
-      if (retryTimer.current !== null) window.clearTimeout(retryTimer.current);
-    },
-    [clearFlushTimer],
-  );
-
-  return { markChatAsRead };
+  useEffect(() => {
+    const chatId = String(activeConversationId || "");
+    if (!chatId) return;
+    const visible = new Set<HTMLElement>();
+    const seen = new Set<string>();
+    const readVisible = () => {
+      if (document.hidden || !document.hasFocus()) return;
+      for (const element of visible) {
+        const id = element.dataset.messageId;
+        if (!element.isConnected || !id || seen.has(id) || element.dataset.readChat !== chatId) continue;
+        seen.add(id);
+        const ids = queued.current.get(chatId) ?? new Set<string>();
+        ids.add(id);
+        queued.current.set(chatId, ids);
+      }
+      schedule.current();
+    };
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const element = entry.target as HTMLElement;
+        if (entry.isIntersecting && entry.intersectionRect.height > 0 && entry.intersectionRect.width > 0)
+          visible.add(element);
+        else visible.delete(element);
+      }
+      readVisible();
+    }, { threshold: [0, 0.01] });
+    const observe = (element: HTMLElement) => {
+      if (element.dataset.readChat !== chatId || !element.dataset.messageId) return;
+      callSocketRef.current?.received(chatId, element.dataset.messageId);
+      observer.observe(element);
+    };
+    const track = (node: Node, added: boolean) => {
+      if (!(node instanceof HTMLElement)) return;
+      const apply = (item: HTMLElement) => {
+        if (added) observe(item);
+        else { observer.unobserve(item); visible.delete(item); }
+      };
+      if (node.dataset.messageId) apply(node);
+      node.querySelectorAll<HTMLElement>("[data-read-chat]").forEach(apply);
+    };
+    const changes = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.type === "attributes") {
+          const node = record.target as HTMLElement;
+          observer.unobserve(node);
+          visible.delete(node);
+          observe(node);
+        } else {
+          record.removedNodes.forEach((node) => track(node, false));
+          record.addedNodes.forEach((node) => track(node, true));
+        }
+      }
+    });
+    const box = chatBoxRef.current;
+    if (box) track(box, true);
+    changes.observe(box ?? document.body, {
+      subtree: true, childList: true, attributes: true, attributeFilter: ["data-read-chat", "data-message-id"],
+    });
+    window.addEventListener("focus", readVisible);
+    document.addEventListener("visibilitychange", readVisible);
+    return () => {
+      changes.disconnect();
+      observer.disconnect();
+      window.removeEventListener("focus", readVisible);
+      document.removeEventListener("visibilitychange", readVisible);
+    };
+  }, [activeConversationId, callSocketRef, chatBoxRef, currentUserId]);
 }

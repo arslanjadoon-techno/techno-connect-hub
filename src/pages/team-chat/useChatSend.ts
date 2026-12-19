@@ -1,3 +1,4 @@
+import { receiptStatusRank, rememberReceiptStatus, resolveReceiptStatus } from "./chatReceiptStatus";
 import {
   getBuddyEmail,
   getBuddyName,
@@ -109,23 +110,9 @@ const getConfirmedMessageFromResponse = (
   );
 };
 
-const deliveryStatusRank = (status: unknown): number => {
-  switch (String(status || "").toLowerCase()) {
-    case "seen":
-    case "read":
-      return 3;
-    case "delivered":
-      return 2;
-    case "sent":
-      return 1;
-    default:
-      return 0;
-  }
-};
-
 const preserveDeliveryStatus = (current: unknown, confirmed: unknown): string => {
   const next = String(confirmed || "sent");
-  return deliveryStatusRank(current) > deliveryStatusRank(next) ? String(current) : next;
+  return receiptStatusRank(current) > receiptStatusRank(next) ? String(current) : next;
 };
 
 const updateDirectBuddyPreview = (
@@ -535,7 +522,8 @@ export function useChatSend({
           ) || undefined;
       }
 
-      if (!response) throw new Error("Message was not sent");
+      if (!response || response?.data?.success === false || response?.success === false)
+        throw new Error(response?.data?.error || "Message was not sent");
 
       const pendingAfterResponse = await getPendingChatSend(pending.clientMessageId).catch(
         () => undefined,
@@ -597,6 +585,7 @@ export function useChatSend({
           })
         : null;
       const serverMessageId = confirmed?.id ? String(confirmed.id) : undefined;
+      rememberReceiptStatus([serverMessageId, pending.clientMessageId], confirmed?.deliveryStatus || "sent");
       const confirmedWithClientId = confirmed
         ? { ...confirmed, clientMessageId: confirmed.clientMessageId || pending.clientMessageId }
         : null;
@@ -707,6 +696,9 @@ export function useChatSend({
         return { success: false, hadConversationId };
       }
 
+      if (messageAccepted || receiptStatusRank(resolveReceiptStatus("", pending.clientMessageId, ""))) {
+        return { success: true, chatId, hadConversationId };
+      }
       const unknownOutcome = isUnknownSendError(error);
       const errorMessage = pendingChatSendErrorMessage(error);
       const failureStatus = unknownOutcome ? "retrying" : "failed";
@@ -840,7 +832,7 @@ export function useChatSend({
 
     const clientMessageId = createClientMessageId();
     const optimisticKeys = getOptimisticMessageKeys(selectedChat);
-    const optimisticMessage = {
+    const optimisticMessage: ChatRecord = {
       ...createOptimisticMessage({
         selectedChat,
         currentUser,

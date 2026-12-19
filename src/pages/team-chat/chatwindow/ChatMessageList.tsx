@@ -72,7 +72,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
     highlightedMessageId,
     loadingOlderMessages = false,
     mentionableUsers = [],
-    messageInfoVersions = {},
+    onRetry,
     onLoadOlderMessages,
     selectedChat,
     selectedMessageIds = [],
@@ -265,6 +265,11 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
     message.timestamp ||
     null;
 
+  const participantsById = useMemo(() => {
+    const participants: ChatMessage[] = selectedChat?.participants || selectedChat?.raw?.participants || [];
+    return new Map(participants.map((participant) => [String(getBuddySendId(participant)), participant]));
+  }, [selectedChat?.participants, selectedChat?.raw?.participants]);
+
   const scrollToMessage = useCallback((messageId: string): boolean => {
     const container = chatBoxRef?.current;
 
@@ -370,12 +375,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
               previousDirection !== currentDirection;
 
             const senderProfile =
-              (selectedChat?.participants || selectedChat?.raw?.participants || []).find(
-                (participant: ChatMessage) => {
-                  const participantId = String(getBuddySendId(participant) || "");
-                  return participantId && participantId === String(currentAuthor ?? "");
-                },
-              ) ||
+              participantsById.get(String(currentAuthor ?? "")) ||
               (selectedChat?.type === "person" ? selectedChat?.raw || selectedChat : undefined);
 
             // Older/live message payloads can contain a generic authorName even
@@ -390,6 +390,10 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
               <div
                 key={messageKeys[index]}
                 data-message-id={messageId || undefined}
+                data-read-chat={message.direction === "inbound" && !message.deletedAt &&
+                  !message.metadata?.callHistory && !messageId.startsWith("call:")
+                    ? String(message.conversationId || message.chatId || chatId || "")
+                    : undefined}
                 data-unread-message={message.isUnread ? "true" : undefined}
                 className={
                   highlightedMessageId === messageId && messageId
@@ -423,7 +427,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
                       : []
                   }
                   showAvatar={showGroupAvatar}
-                  messageInfoVersion={messageInfoVersions[messageId] || 0}
+                  onRetry={onRetry}
                   onCopy={handleCopyMessage}
                   onDelete={handleDeleteMessages}
                   onEdit={handleEditMessage}

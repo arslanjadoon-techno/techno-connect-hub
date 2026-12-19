@@ -32,7 +32,6 @@ const nextConversationCursor = (pagination: ChatPagination) =>
 
 type ChatDataOptions = {
   chatClearVersionsRef: { current: Map<string, number> };
-  clearUnreadForChat: (chat: ChatRecord) => void;
   currentUserEmail?: string;
   currentUserId: string;
   id?: string;
@@ -69,7 +68,6 @@ function unwrapEnvelope<T = any>(response: any): T {
 
 export function useChatData({
   chatClearVersionsRef,
-  clearUnreadForChat,
   currentUserEmail = "",
   currentUserId,
   id,
@@ -235,12 +233,6 @@ export function useChatData({
 
       const requestClearVersion = chatClearVersionsRef.current.get(chatKey) || 0;
 
-      clearUnreadForChat({
-        chatId: chat.chatId,
-        userId: chat.id,
-        email: chat.subtitle || getBuddyEmail(chat.raw),
-      });
-
       try {
         const chatId = chat.chatId || null;
         // A new direct chat has no conversation ID until its first message.
@@ -250,7 +242,7 @@ export function useChatData({
         loadedChatHistoryRef.current.add(chatKey);
 
         setSelectedChat((prev: ChatRecord | null) => {
-          if (prev?.id !== chat.id) return prev;
+          if (!prev || prev.id !== chat.id) return prev;
           if (String(prev.chatId ?? "") === String(chatId)) return prev;
           return { ...prev, chatId };
         });
@@ -301,7 +293,7 @@ export function useChatData({
         const messagesWithUnreadState: ChatRecord[] = normalizedMessages.map(
           (message: ChatRecord) => ({
             ...message,
-            isUnread: unreadIds.has(String(message.id)),
+            isUnread: message.isUnread ?? unreadIds.has(String(message.id)),
           }),
         );
         const firstUnreadMessageId = messagesWithUnreadState.find(
@@ -328,7 +320,7 @@ export function useChatData({
 
         const nextFirstUnreadMessageId = firstUnreadMessageId || null;
         setSelectedChat((prev: ChatRecord | null) => {
-          if (prev?.id !== chat.id) return prev;
+          if (!prev || prev.id !== chat.id) return prev;
           if (prev.firstUnreadMessageId === nextFirstUnreadMessageId) return prev;
           return { ...prev, firstUnreadMessageId: nextFirstUnreadMessageId };
         });
@@ -352,7 +344,6 @@ export function useChatData({
       }
     },
     [
-      clearUnreadForChat,
       chatClearVersionsRef,
       loadedChatHistoryRef,
       loadingChatHistoryRef,
@@ -394,7 +385,7 @@ export function useChatData({
         const messagesWithUnreadState: ChatRecord[] = normalizedMessages.map(
           (message: ChatRecord) => ({
             ...message,
-            isUnread: unreadIds.has(String(message.id)),
+            isUnread: message.isUnread ?? unreadIds.has(String(message.id)),
           }),
         );
 
@@ -408,7 +399,7 @@ export function useChatData({
         const nextFirstUnreadMessageId =
           mergedMessages.find((message) => message.isUnread)?.id || null;
         setSelectedChat((prev: ChatRecord | null) => {
-          if (prev?.id !== chat.id) return prev;
+          if (!prev || prev.id !== chat.id) return prev;
           if (prev.firstUnreadMessageId === nextFirstUnreadMessageId) return prev;
           return { ...prev, firstUnreadMessageId: nextFirstUnreadMessageId };
         });
@@ -714,13 +705,6 @@ export function useChatData({
             raw: channel,
           });
 
-          setChannels((previousChannels: ChatRecord[]) =>
-            previousChannels.map((conversation: ChatRecord) =>
-              String(getChannelId(conversation)) === String(restoredChannelId)
-                ? { ...conversation, unreadCount: 0, unread_count: 0 }
-                : conversation,
-            ),
-          );
           setTab("conversations");
         }
       }
