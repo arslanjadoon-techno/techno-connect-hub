@@ -1,9 +1,10 @@
 import { Navigate, Route, Routes, Outlet } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
-import { type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { RankerUserAccessModal } from "@/components/ranker/RankerUserAccessModal";
 import { useRankerAuth } from "@/services/portals/ranker/ranker-auth";
-import { getStoredPermissions } from "@/lib/api/client";
+import { getStoredPermissions, getStoredUser } from "@/lib/api/client";
+import { invalidateAuthSession, peekValidAuthToken } from "@/lib/auth-session";
 import { hasOtpAccess } from "@/lib/otp-access";
 import PublicPrivacyPage from "@/pages/public/PublicPrivacyPage";
 import PublicContactPage from "@/pages/public/PublicContactPage";
@@ -152,7 +153,15 @@ import OtpApprovalPage from "@/pages/portals/otp/OtpApprovalPage";
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
-  if (!user) return <Navigate to="/login" replace />;
+  const token = peekValidAuthToken();
+  const hasStoredUser = Boolean(token && getStoredUser());
+
+  useEffect(() => {
+    if (token && !hasStoredUser) invalidateAuthSession({ reason: "missing-user" });
+    else if (!token && user) invalidateAuthSession({ reason: "missing-token" });
+  }, [hasStoredUser, token, user]);
+
+  if (!user || !token || !hasStoredUser) return <Navigate to="/login" replace />;
   return <>{children}</>;
 }
 

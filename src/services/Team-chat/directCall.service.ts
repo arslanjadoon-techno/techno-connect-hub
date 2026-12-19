@@ -1,5 +1,9 @@
 import { CHAT_API_BASE_URL } from "@/lib/config";
-import { getToken } from "@/lib/api/client";
+import {
+  AuthSessionRequiredError,
+  fetchWithAuthSession,
+  getAuthSession,
+} from "@/lib/auth-session";
 
 export type DirectCallType = "audio" | "video";
 
@@ -58,8 +62,10 @@ type DirectCallRequest = {
 const baseUrl = CHAT_API_BASE_URL.replace(/\/$/, "");
 
 async function request<T>(path: string, options: DirectCallRequest = {}): Promise<T> {
-  const token = getToken();
-  const response = await fetch(`${baseUrl}${path}`, {
+  const session = getAuthSession();
+  if (!session) throw new AuthSessionRequiredError();
+  const token = session.token;
+  const request = {
     method: options.method || "GET",
     headers: {
       Accept: "application/json",
@@ -68,7 +74,8 @@ async function request<T>(path: string, options: DirectCallRequest = {}): Promis
       "X-App-Name": "chat",
     },
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-  });
+  } satisfies RequestInit;
+  const response = await fetchWithAuthSession(`${baseUrl}${path}`, request, session);
 
   const body = (await response.json().catch(() => null)) as
     | { error?: string; message?: string; code?: string }

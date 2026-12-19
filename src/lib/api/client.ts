@@ -12,6 +12,13 @@ import {
   DEPARTMENT_API_PATHS,
   PORTAL_API_PATHS,
 } from "@/lib/config";
+import {
+  AUTH_TOKEN_KEY,
+  AuthSessionRequiredError,
+  fetchWithAuthSession,
+  getAuthSession,
+  setManagedAuthToken,
+} from "@/lib/auth-session";
 
 /**
  * LocalStorage keys.
@@ -20,7 +27,7 @@ import {
  *  - `permissions` — the user's permission catalog entries, also from the login response.
  * These keys are intentionally short / generic so other tooling can read them.
  */
-export const TOKEN_KEY = "token";
+export const TOKEN_KEY = AUTH_TOKEN_KEY;
 export const USER_KEY = "user";
 export const PERMISSIONS_KEY = "permissions";
 
@@ -58,22 +65,11 @@ export function setStoredPermissions(permissions: UserPermissionEntry[] | null |
 }
 
 export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
+  return getAuthSession()?.token ?? null;
 }
 
 export function setToken(token: string | null) {
-  if (typeof window === "undefined") return;
-  try {
-    if (token) window.localStorage.setItem(TOKEN_KEY, token);
-    else window.localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* ignore */
-  }
+  setManagedAuthToken(token);
 }
 
 export function getStoredUser<T = BackendUser>(): T | null {
@@ -111,19 +107,18 @@ interface RequestOpts {
 
 export async function apiRequest<T>(path: string, opts: RequestOpts = {}): Promise<ApiEnvelope<T>> {
   const isFormData = typeof FormData !== "undefined" && opts.body instanceof FormData;
+  const session = opts.auth === false ? null : getAuthSession();
+  if (opts.auth !== false && !session) throw new AuthSessionRequiredError();
   const headers: Record<string, string> = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
     accept: "*/*",
     Accept: "*/*",
   };
-  if (opts.auth !== false) {
-    const tok = getToken();
-    if (tok) {
-      headers["Authorization"] = `Bearer ${tok}`;
-      headers["token"] = tok;
-    }
+  if (session) {
+    headers["Authorization"] = `Bearer ${session.token}`;
+    headers["token"] = session.token;
   }
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const request = {
     method: opts.method ?? "GET",
     headers,
     body:
@@ -132,7 +127,10 @@ export async function apiRequest<T>(path: string, opts: RequestOpts = {}): Promi
         : isFormData
           ? (opts.body as FormData)
           : JSON.stringify(opts.body),
-  });
+  } satisfies RequestInit;
+  const res = session
+    ? await fetchWithAuthSession(`${API_BASE_URL}${path}`, request, session)
+    : await fetch(`${API_BASE_URL}${path}`, request);
   let json: ApiEnvelope<T>;
   try {
     json = await res.json();

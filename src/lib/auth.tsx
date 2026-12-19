@@ -19,12 +19,19 @@ import {
   type UserPermissionEntry,
 } from "./api/client";
 import { authService } from "@/services/auth";
-import {
-  invalidateChatTokenCache,
-  setChatOfflineService,
-} from "@/services/Team-chat/chat.service";
+import { setChatOfflineService } from "@/services/Team-chat/chat.service";
 import { queryClient } from "@/lib/query-client";
 import { deleteChatDatabase } from ".././pages/team-chat/chatMessageIndexedDb";
+import {
+  consumePendingAuthInvalidationCleanup,
+  getAuthSession,
+  getValidAuthToken,
+  invalidateAuthSession,
+  isValidAuthToken,
+  peekValidAuthToken,
+  startAuthSessionMonitor,
+  subscribeToAuthInvalidation,
+} from "@/lib/auth-session";
 
 export type LoginResult =
   | { kind: "authenticated"; user: User }
@@ -133,34 +140,70 @@ export function mapBackendUser(b: any): User {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(() => {
+    if (!peekValidAuthToken()) return null;
     const stored = getStoredUser<any>();
     return stored ? mapBackendUser(stored) : null;
   });
   const [permissions, setPermissions] = useState<UserPermissionEntry[]>(() =>
-    getStoredPermissions(),
+    peekValidAuthToken() ? getStoredPermissions() : [],
   );
 
-  // Keep React state in sync if the stored user changes elsewhere, including
-  // the Settings profile update event emitted in the same browser tab.
   useEffect(() => {
+    const clearSessionState = () => {
+      consumePendingAuthInvalidationCleanup();
+      setUser(null);
+      setPermissions([]);
+      queryClient.clear();
+      void deleteChatDatabase().catch((error) => {
+        console.warn("Failed to remove chat database after session invalidation:", error);
+      });
+    };
+
+    const unsubscribe = subscribeToAuthInvalidation(clearSessionState);
+    if (consumePendingAuthInvalidationCleanup()) clearSessionState();
+
     const syncStoredUser = (event?: Event) => {
       const detail = event instanceof CustomEvent ? event.detail : null;
       const stored = detail && typeof detail === "object" ? detail : getStoredUser<any>();
-      if (stored) setUser(mapBackendUser(stored));
+      const token = getValidAuthToken();
+
+      if (!token || !stored || typeof stored !== "object") {
+        setUser(null);
+        setPermissions([]);
+        if (token && (!stored || typeof stored !== "object")) {
+          invalidateAuthSession({ reason: "missing-user" });
+        }
+        return;
+      }
+
+      setUser(mapBackendUser(stored));
+      setPermissions(getStoredPermissions());
     };
 
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === null || ["token", "user", "permissions"].includes(event.key)) {
+        syncStoredUser();
+      }
+    };
+
+    const stopMonitor = startAuthSessionMonitor();
     window.addEventListener("user:profile-updated", syncStoredUser);
-    window.addEventListener("storage", syncStoredUser);
+    window.addEventListener("storage", handleStorage);
     syncStoredUser();
 
     return () => {
+      unsubscribe();
+      stopMonitor();
       window.removeEventListener("user:profile-updated", syncStoredUser);
-      window.removeEventListener("storage", syncStoredUser);
+      window.removeEventListener("storage", handleStorage);
     };
   }, []);
 
   const setSession = useCallback(
     (token: string, backendUser: any, newPermissions?: UserPermissionEntry[]): User => {
+      if (!isValidAuthToken(token) || !backendUser || typeof backendUser !== "object") {
+        throw new Error("The authentication response did not contain a valid session.");
+      }
       setToken(token);
       setStoredUser(backendUser);
       setStoredPermissions(newPermissions ?? []);
@@ -223,30 +266,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    // Start the request while the current token is still available. The
-    // backend only persists offline here when no live SignalR connection
-    // remains; active connections receive the auth:logout event below and
-    // complete an immediate connection-aware sign-out.
-    void setChatOfflineService().catch((error) => {
-      console.warn("Failed to initialize chat offline state on logout:", error);
-    });
-    window.dispatchEvent(new Event("auth:logout"));
-    setToken(null);
-    setStoredUser(null);
-    setStoredPermissions(null);
-    try {
-      window.localStorage.removeItem("chat_presence");
-    } catch {
-      // Ignore storage failures during logout.
+    const session = getAuthSession();
+    if (session) {
+      void setChatOfflineService().catch((error) => {
+        console.warn("Failed to initialize chat offline state on logout:", error);
+      });
+      invalidateAuthSession({
+        reason: "manual-logout",
+        expectedSession: session,
+        preservePresence: true,
+      });
+    } else {
+      invalidateAuthSession({ reason: "manual-logout", preservePresence: false });
     }
-    setUser(null);
-    setPermissions([]);
-    invalidateChatTokenCache();
-    queryClient.clear();
-    // Remove the local chat database without blocking logout.
-    void deleteChatDatabase().catch((error) => {
-      console.warn("Failed to remove chat database on logout:", error);
-    });
   }, []);
 
   const value = useMemo(
@@ -259,15 +291,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 const fallbackAuthCtx: AuthCtx = {
   user: null,
   permissions: [],
-  login: async () => ({ kind: "verify2fa" }),
-  setSession: () => ({ id: 0, firstName: "", lastName: "", email: "", role: "user" as Role, active: false }),
+  login: async () => ({ kind: "verify2fa", email: "" }),
+  setSession: () => ({
+    id: "0",
+    firstName: "",
+    lastName: "",
+    email: "",
+    department: null,
+    roleName: "user",
+    active: false,
+  }),
   logout: () => {},
 };
 
 export function useAuth(): AuthCtx {
   const ctx = useContext(AuthContext);
   if (!ctx) {
-    const stored = getStoredUser<any>();
+    const stored = peekValidAuthToken() ? getStoredUser<any>() : null;
     if (stored) {
       return {
         ...fallbackAuthCtx,

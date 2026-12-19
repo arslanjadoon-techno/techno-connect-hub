@@ -1,6 +1,17 @@
 import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
+import { installAuthFetchInterceptor, installAuthXhrInterceptor } from "@/lib/auth-session";
+
+const restoreAuthFetch = installAuthFetchInterceptor();
+const restoreAuthXhr = installAuthXhrInterceptor();
+
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    restoreAuthFetch();
+    restoreAuthXhr();
+  });
+}
 
 if (
   typeof window !== "undefined" &&

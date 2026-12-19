@@ -1,5 +1,10 @@
 import { AUTH_PATHS, CHAT_API_BASE_URL } from "@/lib/config";
-import { getStoredUser, getToken } from "@/lib/api/client";
+import { getStoredUser } from "@/lib/api/client";
+import {
+  AuthSessionRequiredError,
+  fetchWithAuthSession,
+  getAuthSession,
+} from "@/lib/auth-session";
 
 // ==================================================================
 //  Types
@@ -44,6 +49,7 @@ export interface ChatConversationsResponse {
 type RequestConfig = {
   headers?: Record<string, string>;
   params?: ChatParams;
+  auth?: boolean;
   /** Set false to skip the in-flight dedupe cache. Useful for polling. */
   dedupe?: boolean;
 };
@@ -67,43 +73,24 @@ interface LoginCredentials {
 }
 
 // ==================================================================
-//  Token cache — avoids hitting localStorage on every request
-// ==================================================================
-
-let cachedToken: string | null | undefined;
-
-const readToken = (): string | undefined => {
-  if (cachedToken === undefined) {
-    cachedToken =
-      getToken()
-        ?.replace(/^Bearer\s+/i, "")
-        .trim() ?? null;
-  }
-  return cachedToken ?? undefined;
-};
-
-/**
- * Call this on login / logout / 401 to force the next request to
- * re-read the token from storage.
- */
-export const invalidateChatTokenCache = () => {
-  cachedToken = undefined;
-};
-
-// ==================================================================
 //  In-flight request dedupe — merges identical concurrent GETs
 // ==================================================================
 
 const inFlight = new Map<string, Promise<unknown>>();
 
-const buildDedupeKey = (method: string, path: string, params?: ChatParams): string | null => {
+const buildDedupeKey = (
+  method: string,
+  path: string,
+  params: ChatParams | undefined,
+  sessionKey: string,
+): string | null => {
   if (method !== "GET") return null;
   const sortedParams = params
     ? Object.entries(params)
         .filter(([, v]) => v !== undefined && v !== null)
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     : [];
-  return `${method}:${path}:${JSON.stringify(sortedParams)}`;
+  return `${sessionKey}:${method}:${path}:${JSON.stringify(sortedParams)}`;
 };
 
 // ==================================================================
@@ -116,7 +103,12 @@ const apiRequest = async <T>(
   body?: unknown,
   config: RequestConfig = {},
 ): Promise<T> => {
-  const dedupeKey = config.dedupe !== false ? buildDedupeKey(method, path, config.params) : null;
+  const session = config.auth === false ? null : getAuthSession();
+  if (config.auth !== false && !session) throw new AuthSessionRequiredError();
+  const sessionKey = session ? `${session.version}:${session.token}` : "public";
+  const dedupeKey = config.dedupe !== false
+    ? buildDedupeKey(method, path, config.params, sessionKey)
+    : null;
 
   if (dedupeKey && inFlight.has(dedupeKey)) {
     return inFlight.get(dedupeKey) as Promise<T>;
@@ -132,7 +124,7 @@ const apiRequest = async <T>(
       }
     }
 
-    const token = readToken();
+    const token = session?.token;
     const isFormData = body instanceof FormData;
 
     const headers: Record<string, string> = {
@@ -141,11 +133,14 @@ const apiRequest = async <T>(
       ...(config.headers ?? {}),
     };
 
-    const response = await fetch(url.toString(), {
+    const request = {
       method,
       headers,
       body: body === undefined ? undefined : isFormData ? (body as FormData) : JSON.stringify(body),
-    });
+    } satisfies RequestInit;
+    const response = session
+      ? await fetchWithAuthSession(url.toString(), request, session)
+      : await fetch(url.toString(), request);
 
     // 204 or empty body → no JSON to parse
     if (response.status === 204) {
@@ -164,12 +159,6 @@ const apiRequest = async <T>(
     }
 
     if (!response.ok) {
-      if (response.status === 401) {
-        // A logout, token refresh, or login in another part of the app may
-        // have changed storage since the cached token was read.
-        invalidateChatTokenCache();
-      }
-
       const message =
         payload?.error ??
         payload?.message ??
@@ -245,7 +234,7 @@ const chatConfig = (params?: ChatParams): RequestConfig => ({
 // ==================================================================
 
 export const loginChatService = ({ login, email, password }: LoginCredentials) =>
-  api.post(AUTH_PATHS.login, { email: email || login, password });
+  api.post(AUTH_PATHS.login, { email: email || login, password }, { auth: false });
 
 // ==================================================================
 //  Users / status
@@ -477,6 +466,8 @@ export const shareConversationFileService = (
 ) => {
   const formData = new FormData();
   formData.append("file", file, file.name || "document");
+  const session = getAuthSession();
+  if (!session) return Promise.reject(new AuthSessionRequiredError());
 
   return new Promise<any>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -496,8 +487,7 @@ export const shareConversationFileService = (
 
     xhr.open("POST", url, true);
     xhr.setRequestHeader("x-app-name", "chat");
-    const token = readToken();
-    if (token) xhr.setRequestHeader("token", token);
+    xhr.setRequestHeader("token", session.token);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) options.onProgress?.(event.loaded, event.total);
@@ -519,7 +509,6 @@ export const shareConversationFileService = (
         return;
       }
 
-      if (xhr.status === 401) invalidateChatTokenCache();
       const error = new Error(
         payload?.error ??
           payload?.message ??

@@ -6,8 +6,14 @@
  * - Normalises responses into the backend's `ApiEnvelope<T>` shape.
  */
 import { API_BASE_URL } from "@/lib/config";
+import {
+  AUTH_TOKEN_KEY,
+  AuthSessionRequiredError,
+  fetchWithAuthSession,
+  getAuthSession,
+} from "@/lib/auth-session";
 
-export const TOKEN_KEY = "token";
+export const TOKEN_KEY = AUTH_TOKEN_KEY;
 export const USER_KEY = "user";
 
 export interface ApiEnvelope<T> {
@@ -40,34 +46,31 @@ export class HttpClient {
   constructor(public readonly baseUrl: string = API_BASE_URL) {}
 
   getToken(): string | null {
-    if (typeof window === "undefined") return null;
-    try {
-      return window.localStorage.getItem(TOKEN_KEY);
-    } catch {
-      return null;
-    }
+    return getAuthSession()?.token ?? null;
   }
 
   async request<T>(path: string, opts: RequestOpts = {}): Promise<ApiEnvelope<T>> {
+    const session = opts.auth === false ? null : getAuthSession();
+    if (opts.auth !== false && !session) throw new AuthSessionRequiredError();
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       accept: "*/*",
       Accept: "*/*",
     };
-    if (opts.auth !== false) {
-      const tok = this.getToken();
-      if (tok) {
-        headers["Authorization"] = `Bearer ${tok}`;
-        headers["token"] = tok;
-      }
+    if (session) {
+      headers["Authorization"] = `Bearer ${session.token}`;
+      headers["token"] = session.token;
     }
 
     const url = `${this.baseUrl}${path}${buildQuery(opts.query)}`;
-    const res = await fetch(url, {
+    const request = {
       method: opts.method ?? "GET",
       headers,
       body: opts.body != null ? JSON.stringify(opts.body) : undefined,
-    });
+    } satisfies RequestInit;
+    const res = session
+      ? await fetchWithAuthSession(url, request, session)
+      : await fetch(url, request);
 
     let json: ApiEnvelope<T>;
     try {

@@ -1,7 +1,13 @@
 import { useEffect, useRef } from "react";
 import { HubConnectionBuilder, HubConnectionState, LogLevel } from "@microsoft/signalr";
 import { getMessageSenderId } from "./chatHealper";
-import { getToken } from "@/lib/api/client";
+import {
+  getAuthSession,
+  getValidAuthToken,
+  invalidateSessionForUnauthorized,
+  type AuthInvalidation,
+  type AuthSessionSnapshot,
+} from "@/lib/auth-session";
 import { CHAT_API_BASE_URL } from "@/lib/config";
 import {
   getRealtimeConversationId,
@@ -9,17 +15,10 @@ import {
   getRealtimeMessageId,
 } from "./chatRealtimePayload";
 
-// The token and app name travel in the query string because browsers cannot send
-// custom headers on a WebSocket handshake. The server reads both from the query.
-const getHubUrl = () => {
-  const token = encodeURIComponent(
-    getToken()
-      ?.replace(/^Bearer\s+/i, "")
-      .trim() || "",
-  );
+const getHubUrl = () => `${CHAT_API_BASE_URL.replace(/\/$/, "")}/hubs/chat?appName=chat`;
 
-  return `${CHAT_API_BASE_URL}/hubs/chat?appName=chat&token=${token}`;
-};
+const isUnauthorizedSignalRError = (error: unknown): boolean =>
+  /\b401\b|unauthorized/i.test(error instanceof Error ? error.message : String(error));
 
 type RealtimeHandler = (payload?: any) => void;
 type RealtimePayload = Record<string, any> | string | number;
@@ -120,15 +119,23 @@ export function useChatRealtime({
   };
 
   useEffect(() => {
-    if (!enabled || !getToken()) {
+    const initialSession = enabled ? getAuthSession() : null;
+    if (!initialSession) {
       ref.current = null;
       return undefined;
     }
 
     let disposed = false;
+    let negotiationSession: AuthSessionSnapshot = initialSession;
 
     const connection = new HubConnectionBuilder()
       .withUrl(getHubUrl(), {
+        accessTokenFactory: () => {
+          const session = getAuthSession();
+          if (!session) throw new Error("The authenticated session is unavailable.");
+          negotiationSession = session;
+          return session.token;
+        },
         // Keep negotiation enabled for compatibility with the current
         // deployment and reverse-proxy configuration.
         withCredentials: false,
@@ -144,6 +151,8 @@ export function useChatRealtime({
     const connectionListeners = new Set<RealtimeHandler>();
     const pending = new Map<string, Set<string>>();
     let deliveryTimer: number | undefined;
+    let reconnectTimer: number | undefined;
+    let resolveReconnectWait: (() => void) | undefined;
     let flushing = false;
     let attempt = 0;
     const schedule = (delay = 25) => {
@@ -256,6 +265,24 @@ export function useChatRealtime({
     let startTask: Promise<void> | null = null;
     let hasConnected = false;
 
+    const cancelReconnectWait = () => {
+      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
+      const resolve = resolveReconnectWait;
+      resolveReconnectWait = undefined;
+      resolve?.();
+    };
+
+    const waitForReconnect = (delay: number) =>
+      new Promise<void>((resolve) => {
+        resolveReconnectWait = resolve;
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = undefined;
+          resolveReconnectWait = undefined;
+          resolve();
+        }, delay);
+      });
+
     const startConnection = (): Promise<void> => {
       if (disposed || connection.state !== HubConnectionState.Disconnected) {
         return Promise.resolve();
@@ -266,7 +293,11 @@ export function useChatRealtime({
       startTask = (async () => {
         let attempt = 0;
 
-        while (!disposed && connection.state === HubConnectionState.Disconnected) {
+        while (
+          !disposed &&
+          getValidAuthToken() &&
+          connection.state === HubConnectionState.Disconnected
+        ) {
           try {
             await connection.start();
             if (disposed) {
@@ -285,6 +316,10 @@ export function useChatRealtime({
             return;
           } catch (error) {
             if (disposed) return;
+            if (isUnauthorizedSignalRError(error)) {
+              invalidateSessionForUnauthorized(negotiationSession);
+              return;
+            }
 
             const retryDelay = Math.min(1000 * 2 ** Math.min(attempt, 5), 30000);
             attempt += 1;
@@ -295,7 +330,7 @@ export function useChatRealtime({
                 error,
               });
             }
-            await new Promise((resolve) => window.setTimeout(resolve, retryDelay));
+            await waitForReconnect(retryDelay);
           }
         }
       })().finally(() => {
@@ -319,14 +354,20 @@ export function useChatRealtime({
       if (!disposed) void startConnection();
     });
 
-    const handleAuthLogout = () => {
-      if (connection.state !== HubConnectionState.Connected) return;
+    const handleAuthLogout = (event: Event) => {
+      disposed = true;
+      cancelReconnectWait();
+      if (deliveryTimer !== undefined) window.clearTimeout(deliveryTimer);
+      deliveryTimer = undefined;
+      pending.clear();
 
-      void connection.invoke("SignOut").catch((error) => {
-        // The REST logout fallback and normal disconnect cleanup still cover
-        // older backend deployments or a connection that is shutting down.
-        console.warn("[Chat realtime] Explicit sign-out failed", error);
-      });
+      const detail = (event as CustomEvent<AuthInvalidation>).detail;
+      const signOut = detail?.preservePresence && connection.state === HubConnectionState.Connected
+        ? connection.invoke("SignOut").catch((error) => {
+            console.warn("[Chat realtime] Explicit sign-out failed", error);
+          })
+        : Promise.resolve();
+      void signOut.finally(() => connection.stop());
     };
     window.addEventListener("auth:logout", handleAuthLogout);
 
@@ -437,6 +478,7 @@ export function useChatRealtime({
     return () => {
       disposed = true;
       if (deliveryTimer !== undefined) window.clearTimeout(deliveryTimer);
+      cancelReconnectWait();
       pending.clear();
       connectionListeners.clear();
       Object.keys(events).forEach((event) => connection.off(event));

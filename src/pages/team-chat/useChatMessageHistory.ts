@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { getChatMessagesService } from "@/services/Team-chat/chat.service";
 import { normalizeChatMessages, unwrapChatMessagesResponse } from "./chatMessageNormalization";
-import { mergeChatMessages } from "./chatMessageState";
+import { areChatMessagesSame, mergeChatMessages } from "./chatMessageState";
 import { getCachedChatMessages, saveCachedChatMessages } from "./chatMessageIndexedDb";
 
 type ChatMessage = Record<string, any>;
@@ -74,7 +74,16 @@ export function useChatMessageHistory({
           );
 
           const merged = isGroupConversation
-            ? mergeChatMessages(normalizedMessages)
+            ? mergeChatMessages(
+                normalizedMessages.map((message) => {
+                  const existingMessage = existing.find((candidate) =>
+                    areChatMessagesSame(candidate, message),
+                  );
+                  return existingMessage
+                    ? mergeChatMessages([existingMessage], [message])[0]
+                    : message;
+                }),
+              )
             : mergeChatMessages(existing, normalizedMessages);
 
           return {

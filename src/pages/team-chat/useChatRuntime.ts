@@ -5,7 +5,7 @@ import { useChatRealtime } from "./useChatRealtime";
 import { useChatRealtimeAvatar } from "./useChatRealtimeAvatar";
 import { useChatRealtimeMessage } from "./useChatRealtimeMessage";
 import { useChatRealtimeMessageUpdate } from "./useChatRealtimeMessageUpdate";
-import { handleMessageDelivered, handleMessagesRead, rememberReceiptStatus } from "./chatReceiptStatus";
+import { receiptStatusRank, rememberReceiptStatus } from "./chatReceiptStatus";
 import { useChatRealtimeMessageStatus } from "./useChatRealtimeMessageStatus";
 import { useChatRealtimeMemberRemoved } from "./useChatRealtimeMemberRemoved";
 import { useChatRealtimePresence } from "./useChatRealtimePresence";
@@ -30,6 +30,7 @@ import {
   upsertConversationRecord,
 } from "./chatConversationKeys";
 import {
+  getCachedChatMessages,
   getPendingChatSends,
   getCachedChatState,
   saveCachedChatMessages,
@@ -91,6 +92,74 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   const liveHistoryRepairInFlightRef = useRef<Promise<void> | null>(null);
   const latestMessages = useRef(messagesByChat);
   latestMessages.current = messagesByChat;
+
+  const persistReceiptStatus = useCallback(
+    (
+      chatIdValue: unknown,
+      identifiers: Array<string | number | null | undefined>,
+      statusValue: unknown,
+    ) => {
+      const chatId = String(chatIdValue ?? "").trim();
+      const ids = new Set(identifiers.map((id) => String(id ?? "").trim()).filter(Boolean));
+      const status = String(statusValue ?? "").trim().toLowerCase();
+      if (!chatId || !ids.size || receiptStatusRank(status) < 2) return;
+
+      rememberReceiptStatus(Array.from(ids), status);
+
+      // Direct conversations can be cached by either their local peer key or
+      // the persisted conversation ID. Update both so a refresh keeps the last
+      // server-confirmed tick before receipt sync completes.
+      const cacheKeys = new Set<string>([chatId]);
+      for (const chat of [selectedChat, ...(channels ?? [])]) {
+        if (!chat) continue;
+        const stateKeys = getChatStateKeys(chat);
+        if (
+          stateKeys.includes(chatId) ||
+          String(getConversationRecordId(chat)) === chatId
+        ) {
+          stateKeys.forEach((key) => cacheKeys.add(key));
+        }
+      }
+
+      const persistedStatus = status === "seen" ? "read" : status;
+      cacheKeys.forEach((key) => {
+        void getCachedChatMessages(key)
+          .then((cached) => {
+            let changed = false;
+            const updated = cached.map((message: ChatRecord) => {
+              if (
+                String(message.direction ?? "").toLowerCase() !== "outbound" ||
+                ![
+                  getMessageServerId(message),
+                  getMessageClientId(message),
+                ].some((id) => id && ids.has(String(id)))
+              ) {
+                return message;
+              }
+
+              const currentStatus = String(
+                message.deliveryStatus ?? message.delivery_status ?? message.sendState ?? "",
+              );
+              if (receiptStatusRank(persistedStatus) <= receiptStatusRank(currentStatus)) {
+                return message;
+              }
+
+              changed = true;
+              return { ...message, deliveryStatus: persistedStatus };
+            });
+
+            if (changed) return saveCachedChatMessages(key, updated);
+            return undefined;
+          })
+          .catch(() => {
+            // Receipt persistence is best-effort and must never delay realtime
+            // handling or message sends.
+          });
+      });
+    },
+    [channels, selectedChat],
+  );
+
   const realtimeBootstrapUserRef = useRef("");
   const handleRealtimeMessageUpdated = useChatRealtimeMessageUpdate({
     channels,
@@ -323,8 +392,22 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
       const syncReceipts = async () => {
         for (let offset = 0; offset < ids.length && socket?.connected; offset += 200) {
           const result = await socket.emit("message:receipts:sync", { messageIds: ids.slice(offset, offset + 200) });
+          const batches = new Map<string, { chatId: string; status: string; ids: Set<string> }>();
           for (const row of result?.receipts ?? []) {
-            rememberReceiptStatus([row.messageId, row.clientMessageId], row.status);
+            const chatId = String(row.chatId ?? "").trim();
+            const status = String(row.status ?? "").trim().toLowerCase();
+            if (!chatId || receiptStatusRank(status) < 2) continue;
+
+            const key = `${chatId}\u0000${status}`;
+            const batch = batches.get(key) ?? { chatId, status, ids: new Set<string>() };
+            [row.messageId, row.clientMessageId]
+              .map((id: unknown) => String(id ?? "").trim())
+              .filter(Boolean)
+              .forEach((id: string) => batch.ids.add(id));
+            batches.set(key, batch);
+          }
+          for (const batch of batches.values()) {
+            persistReceiptStatus(batch.chatId, Array.from(batch.ids), batch.status);
           }
         }
       };
@@ -484,6 +567,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     resumePendingSends,
     selectedChat,
     setMessagesByChat,
+    persistReceiptStatus,
   ]);
 
   const handleRealtimeMemberRemoved = useChatRealtimeMemberRemoved({
@@ -744,6 +828,52 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     ],
   );
 
+  const handlePersistedMessageDelivered = useCallback(
+    (payload: ChatRecord = {}) => {
+      const event = payload.data ?? payload;
+      const eventStatus = String(event.status ?? "").toLowerCase();
+      if (
+        !(event.chatId ?? event.chat_id ?? event.conversationId ?? event.conversation_id) ||
+        event.allDelivered === false ||
+        (eventStatus && eventStatus !== "delivered")
+      ) {
+        return;
+      }
+
+      persistReceiptStatus(
+        event.chatId ?? event.chat_id ?? event.conversationId ?? event.conversation_id,
+        [
+          event.messageId ?? event.message_id ?? event.id,
+          event.clientMessageId ?? event.client_message_id,
+        ],
+        "delivered",
+      );
+    },
+    [persistReceiptStatus],
+  );
+
+  const handlePersistedMessagesRead = useCallback(
+    (payload: ChatRecord = {}) => {
+      const event = payload.data ?? payload;
+      const eventStatus = String(event.status ?? "").toLowerCase();
+      const messageIds = event.messageIds ?? event.message_ids;
+      if (
+        !(event.chatId ?? event.chat_id ?? event.conversationId ?? event.conversation_id) ||
+        !Array.isArray(messageIds) ||
+        !(event.readAt || event.read_at || eventStatus === "read")
+      ) {
+        return;
+      }
+
+      persistReceiptStatus(
+        event.chatId ?? event.chat_id ?? event.conversationId ?? event.conversation_id,
+        messageIds,
+        "read",
+      );
+    },
+    [persistReceiptStatus],
+  );
+
   const callSocketRef = useChatRealtime({
     enabled: Boolean(currentUserId),
     ownerId: String(currentUserId),
@@ -754,14 +884,14 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     onConnected: handleRealtimeReconnected,
     onReconnected: handleRealtimeReconnected,
     onMessageUpdated: handleRealtimeMessageUpdated,
-    onMessageDelivered: handleMessageDelivered,
+    onMessageDelivered: handlePersistedMessageDelivered,
     onTyping: useCallback(({ chatId, userId, name, typing }: any) => {
       setTypingUsersByChat((prev: Record<string, ChatRecord | null>) => ({
         ...prev,
         [String(chatId)]: typing ? { userId: String(userId), name } : null,
       }));
     }, []),
-    onMessageRead: handleMessagesRead,
+    onMessageRead: handlePersistedMessagesRead,
     onMemberRemoved: handleRealtimeMemberRemoved,
     onConversationUpdated: handleRealtimeConversationUpdated,
     onConversationDeleted: handleRealtimeConversationDeleted,

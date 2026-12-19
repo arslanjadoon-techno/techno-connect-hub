@@ -376,11 +376,7 @@ export function useChatSend({
     const hasAttachments = attachments.length > 0;
     let messageAccepted = false;
 
-    const storedPending = await getPendingChatSend(pending.clientMessageId).catch(() => undefined);
-    if (
-      cancelRequestedRef.current.has(pending.clientMessageId) ||
-      storedPending?.status === "cancelled"
-    ) {
+    if (cancelRequestedRef.current.has(pending.clientMessageId) || pending.status === "cancelled") {
       return { success: false, chatId, hadConversationId };
     }
 
@@ -405,20 +401,17 @@ export function useChatSend({
     }
 
     try {
-      const retrying = await persistPendingUpdate(pending.clientMessageId, {
-        status: "retrying",
+      const retrying = {
+        ...pending,
+        status: "retrying" as const,
         attempts: pending.attempts + 1,
         lastAttemptAt: Date.now(),
         error: undefined,
         unknownOutcome: false,
         nextRetryAt: undefined,
-      });
-      pending = retrying || {
-        ...pending,
-        status: "retrying",
-        attempts: pending.attempts + 1,
-        lastAttemptAt: Date.now(),
       };
+      void persistPendingUpdate(pending.clientMessageId, retrying);
+      pending = retrying;
       updatePendingMessageState(pending, "retrying", undefined, selectedChatSnapshot);
 
       if (pending.targetType === "direct" && !chatId && pending.attachments.length > 0) {
@@ -427,10 +420,8 @@ export function useChatSend({
         chatId = openedChatId ? String(openedChatId) : undefined;
         if (!chatId) throw new Error("The direct conversation could not be opened.");
         if (uploadController.signal.aborted) throw new ChatUploadCancelledError([]);
-        pending = (await persistPendingUpdate(pending.clientMessageId, { chatId })) || {
-          ...pending,
-          chatId,
-        };
+        pending = { ...pending, chatId };
+        void persistPendingUpdate(pending.clientMessageId, { chatId });
         setSelectedChat((previous: ChatRecord | null) =>
           previous?.id === selectedChatSnapshot.id ? { ...previous, chatId } : previous,
         );
@@ -471,10 +462,13 @@ export function useChatSend({
       if (attachmentIds.length !== attachments.length) {
         throw new Error("Every attachment must finish uploading before the message is sent.");
       }
-      pending = (await persistPendingUpdate(pending.clientMessageId, {
-        attachments,
-        ...(chatId ? { chatId } : {}),
-      })) || { ...pending, attachments, ...(chatId ? { chatId } : {}) };
+      pending = { ...pending, attachments, ...(chatId ? { chatId } : {}) };
+      if (hasAttachments) {
+        void persistPendingUpdate(pending.clientMessageId, {
+          attachments,
+          ...(chatId ? { chatId } : {}),
+        });
+      }
 
       const sendOptions = {
         metadata: pending.metadata,
@@ -485,13 +479,7 @@ export function useChatSend({
       const messageText = pending.text || (attachmentIds.length ? "[Attachment]" : "");
       if (!messageText) throw new Error("Message was not sent");
 
-      const cancelledBeforeRequest = await getPendingChatSend(pending.clientMessageId).catch(
-        () => undefined,
-      );
-      if (
-        cancelRequestedRef.current.has(pending.clientMessageId) ||
-        cancelledBeforeRequest?.status === "cancelled"
-      ) {
+      if (cancelRequestedRef.current.has(pending.clientMessageId)) {
         return { success: false, chatId, hadConversationId };
       }
 
@@ -525,12 +513,7 @@ export function useChatSend({
       if (!response || response?.data?.success === false || response?.success === false)
         throw new Error(response?.data?.error || "Message was not sent");
 
-      const pendingAfterResponse = await getPendingChatSend(pending.clientMessageId).catch(
-        () => undefined,
-      );
-      const cancellationRequested =
-        cancelRequestedRef.current.has(pending.clientMessageId) ||
-        pendingAfterResponse?.status === "cancelled";
+      const cancellationRequested = cancelRequestedRef.current.has(pending.clientMessageId);
       if (cancellationRequested) {
         const cancelledPayload = getConfirmedMessageFromResponse(
           response,
@@ -551,7 +534,7 @@ export function useChatSend({
           await deleteConversationMessageService(chatId, cancelledMessageId);
         }
 
-        await persistPendingUpdate(pending.clientMessageId, {
+        void persistPendingUpdate(pending.clientMessageId, {
           status: "cancelled",
           error: "Cancelled by user",
           unknownOutcome: false,
@@ -563,10 +546,8 @@ export function useChatSend({
       messageAccepted = true;
 
       if (chatId && chatId !== pending.chatId) {
-        pending = (await persistPendingUpdate(pending.clientMessageId, { chatId })) || {
-          ...pending,
-          chatId,
-        };
+        pending = { ...pending, chatId };
+        void persistPendingUpdate(pending.clientMessageId, { chatId });
       }
       if (chatId) {
         setSelectedChat((previous: ChatRecord | null) =>
@@ -617,12 +598,12 @@ export function useChatSend({
       );
 
       if (confirmedWithClientId) {
-        await Promise.all(
+        void Promise.all(
           confirmedKeys.map((key) => saveCachedChatMessages(key, [confirmedWithClientId])),
         );
       }
 
-      await persistPendingUpdate(pending.clientMessageId, {
+      void persistPendingUpdate(pending.clientMessageId, {
         ...(chatId ? { chatId } : {}),
         ...(serverMessageId ? { serverMessageId } : {}),
         status: "accepted",
@@ -679,7 +660,7 @@ export function useChatSend({
           ...attachment,
           attachmentId: undefined,
         }));
-        await persistPendingUpdate(pending.clientMessageId, {
+        void persistPendingUpdate(pending.clientMessageId, {
           status: "cancelled",
           error: "Upload cancelled.",
           unknownOutcome: false,
@@ -723,7 +704,7 @@ export function useChatSend({
         }
       }
 
-      await persistPendingUpdate(pending.clientMessageId, {
+      void persistPendingUpdate(pending.clientMessageId, {
         status: failureStatus,
         error: errorMessage,
         unknownOutcome,
@@ -878,20 +859,9 @@ export function useChatSend({
     setEditingSaving(Boolean(editingMessage));
     setSendError("");
     if (!editingMessage) {
-      // Claim this client ID before the persistence await. Startup/reconnect
-      // recovery can observe the record as soon as it is written and must not
-      // launch a second in-flight attempt from this tab.
+      // Claim the client ID before starting background persistence so startup
+      // or reconnect recovery cannot launch a duplicate attempt in this tab.
       activePendingSends.set(clientMessageId, Promise.resolve());
-      try {
-        // This write completes before any network request, so a refresh or
-        // timeout cannot lose the original clientMessageId or file payload.
-        await savePendingChatSend(pendingSend);
-      } catch (error) {
-        // IndexedDB is a reliability enhancement. A private-mode/browser
-        // storage failure must not prevent the current send from proceeding.
-        console.warn("Could not persist pending chat send", error);
-      }
-
       setMessagesByChat((prev: Record<string, ChatRecord[]>) => {
         const next = { ...prev };
         optimisticKeys.forEach((key) => {
@@ -906,6 +876,12 @@ export function useChatSend({
       if (!hasMessageOverride) setInputValue("");
       setPendingFiles([]);
       setReplyToMessage(null);
+
+      // IndexedDB is only a recovery aid. Never hold the optimistic send or
+      // the request to the server behind a local storage transaction.
+      void savePendingChatSend(pendingSend).catch((error) => {
+        console.warn("Could not persist pending chat send", error);
+      });
 
       // Keep the open timeline optimistic, but wait for the server response
       // before changing sidebar activity or timestamps.

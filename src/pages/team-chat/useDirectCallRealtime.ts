@@ -6,7 +6,11 @@ import {
   type HubConnection,
 } from "@microsoft/signalr";
 import { CHAT_API_BASE_URL } from "@/lib/config";
-import { getToken } from "@/lib/api/client";
+import {
+  getAuthSession,
+  invalidateSessionForUnauthorized,
+  type AuthSessionSnapshot,
+} from "@/lib/auth-session";
 import {
   listActiveDirectCalls,
   type DirectCall,
@@ -52,6 +56,8 @@ const normalizeCall = (call: DirectCall | null | undefined): DirectCall | null =
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : "Direct call connection failed";
+const isUnauthorizedSignalRError = (error: unknown): boolean =>
+  /\b401\b|unauthorized/i.test(error instanceof Error ? error.message : String(error));
 
 export function useDirectCallRealtime({
   enabled,
@@ -76,12 +82,23 @@ export function useDirectCallRealtime({
   callbacksRef.current = { setActiveCall, setIncomingCall, setCallError, setCallNotice };
 
   useEffect(() => {
-    if (!enabled || !currentUserId) return undefined;
+    const initialSession = enabled && currentUserId ? getAuthSession() : null;
+    if (!initialSession) return undefined;
 
     let disposed = false;
-    const token = encodeURIComponent(getToken()?.replace(/^Bearer\s+/i, "").trim() || "");
+    let negotiationSession: AuthSessionSnapshot = initialSession;
     const connection = new HubConnectionBuilder()
-      .withUrl(`${CHAT_API_BASE_URL.replace(/\/$/, "")}/hubs/direct-calls?appName=chat&token=${token}`)
+      .withUrl(
+        `${CHAT_API_BASE_URL.replace(/\/$/, "")}/hubs/direct-calls?appName=chat`,
+        {
+          accessTokenFactory: () => {
+            const session = getAuthSession();
+            if (!session) throw new Error("The authenticated session is unavailable.");
+            negotiationSession = session;
+            return session.token;
+          },
+        },
+      )
       .withAutomaticReconnect(RECONNECT_DELAYS)
       .configureLogging(LogLevel.Warning)
       .build();
@@ -213,8 +230,18 @@ export function useDirectCallRealtime({
       void loadActiveCalls();
     });
     connection.onclose((error) => {
-      if (!disposed && error) callbacksRef.current.setCallError(getErrorMessage(error));
+      if (!disposed && error && isUnauthorizedSignalRError(error)) {
+        invalidateSessionForUnauthorized(negotiationSession);
+      } else if (!disposed && error) {
+        callbacksRef.current.setCallError(getErrorMessage(error));
+      }
     });
+
+    const handleAuthLogout = () => {
+      disposed = true;
+      void connection.stop();
+    };
+    window.addEventListener("auth:logout", handleAuthLogout);
 
     const socket: DirectCallSocket = {
       sendSignal: async (signal) => {
@@ -290,11 +317,16 @@ export function useDirectCallRealtime({
       .start()
       .then(loadActiveCalls)
       .catch((error) => {
-        if (!disposed) callbacksRef.current.setCallError(getErrorMessage(error));
+        if (isUnauthorizedSignalRError(error)) {
+          invalidateSessionForUnauthorized(negotiationSession);
+        } else if (!disposed) {
+          callbacksRef.current.setCallError(getErrorMessage(error));
+        }
       });
 
     return () => {
       disposed = true;
+      window.removeEventListener("auth:logout", handleAuthLogout);
       handlers.forEach(([event, handler]) => connection.off(event, handler));
       signalHandlersRef.current.clear();
       reconnectHandlersRef.current.clear();
