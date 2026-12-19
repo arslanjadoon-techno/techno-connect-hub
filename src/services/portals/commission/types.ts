@@ -16,6 +16,7 @@ export interface CommissionRow {
   contest: number;
   hsi: number;
   write_Ups_Chargebacks: number;
+  other_Spiff?: number;
   final_Commission_After_Deduction: number;
   eligible?: unknown;
   // Dynamic MRC fields
