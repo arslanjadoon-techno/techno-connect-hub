@@ -207,6 +207,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(token);
       setStoredUser(backendUser);
       setStoredPermissions(newPermissions ?? []);
+      const storedToken = peekValidAuthToken();
+      const storedUser = getStoredUser();
+      if (storedToken !== token || !storedUser) {
+        invalidateAuthSession({ reason: storedToken ? "missing-user" : "missing-token" });
+        throw new Error(
+          "Your browser could not save the sign-in session. Check that site data is allowed for this site, then try again.",
+        );
+      }
       // Start the browser-only policy at the default while chat loads the
       // server-owned presence and preferredStatus values. Do not write the
       // server status here: a user-selected busy/away/DND preference must be
