@@ -14,6 +14,11 @@ import {
   getRealtimeMessage,
   getRealtimeMessageId,
 } from "./chatRealtimePayload";
+import {
+  deletePendingChatReceipts,
+  getPendingChatReceipts,
+  savePendingChatReceipts,
+} from "./chatMessageIndexedDb";
 
 const getHubUrl = () => `${CHAT_API_BASE_URL.replace(/\/$/, "")}/hubs/chat?appName=chat`;
 
@@ -70,6 +75,7 @@ const getConversationId = (payload: RealtimePayload | undefined): string => {
 
 const getErrorMessage = (error: unknown): string =>
   error instanceof Error ? error.message : "SignalR invocation failed";
+const MAX_PENDING_RECEIPTS_IN_MEMORY = 200;
 
 export function useChatRealtime({
   enabled = true,
@@ -150,11 +156,36 @@ export function useChatRealtime({
 
     const connectionListeners = new Set<RealtimeHandler>();
     const pending = new Map<string, Set<string>>();
+    const pendingWrites = new Map<string, Promise<void>>();
+    let restoreTask: Promise<void> | null = null;
     let deliveryTimer: number | undefined;
     let reconnectTimer: number | undefined;
     let resolveReconnectWait: (() => void) | undefined;
     let flushing = false;
     let attempt = 0;
+    const restorePending = (): Promise<void> => {
+      if (!ownerId || disposed) return Promise.resolve();
+      if (restoreTask) return restoreTask;
+      restoreTask = getPendingChatReceipts(ownerId, "delivered", 200)
+        .then((rows) => {
+          let pendingCount = Array.from(pending.values()).reduce((count, ids) => count + ids.size, 0);
+          rows.forEach((row) => {
+            if (pendingCount >= MAX_PENDING_RECEIPTS_IN_MEMORY) return;
+            const ids = pending.get(row.chatId) ?? new Set<string>();
+            const alreadyPending = ids.has(row.messageId);
+            ids.add(row.messageId);
+            pending.set(row.chatId, ids);
+            if (!alreadyPending) pendingCount += 1;
+          });
+        })
+        .catch((error) => {
+          console.warn("[Chat] Could not restore pending delivery acknowledgements", error);
+        })
+        .finally(() => {
+          restoreTask = null;
+        });
+      return restoreTask;
+    };
     const schedule = (delay = 25) => {
       if (disposed || flushing || deliveryTimer !== undefined || !pending.size ||
           connection.state !== HubConnectionState.Connected) return;
@@ -169,12 +200,20 @@ export function useChatRealtime({
           if (batch.length === 200) break;
         }
         try {
+          await Promise.all(batch.map((id) => pendingWrites.get(chatId + "\u0000" + id)));
           const result = batch.length === 1
             ? await connection.invoke("AcknowledgeMessageDelivered", chatId, batch[0])
             : await connection.invoke("AcknowledgeMessagesDelivered", chatId, batch);
-          if (!result?.ok && !["CHAT_MESSAGE_NOT_FOUND", "CHAT_CONVERSATION_FORBIDDEN",
-            "CHAT_RECEIPT_NOT_FOUND", "CHAT_INVALID_RECEIPT"].includes(result?.code))
+          const terminalCodes = [
+            "CHAT_MESSAGE_NOT_FOUND",
+            "CHAT_CONVERSATION_FORBIDDEN",
+            "CHAT_RECEIPT_NOT_FOUND",
+            "CHAT_INVALID_RECEIPT",
+          ];
+          if (!result?.ok && !terminalCodes.includes(result?.code))
             throw new Error("Delivery receipt was not persisted");
+          if (ownerId) await deletePendingChatReceipts(ownerId, chatId, batch, "delivered");
+          batch.forEach((id) => pendingWrites.delete(chatId + "\u0000" + id));
           for (const id of batch) ids.delete(id);
           attempt = 0;
         } catch {
@@ -184,19 +223,39 @@ export function useChatRealtime({
           pending.delete(chatId);
           if (ids.size) pending.set(chatId, ids);
           flushing = false;
-          schedule(attempt ? (0.5 + Math.random() / 2) * Math.min(30000, 250 * 2 ** attempt) : 0);
+          const delay = attempt ? (0.5 + Math.random() / 2) * Math.min(30000, 250 * 2 ** attempt) : 0;
+          if (attempt === 0) void restorePending().finally(() => schedule(delay));
+          else schedule(delay);
         }
       }, delay);
     };
     const received = (chatId: string, messageId: string) => {
       if (!chatId || !messageId || disposed || messageId.startsWith("call:")) return;
       const ids = pending.get(chatId) ?? new Set<string>();
-      ids.add(messageId);
-      pending.set(chatId, ids);
+      if (ids.has(messageId)) return;
+      const pendingCount = Array.from(pending.values()).reduce((count, values) => count + values.size, 0);
+      const needsRestoreAfterWrite = pendingCount >= MAX_PENDING_RECEIPTS_IN_MEMORY;
+      if (pendingCount < MAX_PENDING_RECEIPTS_IN_MEMORY) {
+        ids.add(messageId);
+        pending.set(chatId, ids);
+      }
+      if (ownerId) {
+        const key = chatId + "\u0000" + messageId;
+        const write = savePendingChatReceipts(ownerId, chatId, [messageId], "delivered").catch((error) => {
+          console.warn("[Chat] Delivery acknowledgement could not be persisted locally", error);
+        });
+        pendingWrites.set(key, write);
+        void write.finally(() => {
+          if (pendingWrites.get(key) === write) pendingWrites.delete(key);
+          if (needsRestoreAfterWrite && !disposed) {
+            void restorePending().finally(() => schedule(0));
+          }
+        });
+      }
       schedule();
     };
     const connected = () => {
-      schedule(0);
+      void restorePending().finally(() => schedule(0));
       connectionListeners.forEach((listener) => listener());
     };
 
@@ -360,6 +419,7 @@ export function useChatRealtime({
       if (deliveryTimer !== undefined) window.clearTimeout(deliveryTimer);
       deliveryTimer = undefined;
       pending.clear();
+      pendingWrites.clear();
 
       const detail = (event as CustomEvent<AuthInvalidation>).detail;
       const signOut = detail?.preservePresence && connection.state === HubConnectionState.Connected
@@ -480,6 +540,7 @@ export function useChatRealtime({
       if (deliveryTimer !== undefined) window.clearTimeout(deliveryTimer);
       cancelReconnectWait();
       pending.clear();
+      pendingWrites.clear();
       connectionListeners.clear();
       Object.keys(events).forEach((event) => connection.off(event));
       window.removeEventListener("auth:logout", handleAuthLogout);

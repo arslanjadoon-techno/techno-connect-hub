@@ -26,7 +26,7 @@ import ChatWindowHeader from "./ChatWindowHeader";
 import ChatMessageList, { type ChatMessageListHandle } from "./ChatMessageList";
 import ChatComposerPanel from "./ChatComposerPanel";
 import { searchChatMessagesService } from "@/services/Team-chat/chat.service";
-import { getConversationType } from "../chatConversationKeys";
+import { getConversationId, getConversationType } from "../chatConversationKeys";
 import { getMessageServerId } from "../chatMessageState";
 
 type ChatRecord = Record<string, any>;
@@ -252,7 +252,7 @@ export default function ChatWindow({
   const notificationJumpKeyRef = useRef<string | null>(null);
   const notificationLoadMessageCountRef = useRef<number | null>(null);
 
-  const chatId = selectedChat?.chatId || selectedChat?.id;
+  const chatId = getConversationId(selectedChat);
   const selectedType = String(selectedChat?.type ?? selectedChat?.raw?.type ?? "")
     .trim()
     .toLowerCase();

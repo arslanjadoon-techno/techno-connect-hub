@@ -969,6 +969,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     callSocketRef,
     chatBoxRef,
     currentUserId,
+    selectedChat,
     setChannels,
     setBuddies,
   });

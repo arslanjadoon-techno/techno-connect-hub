@@ -392,7 +392,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
                 data-message-id={messageId || undefined}
                 data-read-chat={message.direction === "inbound" && !message.deletedAt &&
                   !message.metadata?.callHistory && !messageId.startsWith("call:")
-                    ? String(message.conversationId || message.chatId || chatId || "")
+                    ? String(chatId || message.conversationId || message.chatId || "")
                     : undefined}
                 data-unread-message={message.isUnread ? "true" : undefined}
                 className={

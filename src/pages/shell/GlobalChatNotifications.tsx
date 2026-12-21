@@ -42,6 +42,7 @@ import {
 
 const EMPTY_CHAT_RECORDS: Record<string, any>[] = [];
 const EMPTY_MUTED_CHAT_IDS: string[] = [];
+const MAX_DEFERRED_CHAT_NOTIFICATIONS = 100;
 
 const getNotificationTimestamp = (value: string | number | Date | null | undefined): number => {
   const timestamp = parseChatDate(value).getTime();
@@ -83,6 +84,8 @@ export default function GlobalChatNotifications() {
   const mutedChatIdsRef = useRef(new Set<string>());
   const notificationPreferencesReadyRef = useRef(false);
   const isDoNotDisturbRef = useRef(false);
+  const deferredChatNotificationsRef = useRef(new Map<string, any>());
+  const addPersistentNotificationRef = useRef<(payload: any) => void>(() => {});
   notificationsRef.current = data.notifications;
   const onReaction = useChatRealtimeReaction({
     channels: EMPTY_CHAT_RECORDS,
@@ -154,12 +157,17 @@ export default function GlobalChatNotifications() {
     mutedChatIdsRef.current = new Set();
     notificationPreferencesReadyRef.current = false;
     isDoNotDisturbRef.current = false;
+    deferredChatNotificationsRef.current.clear();
     if (!user?.id) return;
 
     let disposed = false;
     const sync = async () => {
       if (disposed) return;
-      await refreshNotificationPreferences();
+      const ready = await refreshNotificationPreferences();
+      if (!ready || disposed) return;
+      const pending = Array.from(deferredChatNotificationsRef.current.values());
+      deferredChatNotificationsRef.current.clear();
+      pending.forEach((payload) => addPersistentNotificationRef.current(payload));
     };
 
     void sync();
@@ -225,11 +233,28 @@ export default function GlobalChatNotifications() {
         isChatMessageNotification ||
         incomingNotificationType.startsWith("chat_reaction") ||
         incomingNotificationType.startsWith("otp");
+      if (isChatNotification && !notificationPreferencesReadyRef.current) {
+        const deferredId = String(
+          chatNotificationId ||
+            item.chatEventKey ||
+            item.chat_event_key ||
+            item.id ||
+            `${incomingNotificationType}:${chatId}:${messageId}`,
+        ).trim();
+        if (deferredId) {
+          const pending = deferredChatNotificationsRef.current;
+          pending.set(deferredId, payload);
+          while (pending.size > MAX_DEFERRED_CHAT_NOTIFICATIONS) {
+            const oldest = pending.keys().next().value;
+            if (oldest === undefined) break;
+            pending.delete(oldest);
+          }
+        }
+        return;
+      }
       if (
         isChatNotification &&
-        (!notificationPreferencesReadyRef.current ||
-          isDoNotDisturbRef.current ||
-          (chatId && mutedChatIdsRef.current.has(chatId)))
+        (isDoNotDisturbRef.current || (chatId && mutedChatIdsRef.current.has(chatId)))
       ) {
         return;
       }
@@ -356,6 +381,7 @@ export default function GlobalChatNotifications() {
     },
     [location.pathname, set, user?.id],
   );
+  addPersistentNotificationRef.current = addPersistentNotification;
 
   const onMessage = useCallback(
     (payload: Record<string, any> = {}) => {

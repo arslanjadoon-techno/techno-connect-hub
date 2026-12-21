@@ -5,9 +5,23 @@ import {
 } from "./chatMessageState";
 
 const DB_NAME = "techno-chat-cache";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const STORE_NAME = "chatMessages";
 const PENDING_SEND_STORE_NAME = "pendingChatSends";
+const PENDING_RECEIPT_STORE_NAME = "pendingChatReceipts";
+
+export type PendingChatReceiptStatus = "delivered" | "read";
+
+export type PendingChatReceipt = {
+  ownerUserId: string;
+  chatId: string;
+  messageId: string;
+  status: PendingChatReceiptStatus;
+  createdAt: number;
+};
+
+const receiptStatusRank = (status: PendingChatReceiptStatus): number =>
+  status === "read" ? 2 : 1;
 
 export type PendingChatSendStatus = "pending" | "retrying" | "accepted" | "failed" | "cancelled";
 
@@ -150,6 +164,18 @@ function openChatDatabase(): Promise<IDBDatabase> {
         });
         pendingStore.createIndex("byStatus", "status", { unique: false });
         pendingStore.createIndex("byUpdatedAt", "updatedAt", { unique: false });
+      }
+
+      let receiptStore: IDBObjectStore;
+      if (!db.objectStoreNames.contains(PENDING_RECEIPT_STORE_NAME)) {
+        receiptStore = db.createObjectStore(PENDING_RECEIPT_STORE_NAME, {
+          keyPath: ["ownerUserId", "chatId", "messageId"],
+        });
+      } else {
+        receiptStore = request.transaction!.objectStore(PENDING_RECEIPT_STORE_NAME);
+      }
+      if (!receiptStore.indexNames.contains("byOwnerStatusCreatedAt")) {
+        receiptStore.createIndex("byOwnerStatusCreatedAt", ["ownerUserId", "status", "createdAt"]);
       }
 
       // Version 2 canonicalizes rows written by older builds. Older builds
@@ -593,6 +619,113 @@ export async function savePendingChatSend(pending: PendingChatSend): Promise<voi
       db?.close();
     }
   });
+}
+
+/** Persist receipt work before attempting its SignalR invocation. */
+export async function savePendingChatReceipts(
+  ownerUserId: string,
+  chatId: string,
+  messageIds: string[],
+  status: PendingChatReceiptStatus,
+): Promise<void> {
+  const owner = String(ownerUserId || "").trim();
+  const conversation = String(chatId || "").trim();
+  const ids = Array.from(new Set(messageIds.map((id) => String(id || "").trim()).filter(Boolean)));
+  if (!owner || !conversation || ids.length === 0) return;
+
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openChatDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db!.transaction(PENDING_RECEIPT_STORE_NAME, "readwrite");
+      const store = transaction.objectStore(PENDING_RECEIPT_STORE_NAME);
+      const now = Date.now();
+      ids.forEach((messageId) => {
+        const key = [owner, conversation, messageId];
+        const request = store.get(key);
+        request.onsuccess = () => {
+          const current = request.result as PendingChatReceipt | undefined;
+          if (!current || receiptStatusRank(current.status) < receiptStatusRank(status)) {
+            store.put({
+              ownerUserId: owner,
+              chatId: conversation,
+              messageId,
+              status,
+              createdAt: current?.createdAt ?? now,
+            } satisfies PendingChatReceipt);
+          }
+        };
+        request.onerror = () => transaction.abort();
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db?.close();
+  }
+}
+
+/** Read a bounded, oldest first batch so reconnect recovery uses bounded memory. */
+export async function getPendingChatReceipts(
+  ownerUserId: string,
+  status: PendingChatReceiptStatus,
+  limit = 200,
+): Promise<PendingChatReceipt[]> {
+  const owner = String(ownerUserId || "").trim();
+  if (!owner) return [];
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openChatDatabase();
+    return await new Promise<PendingChatReceipt[]>((resolve, reject) => {
+      const transaction = db!.transaction(PENDING_RECEIPT_STORE_NAME, "readonly");
+      const index = transaction.objectStore(PENDING_RECEIPT_STORE_NAME).index("byOwnerStatusCreatedAt");
+      const range = IDBKeyRange.bound([owner, status, 0], [owner, status, Number.MAX_SAFE_INTEGER]);
+      const request = index.getAll(range, Math.max(1, Math.min(limit, 500)));
+      request.onsuccess = () => resolve(request.result as PendingChatReceipt[]);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db?.close();
+  }
+}
+
+/** Delete only receipt states covered by the persisted server acknowledgement. */
+export async function deletePendingChatReceipts(
+  ownerUserId: string,
+  chatId: string,
+  messageIds: string[],
+  acknowledgedStatus: PendingChatReceiptStatus,
+): Promise<void> {
+  const owner = String(ownerUserId || "").trim();
+  const conversation = String(chatId || "").trim();
+  const ids = Array.from(new Set(messageIds.map((id) => String(id || "").trim()).filter(Boolean)));
+  if (!owner || !conversation || ids.length === 0) return;
+
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openChatDatabase();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db!.transaction(PENDING_RECEIPT_STORE_NAME, "readwrite");
+      const store = transaction.objectStore(PENDING_RECEIPT_STORE_NAME);
+      ids.forEach((messageId) => {
+        const key = [owner, conversation, messageId];
+        const request = store.get(key);
+        request.onsuccess = () => {
+          const current = request.result as PendingChatReceipt | undefined;
+          if (current && receiptStatusRank(current.status) <= receiptStatusRank(acknowledgedStatus)) {
+            store.delete(key);
+          }
+        };
+        request.onerror = () => transaction.abort();
+      });
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error);
+    });
+  } finally {
+    db?.close();
+  }
 }
 
 export async function getPendingChatSend(
