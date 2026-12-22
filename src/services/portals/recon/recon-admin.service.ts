@@ -11,6 +11,7 @@ import type {
   ReconFileType,
   ReconLock,
   ReconManualVerify,
+  ReconBankDeposit,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
   ReconManualEntry,
@@ -211,8 +212,13 @@ export class ReconAdminService {
     return Array.isArray(response.data) ? response.data : [];
   }
 
-  async saveReconManualVerify(fileTypeId: number, recordKey: string, days: number, remarks: string, isVerified: boolean): Promise<string> {
-    const response = await this.http.post<null>(RECON_API_PATHS.saveReconManualVerify, { fileTypeId, recordKey, days, remarks, isVerified });
+  async getReconVerifyBankDeposits(fileTypeId: number, recordKey: string, days: number): Promise<ReconBankDeposit[]> {
+    const response = await this.http.get<ReconBankDeposit[]>(RECON_API_PATHS.getReconVerifyBankDeposits, { fileTypeId, recordKey, days });
+    return response.data ?? [];
+  }
+
+  async saveReconManualVerify(fileTypeId: number, recordKey: string, days: number, remarks: string, isVerified: boolean, links: ReconManualVerify[] = [], bankIds: number[] = [], amount: number | null = null): Promise<string> {
+    const response = await this.http.post<null>(RECON_API_PATHS.saveReconManualVerify, { fileTypeId, recordKey, days, remarks, isVerified, links, bankIds, amount });
     return response.message;
   }
 

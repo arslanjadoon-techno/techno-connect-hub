@@ -388,6 +388,7 @@ export const RECON_API_PATHS = {
   getReconLocks: "/api/recon/GetReconLocks",
   saveReconLock: "/api/recon/SaveReconLock",
   getReconManualVerifyMatch: "/api/recon/GetReconManualVerifyMatch",
+  getReconVerifyBankDeposits: "/api/recon/GetReconVerifyBankDeposits",
   saveReconManualVerify: "/api/recon/SaveReconManualVerify",
   addMapping: "/api/recon/AddMapping",
   uploadMappings: "/api/recon/UploadMappings",

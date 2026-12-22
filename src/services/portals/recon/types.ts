@@ -306,6 +306,13 @@ export interface ReconManualVerify {
   amount?: number | null;
 }
 
+export interface ReconBankDeposit {
+  id: number;
+  account?: string | null;
+  postedDate?: string | null;
+  credit?: number | null;
+}
+
 export interface ReconLock {
   id?: number;
   fieldTypeId: number;
