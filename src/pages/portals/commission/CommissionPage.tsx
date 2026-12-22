@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { FilterReset } from "@/components/filter-reset";
 import { exportToExcel } from "@/lib/excel-export";
+import { businessDateOfSnapshot, latestBusinessDate, snapshotDateFor } from "@/lib/businessDate";
 import {
   commissionService,
   type CommissionRow,
@@ -147,22 +148,13 @@ const getTodayDate = (): string => {
   return `${year}-${month}-${day}`;
 };
 
-// Adds days to a "YYYY-MM-DD" date. Works in UTC on the date parts only, so the browser timezone never shifts the day.
-const addDaysToDate = (ymd: string, days: number): string => {
-  const [y, m, d] = ymd.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-};
-
-// Daily Commission: the backend saves a day's commission under the NEXT date (the files uploaded today hold
-// yesterday's sales). The page works with the sales date; this is the only place the one-day offset is applied.
-const DAILY_DATE_OFFSET = 1;
-const dailyStoredDate = (salesDate: string): string => addDaysToDate(salesDate, DAILY_DATE_OFFSET);
-
-// Moves a row returned by the daily API from its stored date to its sales date, so every date shown matches the picker
+// Daily Commission dates: the page always works with the business (sales) date in Houston time.
+// A row from the daily API carries its snapshot date (created_at); it is moved to its business date
+// once, right after loading, so every view shows the same snapshot under the same date.
 const toSalesDateRow = (row: Row): Row => {
   if (!row.year || !row.month || !row.day) return row;
   const stored = `${row.year}-${String(row.month).padStart(2, "0")}-${String(row.day).padStart(2, "0")}`;
-  const [year, month, day] = addDaysToDate(stored, -DAILY_DATE_OFFSET).split("-").map(Number);
+  const [year, month, day] = businessDateOfSnapshot(stored).split("-").map(Number);
   return { ...row, year, month, day };
 };
 
@@ -183,7 +175,7 @@ async function fetchEligibleDailyRows(params: {
   market?: string;
   search?: string;
 }): Promise<Row[]> {
-  const stored = dailyStoredDate(params.salesDate);
+  const stored = snapshotDateFor(params.salesDate);
   const all: Row[] = [];
   for (let page = 1; ; page++) {
     const res = await commissionService.getDailyCommission({
@@ -268,10 +260,12 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const [userLoading, setUserLoading] = useState<boolean>(true);
 
   // Filter states: date & market (defaults to today's date)
-  // Daily summary (manager/admin) opens on yesterday's sales date; legacy pages and employee dashboards keep today
+  // Views that read Daily Commission snapshots: the daily manager summary and My Commission (which always reads
+  // the daily API). They open on the latest business date (yesterday in Houston); the legacy manager page keeps today.
+  const usesDailyData = isDaily || !userAuthInfo.isManagerOrAdmin;
   const DEFAULT_DATE = useMemo(
-    () => (isDaily && userAuthInfo.isManagerOrAdmin ? addDaysToDate(getTodayDate(), -1) : getTodayDate()),
-    [isDaily, userAuthInfo.isManagerOrAdmin],
+    () => (usesDailyData ? latestBusinessDate() : getTodayDate()),
+    [usesDailyData],
   );
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DATE);
   const [selectedMarket, setSelectedMarket] = useState<string>("all");
@@ -401,7 +395,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         pageSize: 10000,
         search: ntidToFetch,
       });
-      setUserRows(Array.isArray(res.data) ? (res.data as CommissionRow[]) : []);
+      // Same business date as the manager view: each snapshot is shown one day before its created_at date
+      setUserRows(Array.isArray(res.data) ? (res.data as CommissionRow[]).map(toSalesDateRow) : []);
     } catch (error) {
       console.error("Error fetching user commission:", error);
       setUserRows([]);
@@ -741,7 +736,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
                 onClick={resetFilters}
                 className="h-8 text-xs px-2 text-muted-foreground hover:text-foreground"
               >
-                Today
+                Latest
               </Button>
             )}
             <Button
