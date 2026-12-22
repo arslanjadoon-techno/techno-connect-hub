@@ -299,6 +299,13 @@ export interface ReconDashboard {
   storeRows: ReconDashboardRow[];
 }
 
+export interface ReconManualVerify {
+  sourceId?: number | null;
+  storeCode?: string | null;
+  salesDate?: string | null;
+  amount?: number | null;
+}
+
 export interface ReconLock {
   id?: number;
   fieldTypeId: number;

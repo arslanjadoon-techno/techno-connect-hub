@@ -387,6 +387,8 @@ export const RECON_API_PATHS = {
   saveReconSetting: "/api/recon/SaveReconSetting",
   getReconLocks: "/api/recon/GetReconLocks",
   saveReconLock: "/api/recon/SaveReconLock",
+  getReconManualVerifyMatch: "/api/recon/GetReconManualVerifyMatch",
+  saveReconManualVerify: "/api/recon/SaveReconManualVerify",
   addMapping: "/api/recon/AddMapping",
   uploadMappings: "/api/recon/UploadMappings",
   countFileData: "/api/recon/CountFileData",

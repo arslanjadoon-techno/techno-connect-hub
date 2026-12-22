@@ -10,6 +10,7 @@ import type {
   ReconDashboard,
   ReconFileType,
   ReconLock,
+  ReconManualVerify,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
   ReconManualEntry,
@@ -203,6 +204,16 @@ export class ReconAdminService {
   async saveReconLock(request: ReconLock): Promise<ReconLock> {
     const response = await this.http.post<ReconLock>(RECON_API_PATHS.saveReconLock, request);
     return response.data as ReconLock;
+  }
+
+  async getReconManualVerifyMatch(fileTypeId: number, recordKey: string, days: number): Promise<ReconManualVerify[]> {
+    const response = await this.http.get<ReconManualVerify[]>(RECON_API_PATHS.getReconManualVerifyMatch, { fileTypeId, recordKey, days });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async saveReconManualVerify(fileTypeId: number, recordKey: string, days: number, remarks: string, isVerified: boolean): Promise<string> {
+    const response = await this.http.post<null>(RECON_API_PATHS.saveReconManualVerify, { fileTypeId, recordKey, days, remarks, isVerified });
+    return response.message;
   }
 
   async getLatestSalesDate(): Promise<string | null> {
