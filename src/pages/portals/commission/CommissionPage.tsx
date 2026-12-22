@@ -326,10 +326,14 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     }
     try {
       setUserLoading(true);
-      const data = await commissionService.getEmployeeCommission({
-        ntid: ntidToFetch,
+      const res = await commissionService.getDailyCommission({
+        fromDate: "2000-01-01",
+        toDate: "2100-12-31",
+        page: 1,
+        pageSize: 10000,
+        search: ntidToFetch,
       });
-      setUserRows(Array.isArray(data) ? data : []);
+      setUserRows(Array.isArray(res.data) ? (res.data as CommissionRow[]) : []);
     } catch (error) {
       console.error("Error fetching user commission:", error);
       setUserRows([]);
