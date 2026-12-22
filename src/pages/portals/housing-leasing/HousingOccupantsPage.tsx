@@ -414,7 +414,8 @@ export default function HousingOccupantsPage() {
     );
   }
 
-  const colCount = canWriteOccupants ? 9 : 8;
+  // House, Name, Emp ID, Email, Phone, POC, Move In, Move Out, Status, Remarks (+ Actions)
+  const colCount = canWriteOccupants ? 11 : 10;
 
   return (
     <div className="w-full max-w-7xl space-y-4 animate-fade-in pb-8">
@@ -637,12 +638,13 @@ export default function HousingOccupantsPage() {
             </p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1020px] text-sm">
+              <table className="w-full min-w-[1180px] text-sm">
                 <thead>
                   <tr className="border-b text-left text-xs font-semibold text-muted-foreground">
                     <th className="whitespace-nowrap px-3 py-2">House</th>
                     <th className="px-3 py-2">Name</th>
                     <th className="px-3 py-2">Emp ID</th>
+                    <th className="px-3 py-2">Email</th>
                     <th className="whitespace-nowrap px-3 py-2">Phone Number</th>
                     <th className="px-3 py-2">POC</th>
                     <th className="whitespace-nowrap px-3 py-2">Move In</th>
@@ -663,11 +665,11 @@ export default function HousingOccupantsPage() {
                             {unitNameById.get(o.unitId) ?? `Unit ${o.unitId}`}
                           </td>
                           <td className="px-3 py-2">
-                            <div>{o.employeeName ?? `User #${o.userId}`}</div>
-                            <div className="text-xs text-muted-foreground">{o.employeeEmail}</div>
+                            {o.employeeName ?? `User #${o.userId}`}
                           </td>
                           <td className="px-3 py-2">{o.userId}</td>
-                          <td className="whitespace-nowrap px-3 py-2">{o.employeePhone ?? "—"}</td>
+                          <td className="px-3 py-2">{o.employeeEmail?.trim() || "—"}</td>
+                          <td className="whitespace-nowrap px-3 py-2">{o.employeePhone?.trim() || "—"}</td>
                           <td className="px-3 py-2">
                             <span className="text-sm">{o.pointOfContactName ?? ""}</span>
                           </td>

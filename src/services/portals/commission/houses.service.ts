@@ -18,6 +18,7 @@ export class HousesService {
   }
 
   add(payload: {
+    number?: string;
     name: string;
     address: string;
     email: string;
@@ -31,6 +32,7 @@ export class HousesService {
 
   update(payload: {
     id: number;
+    number?: string;
     name: string;
     address: string;
     email: string;

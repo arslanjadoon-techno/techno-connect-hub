@@ -55,11 +55,12 @@ export default function BulkUploadUtilitiesPage() {
     <div className="animate-fade-in pb-8">
       <BulkUploadCard
         title="Upload Utilities Excel File"
+        keyLabel="Code"
         canUpload={Boolean(utilityType)}
         onUpload={(file) => housingLeasingService.bulkUploadHousingUtilities(file, utilityType)}
         controls={
           <Select value={utilityType} onValueChange={setUtilityType}>
-            <SelectTrigger className="h-11 w-64">
+            <SelectTrigger className="h-11 w-full sm:flex-1">
               <SelectValue placeholder="Select Utility Type" />
             </SelectTrigger>
             <SelectContent>
@@ -72,11 +73,14 @@ export default function BulkUploadUtilitiesPage() {
           </Select>
         }
         extraAction={
-          utilityType ? (
-            <Button variant="outline" className="h-11" onClick={() => downloadTemplate(utilityType)}>
-              <Download className="mr-1.5 h-4 w-4" /> Download Template
-            </Button>
-          ) : undefined
+          <Button
+            variant="outline"
+            className="h-11 shrink-0 sm:w-52"
+            disabled={!utilityType}
+            onClick={() => downloadTemplate(utilityType)}
+          >
+            <Download className="mr-1.5 h-4 w-4" /> Download Template
+          </Button>
         }
       />
     </div>
