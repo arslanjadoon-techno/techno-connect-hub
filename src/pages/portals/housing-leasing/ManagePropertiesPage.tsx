@@ -11,8 +11,29 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DataTable, type Column } from "@/components/data-table";
-import { Home, Plus, Loader2, Pencil, Trash2 } from "lucide-react";
+import { Home, Plus, Loader2, Pencil, Trash2, FileUp, Download } from "lucide-react";
 import { toast } from "sonner";
+import * as XLSX from "xlsx";
+import { saveAs } from "file-saver";
+import { housingLeasingService } from "@/services/portals/housing-leasing";
+import BulkUploadCard from "./components/BulkUploadCard";
+
+// Must match HouseImportExcelTemplate (Enums/HousingLeaseEnums.cs).
+const HOUSE_IMPORT_COLUMNS = ["CODE", "Address", "Phone", "State", "Market", "District"];
+
+function downloadHouseImportTemplate() {
+  const worksheet = XLSX.utils.aoa_to_sheet([HOUSE_IMPORT_COLUMNS]);
+  worksheet["!cols"] = HOUSE_IMPORT_COLUMNS.map((h) => ({ wch: h === "Address" ? 40 : 16 }));
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, worksheet, "Houses");
+  const buffer = XLSX.write(workbook, { bookType: "xlsx", type: "array" });
+  saveAs(
+    new Blob([buffer], {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }),
+    "Housing_Template_Import_Houses.xlsx",
+  );
+}
 import { StatesApi } from "@/lib/api/client";
 import { housesService } from "@/services/portals/commission";
 import { HouseForm, type House, type State } from "@/pages/portals/commission/house-form";
@@ -39,6 +60,7 @@ export default function ManagePropertiesPage() {
   const [editing, setEditing] = useState<House | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
@@ -87,6 +109,7 @@ export default function ManagePropertiesPage() {
   };
 
   const handleSave = async (formData: {
+    number: string;
     address: string;
     phone: string;
     stateId: number;
@@ -98,6 +121,7 @@ export default function ManagePropertiesPage() {
       const res = editing
         ? await housesService.update({
             id: editing.id,
+            number: formData.number,
             name: formData.address,
             address: formData.address,
             email: "",
@@ -107,6 +131,7 @@ export default function ManagePropertiesPage() {
             marketId: formData.marketId,
           })
         : await housesService.add({
+            number: formData.number,
             name: formData.address,
             address: formData.address,
             email: "",
@@ -236,9 +261,14 @@ export default function ManagePropertiesPage() {
           </div>
         </div>
         {canWrite && (
-          <Button size="sm" onClick={openAdd}>
-            <Plus className="mr-1.5 h-4 w-4" /> Add Property
-          </Button>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
+              <FileUp className="mr-1.5 h-4 w-4" /> Import Houses
+            </Button>
+            <Button size="sm" onClick={openAdd}>
+              <Plus className="mr-1.5 h-4 w-4" /> Add Property
+            </Button>
+          </div>
         )}
       </div>
 
@@ -286,6 +316,32 @@ export default function ManagePropertiesPage() {
           </DialogHeader>
           <HouseForm initial={editing} states={states} isSaving={saving} onSave={handleSave} />
           <DialogFooter />
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={importOpen} onOpenChange={setImportOpen}>
+        <DialogContent className="max-w-2xl" onCloseAutoFocus={(e) => e.preventDefault()}>
+          <DialogHeader>
+            <DialogTitle>Import Houses from Excel</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            One row per house. A CODE that already exists updates that house; a new CODE creates
+            one. Market, District and State must match names in Market Structure (State can be left
+            blank if the market already has one).
+          </p>
+          <BulkUploadCard
+            bare
+            title=""
+            keyLabel="Code"
+            canUpload
+            onUpload={(file) => housingLeasingService.importHouses(file)}
+            onUploaded={fetchData}
+            extraAction={
+              <Button variant="outline" className="h-11" onClick={downloadHouseImportTemplate}>
+                <Download className="mr-1.5 h-4 w-4" /> Download Template
+              </Button>
+            }
+          />
         </DialogContent>
       </Dialog>
     </div>

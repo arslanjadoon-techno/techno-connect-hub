@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
 import { AdminGuard, CrudPage } from "@/components/crud-page";
 import { Button } from "@/components/ui/button";
@@ -247,6 +247,7 @@ export default function HousesPage() {
   const handleSave = async (
     initial: House | null,
     formData: {
+      number: string;
       address: string;
       phone: string;
       stateId: number;
@@ -260,7 +261,8 @@ export default function HousesPage() {
       if (initial) {
         const res = await housesService.update({
           id: initial.id,
-          name: formData.address,
+          number: formData.number,
+            name: formData.address,
           address: formData.address,
           email: "",
           phone: formData.phone,
@@ -284,7 +286,8 @@ export default function HousesPage() {
         }
       } else {
         const res = await housesService.add({
-          name: formData.address,
+          number: formData.number,
+            name: formData.address,
           address: formData.address,
           email: "",
           phone: formData.phone,
@@ -529,7 +532,7 @@ export default function HousesPage() {
             columns={[
               {
                 key: "number",
-                header: "Number",
+                header: "Code",
                 accessor: (s) => (
                   <div className="py-2 text-left font-mono font-medium text-xs">{s.number}</div>
                 ),

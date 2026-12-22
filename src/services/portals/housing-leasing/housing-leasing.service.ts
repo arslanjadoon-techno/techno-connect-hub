@@ -1,4 +1,6 @@
 import {
+  API_BASE_URL,
+  HOUSE_API_PATHS,
   HOUSING_LEASING_API_BASE_URL,
   HOUSING_LEASING_API_PATHS,
   HOUSING_LEASING_UPLOAD_API_BASE_URL,
@@ -68,19 +70,29 @@ export class HousingLeasingService {
     path: string,
     formData: FormData,
     query?: Record<string, string | number | undefined | null>,
+    baseUrl: string = this.baseUrl,
   ): Promise<T> {
     const q = query ? this.buildQuery(query) : "";
-    const res = await fetch(`${this.baseUrl}${path}${q}`, {
+    const res = await fetch(`${baseUrl}${path}${q}`, {
       method: "POST",
       headers: this.authHeaders(),
       body: formData,
     });
 
+    const text = await res.text();
     if (!res.ok) {
-      throw new Error(`Upload failed (${res.status}: ${res.statusText})`);
+      // Surface the API's own reason (e.g. "Could not find header row containing 'CODE'")
+      // instead of only the status code.
+      let reason = text;
+      try {
+        const parsed = JSON.parse(text);
+        reason = parsed?.message ?? parsed?.Message ?? parsed?.title ?? text;
+      } catch {
+        /* plain-text body */
+      }
+      throw new Error(reason?.trim() || `Upload failed (${res.status}: ${res.statusText})`);
     }
 
-    const text = await res.text();
     if (!text) return undefined as T;
     try {
       return JSON.parse(text) as T;
@@ -419,6 +431,21 @@ export class HousingLeasingService {
       { year, month },
     );
     return result && typeof result === "object" ? result : {};
+  }
+
+  /** Import houses (CODE, Address, Phone, State, Market, District) into the House registry. */
+  async importHouses(file: File): Promise<Record<string, string>> {
+    const formData = new FormData();
+    formData.append("file", file);
+    // /api/houses/* is served from the main API (same as housesService), which
+    // may differ from the housing-leasing base URL.
+    const result = await this.uploadFile<{ data?: Record<string, string> }>(
+      HOUSE_API_PATHS.importHouses,
+      formData,
+      undefined,
+      API_BASE_URL,
+    );
+    return result?.data && typeof result.data === "object" ? result.data : {};
   }
 
   async bulkUploadLeaseDetails(file: File, category: string): Promise<Record<string, string>> {

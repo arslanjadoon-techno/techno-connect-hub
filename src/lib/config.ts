@@ -89,6 +89,7 @@ export const HOUSE_API_PATHS = {
   addHouse: "/api/houses/add",
   updateHouse: "/api/houses/update",
   deleteHouse: (id: string | number) => `/api/houses/delete/${id}`,
+  importHouses: "/api/houses/import",
 } as const;
 
 export const EXTERNAL_TEAM_API_PATHS = {
