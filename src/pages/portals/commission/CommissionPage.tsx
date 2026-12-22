@@ -147,8 +147,58 @@ const getTodayDate = (): string => {
   return `${year}-${month}-${day}`;
 };
 
+// Adds days to a "YYYY-MM-DD" date. Works in UTC on the date parts only, so the browser timezone never shifts the day.
+const addDaysToDate = (ymd: string, days: number): string => {
+  const [y, m, d] = ymd.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+};
+
+// Daily Commission: the backend saves a day's commission under the NEXT date (the files uploaded today hold
+// yesterday's sales). The page works with the sales date; this is the only place the one-day offset is applied.
+const DAILY_DATE_OFFSET = 1;
+const dailyStoredDate = (salesDate: string): string => addDaysToDate(salesDate, DAILY_DATE_OFFSET);
+
+// Moves a row returned by the daily API from its stored date to its sales date, so every date shown matches the picker
+const toSalesDateRow = (row: Row): Row => {
+  if (!row.year || !row.month || !row.day) return row;
+  const stored = `${row.year}-${String(row.month).padStart(2, "0")}-${String(row.day).padStart(2, "0")}`;
+  const [year, month, day] = addDaysToDate(stored, -DAILY_DATE_OFFSET).split("-").map(Number);
+  return { ...row, year, month, day };
+};
+
 // "legacy" = old commission API, "daily" = dailyCommission (view based) API
 type CommissionSource = "legacy" | "daily";
+
+// Daily summary shows only eligible employees: Eligible is "Yes" / "YES" / "No" from v_final_summary.
+// No, null, blank or a missing value is not eligible. Display filter only - amounts are not changed.
+const isEligible = (row: Row): boolean =>
+  String((row as Record<string, unknown>).eligible ?? "").trim().toLowerCase() === "yes";
+
+// Daily API page size large enough for one day of every market (about 1,000 rows)
+const DAILY_FETCH_SIZE = 5000;
+
+// Loads every summary row of one sales date (all pages), keeps the eligible ones and dates them by sales date
+async function fetchEligibleDailyRows(params: {
+  salesDate: string;
+  market?: string;
+  search?: string;
+}): Promise<Row[]> {
+  const stored = dailyStoredDate(params.salesDate);
+  const all: Row[] = [];
+  for (let page = 1; ; page++) {
+    const res = await commissionService.getDailyCommission({
+      fromDate: stored,
+      toDate: stored,
+      market: params.market,
+      search: params.search,
+      page,
+      pageSize: DAILY_FETCH_SIZE,
+    });
+    all.push(...(res.data as Row[]));
+    if (res.data.length < DAILY_FETCH_SIZE || all.length >= res.totalRecords) break;
+  }
+  return all.filter(isEligible).map(toSalesDateRow);
+}
 
 export default function CommissionPage({ source = "legacy" }: { source?: CommissionSource }) {
   const isDaily = source === "daily";
@@ -218,7 +268,11 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const [userLoading, setUserLoading] = useState<boolean>(true);
 
   // Filter states: date & market (defaults to today's date)
-  const DEFAULT_DATE = useMemo(() => getTodayDate(), []);
+  // Daily summary (manager/admin) opens on yesterday's sales date; legacy pages and employee dashboards keep today
+  const DEFAULT_DATE = useMemo(
+    () => (isDaily && userAuthInfo.isManagerOrAdmin ? addDaysToDate(getTodayDate(), -1) : getTodayDate()),
+    [isDaily, userAuthInfo.isManagerOrAdmin],
+  );
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DATE);
   const [selectedMarket, setSelectedMarket] = useState<string>("all");
 
@@ -271,28 +325,40 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     };
   }, [isManagerOrAdmin]);
 
+  // Daily loads the whole day once and pages on the client, so page / size changes do not refetch it
+  const fetchPage = isDaily ? 1 : page;
+  const fetchPageSize = isDaily ? 0 : pageSize;
+
   // Fetch paginated commission data for Manager/Admin
   const fetchManagerCommissionData = useCallback(async () => {
     if (!selectedDate || !isManagerOrAdmin) return;
     try {
       setLoading(true);
-      // Daily: while searching, load every match once; the table pages through them itself
-      const res = isDaily
-        ? await commissionService.getDailyCommission({
-            fromDate: selectedDate,
-            toDate: selectedDate,
-            page: searchTerm ? 1 : page,
-            pageSize: searchTerm ? 5000 : pageSize,
-            market: selectedMarket !== "all" ? selectedMarket : undefined,
-            search: searchTerm || undefined,
-          })
-        : await commissionService.getAllEmployeeCommissionMarketWiseWithPagination({
-            fromDate: selectedDate,
-            toDate: selectedDate,
-            page,
-            pageSize,
-            market: selectedMarket !== "all" ? selectedMarket : undefined,
-          });
+      // Daily: every row of the date / market / search is loaded, only Eligible = Yes is kept,
+      // and the table pages through those rows; total records count the eligible rows
+      if (isDaily) {
+        const eligibleRows = await fetchEligibleDailyRows({
+          salesDate: selectedDate,
+          market: selectedMarket !== "all" ? selectedMarket : undefined,
+          search: searchTerm || undefined,
+        });
+        setRows(eligibleRows);
+        setPaginationInfo({
+          totalRecords: eligibleRows.length,
+          totalPages: Math.max(1, Math.ceil(eligibleRows.length / pageSize)),
+          hasPreviousPage: false,
+          hasNextPage: false,
+        });
+        return;
+      }
+
+      const res = await commissionService.getAllEmployeeCommissionMarketWiseWithPagination({
+        fromDate: selectedDate,
+        toDate: selectedDate,
+        page: fetchPage,
+        pageSize: fetchPageSize,
+        market: selectedMarket !== "all" ? selectedMarket : undefined,
+      });
 
       setRows(res.data);
       setPaginationInfo({
@@ -313,7 +379,9 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     } finally {
       setLoading(false);
     }
-  }, [selectedDate, selectedMarket, page, pageSize, searchTerm, isManagerOrAdmin, isDaily]);
+    // pageSize is read only for the daily page count, which the table recomputes itself
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedDate, selectedMarket, fetchPage, fetchPageSize, searchTerm, isManagerOrAdmin, isDaily]);
 
   // Fetch single employee commission data for standard User by their NTID (without OTP)
   const fetchUserCommissionData = useCallback(async () => {
@@ -351,63 +419,51 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const onExport = async () => {
     try {
       setExporting(true);
-      const res = await commissionService.getDailyCommission({
-        fromDate: selectedDate,
-        toDate: selectedDate,
-        page: 1,
-        pageSize: Math.max(paginationInfo.totalRecords, 1),
+      // Same rows as the summary: every eligible employee of the date and market
+      const eligibleRows = await fetchEligibleDailyRows({
+        salesDate: selectedDate,
         market: selectedMarket !== "all" ? selectedMarket : undefined,
       });
-      const data = res.data.map((r) => {
+      // Every column of the Detailed Overview, in the same order; amounts stay numbers so Excel can sum them
+      const columns: { key: string; header: string; field: string }[] = [
+        { key: "market", header: "Market", field: "market" },
+        { key: "ntid", header: "NTID", field: "ntid" },
+        { key: "name", header: "Employee Name", field: "employee_Name" },
+        { key: "eligible", header: "Eligible", field: "eligible" },
+        { key: "commission", header: "Commission", field: "commission" },
+        { key: "totalBox", header: "Total Box", field: "total_Box" },
+        { key: "boxCommission", header: "Box Commission", field: "box_Commission" },
+        { key: "accSales", header: "Acc Sales", field: "acc_Sales" },
+        { key: "accCommission", header: "Acc Commission", field: "acc_Commission" },
+        { key: "retention95", header: "95 Day Retention", field: "retention_95" },
+        { key: "bridge", header: "Activation Retention Bridge", field: "activation_Bridge" },
+        { key: "vasCommission", header: "VAS Commission", field: "vaS_Commission" },
+        ...MRC_KEYS.map((k) => ({ key: `mrc${k}`, header: `${k} MRC`, field: `mrc_${k}` })),
+        { key: "promo10", header: "PROMO10", field: "promo10" },
+        { key: "web40", header: "40L1WEB", field: "web_40L1" },
+        ...WEB_KEYS.map((w) => ({
+          key: `upg${w.k}`,
+          header: `Upg ${w.label}`,
+          field: w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`,
+        })),
+        { key: "hsi", header: "HSI", field: "hsi" },
+        { key: "hsiCommission", header: "HSI Commission", field: "hsI_Commission" },
+        { key: "promo10Commission", header: "PROMO10 Commission", field: "promo10_Commission" },
+        { key: "writeUps", header: "Write-Ups Chargebacks", field: "write_Ups" },
+        { key: "otherSpiff", header: "Other Spiff", field: "other_Spiff" },
+        { key: "contest", header: "Contest", field: "contest" },
+        { key: "finalCommission", header: "Final Commission After Deduction", field: "final_Commission" },
+      ];
+      const data = eligibleRows.map((r) => {
         const row = r as Row & Record<string, unknown>;
-        return {
-          date: selectedDate,
-          market: row.market,
-          ntid: row.ntid,
-          name: row.employee_Name,
-          eligible: row.eligible,
-          commission: row.commission,
-          totalBox: row.total_Box,
-          boxCommission: row.box_Commission,
-          accSales: row.acc_Sales,
-          accCommission: row.acc_Commission,
-          vasCommission: row.vaS_Commission,
-          hsi: row.hsi,
-          hsiCommission: row.hsI_Commission,
-        };
+        const out: Record<string, unknown> = { date: selectedDate };
+        for (const c of columns) out[c.key] = row[c.field] ?? "";
+        return out;
       });
       exportToExcel(
         data,
-        [
-          "date",
-          "market",
-          "ntid",
-          "name",
-          "eligible",
-          "commission",
-          "totalBox",
-          "boxCommission",
-          "accSales",
-          "accCommission",
-          "vasCommission",
-          "hsi",
-          "hsiCommission",
-        ],
-        {
-          date: "Date",
-          market: "Market",
-          ntid: "NTID",
-          name: "Employee Name",
-          eligible: "Eligible",
-          commission: "Commission",
-          totalBox: "Total Box",
-          boxCommission: "Box Commission",
-          accSales: "Acc Sales",
-          accCommission: "Acc Commission",
-          vasCommission: "VAS Commission",
-          hsi: "HSI",
-          hsiCommission: "HSI Commission",
-        },
+        ["date", ...columns.map((c) => c.key)],
+        { date: "Date", ...Object.fromEntries(columns.map((c) => [c.key, c.header])) },
         { sheetName: "Commission", fileName: `Commission_${selectedDate}` },
       );
     } catch (error) {
@@ -428,8 +484,14 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     setPage(1);
   };
 
-  const summary = useSortable(rows);
-  const detail = useSortable(rows);
+  // Daily (not searching): the current page of the eligible rows, like a server page;
+  // while searching the table gets every match and pages through them itself
+  const pageRows = useMemo(
+    () => (isDaily && !searchTerm ? rows.slice((page - 1) * pageSize, page * pageSize) : rows),
+    [isDaily, searchTerm, rows, page, pageSize],
+  );
+  const summary = useSortable(pageRows);
+  const detail = useSortable(pageRows);
 
   const formatCurrency = (val: number | null | undefined): string => {
     return `$${(val ?? 0).toFixed(2)}`;
@@ -517,7 +579,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
     ...(isDaily
       ? [
-          { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r: Row) => formatCurrency(r.write_Ups_Chargebacks) },
+          // Daily API sends write_Ups (the legacy API used write_Ups_Chargebacks)
+          { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r: Row) => money(r, "write_Ups") || "$0.00" },
           { key: "spiff", header: "OTHER SPIFF", accessor: (r: Row) => formatCurrency(r.other_Spiff) },
           { key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) },
         ]
@@ -1036,7 +1099,12 @@ function UserCommissionDashboard({
     },
     {
       label: "Final After Deduction",
-      value: formatCurrency(row.final_Commission_After_Deduction ?? row.commission),
+      // legacy API: final_Commission_After_Deduction, daily API: final_Commission
+      value: formatCurrency(
+        row.final_Commission_After_Deduction ??
+          ((row as Record<string, unknown>).final_Commission as number | undefined) ??
+          row.commission,
+      ),
       icon: TrendingUp,
     },
     { label: "Total Boxes Sold", value: String(row.total_Box ?? 0), icon: Boxes },

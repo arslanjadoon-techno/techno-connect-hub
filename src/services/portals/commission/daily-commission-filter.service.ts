@@ -65,10 +65,12 @@ export interface CommissionUpload {
   deleted?: number | null;
   fromDate?: string | null;
   toDate?: string | null;
-  /* Adjustment uploaders: row validation counts */
+  /* Adjustment uploaders: row counts and total of the active upload */
   acceptedRows?: number;
   rejectedRows?: number;
   totalAmount?: number;
+  fileName?: string | null;
+  uploadedAt?: string | null;
   /* Set when upload succeeds but commission recalculation fails afterward */
   recalculationError?: string | null;
 }
