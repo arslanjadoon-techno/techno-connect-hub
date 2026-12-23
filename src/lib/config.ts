@@ -164,6 +164,8 @@ export const DAILY_COMMISSION_FILTER_API_PATHS = {
     `/api/DailyCommission/GetDailyCommissionColumnValues/${encodeURIComponent(column)}`,
   getDailyCommissionUploads: "/api/DailyCommission/GetDailyCommissionUploads",
   dailyCommissionUpload: (type: string) => `/api/DailyCommission/DailyCommissionUpload/${type}`,
+  getDailyCommissionAffirmTransactions: (unmatchedOnly: boolean) =>
+    `/api/DailyCommission/GetDailyCommissionAffirmTransactions?unmatchedOnly=${unmatchedOnly}`,
 } as const;
 
 export const COMMISSION_ENGINE_API_PATHS = {

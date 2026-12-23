@@ -17,6 +17,9 @@ export interface CommissionRow {
   hsi: number;
   write_Ups_Chargebacks: number;
   other_Spiff?: number;
+  // Daily API: null on snapshots saved before Affirm was added
+  affirm_Count?: number | null;
+  affirm_Commission?: number | null;
   final_Commission_After_Deduction: number;
   eligible?: unknown;
   // Dynamic MRC fields

@@ -451,6 +451,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         { key: "writeUps", header: "Write-Ups Chargebacks", field: "write_Ups" },
         { key: "otherSpiff", header: "Other Spiff", field: "other_Spiff" },
         { key: "contest", header: "Contest", field: "contest" },
+        { key: "affirmCount", header: "Affirm Count", field: "affirm_Count" },
+        { key: "affirmCommission", header: "Affirm Commission", field: "affirm_Commission" },
         { key: "finalCommission", header: "Final Commission After Deduction", field: "final_Commission" },
       ];
       const data = eligibleRows.map((r) => {
@@ -581,6 +583,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           // Daily API sends write_Ups (the legacy API used write_Ups_Chargebacks)
           { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r: Row) => money(r, "write_Ups") || "$0.00" },
           { key: "spiff", header: "OTHER SPIFF", accessor: (r: Row) => formatCurrency(r.other_Spiff) },
+          // "-" on snapshots saved before Affirm was added
+          { key: "affirm", header: "AFFIRM", accessor: (r: Row) => money(r, "affirm_Commission") || "-" },
           { key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) },
         ]
       : [{ key: "contest", header: "CONTEST", accessor: (r: Row) => formatCurrency(r.contest) }]),
@@ -684,6 +688,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "promo10Comm", header: "PROMO10 COMMISSION", accessor: (r) => money(r, "promo10_Commission") || "$0.00" },
     { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r) => money(r, "write_Ups") || "$0.00" },
     { key: "spiff", header: "OTHER SPIFF", accessor: (r) => money(r, "other_Spiff") || "$0.00" },
+    { key: "affirmCount", header: "AFFIRM COUNT", accessor: (r) => num(r, "affirm_Count") === "" ? "-" : num(r, "affirm_Count") },
+    { key: "affirmComm", header: "AFFIRM COMMISSION", accessor: (r) => money(r, "affirm_Commission") || "-" },
     { key: "contest", header: "CONTEST", accessor: (r) => money(r, "contest") || "$0.00" },
     { key: "final", header: "FINAL COMMISSION AFTER DEDUCTION", accessor: (r) => money(r, "final_Commission") || "$0.00" },
     { key: "eligible", header: "ELIGIBLE", accessor: (r) => text(r, "eligible") },
@@ -1122,6 +1128,16 @@ function UserCommissionDashboard({
     { label: "VAS Commission", value: formatCurrency(row.vaS_Commission), isCurrency: true },
     { label: "HSI Units", value: String(row.hsi ?? 0), isCurrency: false },
     { label: "HSI Commission", value: formatCurrency(row.hsI_Commission), isCurrency: true },
+    ...(row.affirm_Count !== undefined
+      ? [
+          { label: "Affirm Count", value: row.affirm_Count === null ? "—" : String(row.affirm_Count), isCurrency: false },
+          {
+            label: "Affirm Commission",
+            value: row.affirm_Commission === null || row.affirm_Commission === undefined ? "—" : formatCurrency(row.affirm_Commission),
+            isCurrency: true,
+          },
+        ]
+      : []),
     { label: "Contest Earnings", value: formatCurrency(row.contest), isCurrency: true },
     {
       label: "Write-ups / Chargebacks",
