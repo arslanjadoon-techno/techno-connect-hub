@@ -96,6 +96,11 @@ export class ReconAdminService {
     return response.message;
   }
 
+  async saveReconBankDisregard(bankIds: number[]): Promise<string> {
+    const response = await this.http.post<null>(RECON_API_PATHS.saveReconBankDisregard, bankIds);
+    return response.message;
+  }
+
   async updateFileData(fileType: number, keys: string[], values: Record<string, string>): Promise<string> {
     const response = await this.http.put<number>(RECON_API_PATHS.updateFileData, { fileType, keys, values });
     return response.message;
