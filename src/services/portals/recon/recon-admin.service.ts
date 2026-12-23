@@ -96,6 +96,11 @@ export class ReconAdminService {
     return response.message;
   }
 
+  async updateFileData(fileType: number, keys: string[], values: Record<string, string>): Promise<string> {
+    const response = await this.http.put<number>(RECON_API_PATHS.updateFileData, { fileType, keys, values });
+    return response.message;
+  }
+
   async uploadMappings(file: File, mappingTypeId: number): Promise<ApiEnvelope<ReconUploadResult>> {
     const formData = new FormData();
     formData.append("File", file);

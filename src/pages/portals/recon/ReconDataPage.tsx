@@ -291,6 +291,7 @@ const VERIFY_FIELDS: Partial<Record<ReconVendorKey, { recordKey: string; date: s
   bank: { recordKey: "id", date: "postedDate", amount: "credit" },
 };
 const BANK_SOURCE_LABELS: Record<number, string> = { 14: "Loomis", 15: "TWG", 16: "Clover", 17: "CardPoint" };
+const NON_EDITABLE_KEYS = ["market", "storeCode", "storeName", "salesDate", "verifyStatus", "id", "transactionNumber"];
 
 export default function ReconDataPage() {
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");
@@ -307,12 +308,17 @@ export default function ReconDataPage() {
   const { dateRange, setDateRange } = useReconDateRange();
   const [deleteCount, setDeleteCount] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [editRows, setEditRows] = useState<Record<string, unknown>[] | null>(null);
+  const [editValues, setEditValues] = useState<Record<string, string>>({});
+  const [editSaving, setEditSaving] = useState(false);
   const storeKey = config.columns.find((c) => c.header === "Store Code")?.key ?? "storeCode";
 
   const loadRecords = useCallback(async () => {
     if (!dateRange?.from) return;
     try {
       setLoading(true);
+      setSelectedKeys([]);
       const data = await reconAdminService.getRecords(config.path, formatApiDate(dateRange.from), formatApiDate(dateRange.to ?? dateRange.from));
       setRows(data.map((r) => ({ ...r, ...("isVerified" in r ? { verifyStatus: r.isVerified === true ? "Verified" : r.isVerified === false ? "Unverified" : "" } : {}), ...(vendorKey === "loomis" && r.businessDate ? { salesDate: loomisSalesDate(String(r.businessDate)) } : {}) })));
     } catch (error) {
@@ -433,7 +439,34 @@ export default function ReconDataPage() {
 
   const handleUndoVerify = (r: Record<string, unknown>) => saveVerify(r, false);
 
+  const editKeyOf = (r: Record<string, unknown>) => String(r[vendorKey === "cardPoint" ? "transactionNumber" : "id"] ?? "");
+  const editColumns = config.columns.filter((c) => !NON_EDITABLE_KEYS.includes(c.key));
+  const rawText = (v: unknown) => (v == null ? "" : String(v));
+
+  const openEdit = (list: Record<string, unknown>[]) => {
+    setEditRows(list);
+    setEditValues(list.length === 1 ? Object.fromEntries(editColumns.map((c) => [c.key, rawText(list[0][c.key])])) : {});
+  };
+
+  const editChanges = Object.fromEntries(Object.entries(editValues).filter(([k, v]) => (editRows?.length === 1 ? v !== rawText(editRows[0][k]) : v.trim() !== "")));
+
+  const saveEdit = async () => {
+    if (!editRows) return;
+    try {
+      setEditSaving(true);
+      toast.success(await reconAdminService.updateFileData(FILE_TYPE_IDS[vendorKey], editRows.map(editKeyOf), editChanges));
+      setEditRows(null);
+      setSelectedKeys([]);
+      await loadRecords();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save.");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const columns: Column<Record<string, unknown>>[] = [
+    ...(access.edit ? [{ key: "select", header: "", className: "w-8", accessor: (r: Record<string, unknown>) => <Checkbox checked={selectedKeys.includes(editKeyOf(r))} onCheckedChange={(c) => setSelectedKeys((p) => (c ? [...p, editKeyOf(r)] : p.filter((x) => x !== editKeyOf(r))))} /> }] : []),
     ...config.columns.map((c) => ({
       key: c.key,
       header: c.header,
@@ -445,15 +478,20 @@ export default function ReconDataPage() {
       ) : formatValue(r[c.key], c.kind) || "—"),
       sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
     })),
-    ...(verifyFields ? [{
+    ...(verifyFields || access.edit ? [{
       key: "verifyAction",
       header: "Action",
       className: "whitespace-nowrap",
-      accessor: (r: Record<string, unknown>) => r.verifyStatus === "Unverified" ? (
-        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => void openVerify(r)}>Verify</Button>
-      ) : r.isManualVerify ? (
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}>Undo</Button>
-      ) : "—",
+      accessor: (r: Record<string, unknown>) => (
+        <div className="flex gap-1">
+          {access.edit && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => openEdit([r])}>Edit</Button>}
+          {!verifyFields ? null : r.verifyStatus === "Unverified" ? (
+            <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => void openVerify(r)}>Verify</Button>
+          ) : r.isManualVerify ? (
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}>Undo</Button>
+          ) : null}
+        </div>
+      ),
     }] : []),
   ];
 
@@ -511,6 +549,7 @@ export default function ReconDataPage() {
           <Button variant="outline" size="sm" onClick={() => void loadRecords()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
+          {access.edit && selectedKeys.length > 0 && <Button variant="outline" size="sm" onClick={() => openEdit(rows.filter((r) => selectedKeys.includes(editKeyOf(r))))}>Edit selected ({selectedKeys.length})</Button>}
           {access.remove && <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
             {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
           </Button>}
@@ -567,6 +606,27 @@ export default function ReconDataPage() {
           />
         )}
       </Card>
+
+      <Dialog open={editRows != null} onOpenChange={(open) => !open && !editSaving && setEditRows(null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit {config.title}</DialogTitle>
+            <DialogDescription>{editRows?.length === 1 ? `${String(editRows[0][storeKey] ?? "—")} · ${editKeyOf(editRows[0])}` : `${editRows?.length ?? 0} rows selected. Only filled fields will change.`}</DialogDescription>
+          </DialogHeader>
+          <div className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-auto p-1">
+            {editColumns.map((c) => (
+              <label key={c.key} className="space-y-1 text-sm">
+                <span className="text-muted-foreground">{c.header}</span>
+                <Input value={editValues[c.key] ?? ""} className={cn("h-8", editChanges[c.key] !== undefined && "border-amber-500")} onChange={(e) => setEditValues((p) => ({ ...p, [c.key]: e.target.value }))} />
+              </label>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditRows(null)} disabled={editSaving}>Cancel</Button>
+            <Button onClick={() => void saveEdit()} disabled={editSaving || Object.keys(editChanges).length === 0}>{editSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={verifyRow != null} onOpenChange={(open) => !open && !verifySaving && setVerifyRow(null)}>
         <DialogContent className="sm:max-w-2xl">

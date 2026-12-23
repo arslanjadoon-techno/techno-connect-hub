@@ -394,6 +394,7 @@ export const RECON_API_PATHS = {
   uploadMappings: "/api/recon/UploadMappings",
   countFileData: "/api/recon/CountFileData",
   deleteFileData: "/api/recon/DeleteFileData",
+  updateFileData: "/api/recon/UpdateFileData",
   updateMapping: "/api/recon/UpdateMapping",
   deleteMapping: "/api/recon/DeleteMapping",
   deleteMappings: "/api/recon/DeleteMappings",
