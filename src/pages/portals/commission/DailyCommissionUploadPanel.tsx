@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { toast } from "sonner";
-import { Download, Loader2, RefreshCw, Upload } from "lucide-react";
+import { Download, List, Loader2, RefreshCw, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -9,6 +9,7 @@ import {
   type CommissionUpload,
   type CommissionUploadType,
 } from "@/services/portals/commission/daily-commission-filter.service";
+import AffirmTransactionsDialog from "./AffirmTransactionsDialog";
 
 const UPLOADS: { type: CommissionUploadType; title: string; accept: string; sheet: string }[] = [
   {
@@ -44,21 +45,28 @@ const UPLOADS: { type: CommissionUploadType; title: string; accept: string; shee
     title: "Write-Ups Chargebacks",
     accept: ".xlsx",
     sheet:
-      "'Write-Ups Chargebacks' sheet: Date, NTID, Employee Name, Market, Amount. One row per chargeback. Appends to prior uploads; recalculated with today's commission.",
+      "'Write-Ups Chargebacks' sheet: Date, NTID, Employee Name, Market, Amount. Enter each chargeback as a positive amount; it is deducted from Final Commission. Matched by NTID, Market may be blank. Replaces all old Write-Ups data",
   },
   {
     type: "other_spiff",
     title: "Other Spiff",
     accept: ".xlsx",
     sheet:
-      "'Other Spiff' sheet: Date, NTID, Employee Name, Market, Total OTHER SPIFF. One row per spiff payment. Appends to prior uploads; recalculated with today's commission.",
+      "'Other Spiff' sheet: Date, NTID, Employee Name, Market, Total OTHER SPIFF. Added to Commission. Matched by NTID, Market may be blank. Replaces all old Other Spiff data",
   },
   {
     type: "contest",
     title: "Contest",
     accept: ".xlsx",
     sheet:
-      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. One row per contest prize. Appends to prior uploads; recalculated with today's commission.",
+      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. Shown in its own column only, never added to Commission. Counted once per NTID, Market may be blank. Replaces all old Contest data",
+  },
+  {
+    type: "affirm",
+    title: "Affirm",
+    accept: ".xlsx",
+    sheet:
+      "Affirm export, one sheet: Market, StoreID, Store Name, Emp ID, Invoice #, Invoice Date, Application No, Finance Company, Invoice Amount, Approved Amount, Financed Amount, Non-Financed Amount. Each positive Financed Amount pays $3 to its NTID + Market; a negative cancels the earliest positive of the same NTID and amount. Added to Commission. Replaces all old Affirm data",
   },
 ];
 
@@ -434,8 +442,8 @@ const TEMPLATES: Record<
     sheet: "Write-Ups Chargebacks",
     rows: [
       ["Date", "NTID", "Employee Name", "Market", "Amount"],
-      ["11/1/2026", "ABC12345", "Demo User One", "ARIZONA", -50.00],
-      ["11/2/2026", "XYZ67890", "Demo User Two", "DALLAS", -25.00],
+      ["11/1/2026", "ABC12345", "Demo User One", "ARIZONA", 50.00],
+      ["11/2/2026", "XYZ67890", "Demo User Two", "", 25.00],
     ],
   },
   other_spiff: {
@@ -445,6 +453,28 @@ const TEMPLATES: Record<
       ["Date", "NTID", "Employee Name", "Market", "Total OTHER SPIFF"],
       ["11/1/2026", "ABC12345", "Demo User One", "ARIZONA", 100.00],
       ["11/2/2026", "XYZ67890", "Demo User Two", "DALLAS", 75.00],
+    ],
+  },
+  affirm: {
+    file: "Affirm_template.xlsx",
+    sheet: "Sheet1",
+    rows: [
+      [
+        "Market",
+        "StoreID",
+        "Store Name",
+        "Emp ID",
+        "Invoice #",
+        "Invoice Date",
+        "Application No",
+        "Finance Company",
+        "Invoice Amount",
+        "Approved Amount",
+        "Financed Amount",
+        "Non-Financed Amount",
+      ],
+      ["DALLAS", "TECH10001", "100 MAIN ST", "ABC12345", "50001", "12/1/2026 10:15", "AB12-CD34", "A", 1200, "", 1000, 200],
+      ["DALLAS", "TECH10001", "100 MAIN ST", "ABC12345", "50002", "12/3/2026 14:40", "EF56-GH78", "A", -1200, "", -1000, -200],
     ],
   },
   contest: {
@@ -485,11 +515,30 @@ const downloadTemplate = (type: CommissionUploadType) => {
 
 const dayLabel = (value?: string | null) => (value ? value.slice(0, 10) : "");
 
+/* Write-Ups / Other Spiff / Contest: row counts and total of the active upload */
+const adjustmentSummary = (u: CommissionUpload) => {
+  const accepted = u.acceptedRows || u.rows || 0;
+  const rejected = u.rejectedRows ?? 0;
+  const total = Number(u.totalAmount ?? 0).toFixed(2);
+  return `${accepted} accepted / ${rejected} rejected rows | Total $${total}`;
+};
+
+const isAdjustmentType = (type: CommissionUploadType) =>
+  type === "writeups" || type === "other_spiff" || type === "contest" || type === "affirm";
+
+/* Affirm: the audit total is the sum of Financed Amount, not a payout */
+const affirmSummary = (u: CommissionUpload) =>
+  `${u.acceptedRows || u.rows || 0} transactions | Financed $${Number(u.totalAmount ?? 0).toFixed(2)}`;
+
+const uploadedLabel = (u?: CommissionUpload) =>
+  u?.fileName ? `${u.fileName}${u.uploadedAt ? `, uploaded ${u.uploadedAt.slice(0, 16).replace("T", " ")}` : ""}` : "";
+
 export default function DailyCommissionUploadPanel() {
   const [uploads, setUploads] = useState<CommissionUpload[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState<CommissionUploadType | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [affirmOpen, setAffirmOpen] = useState(false);
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const load = async () => {
@@ -511,18 +560,13 @@ export default function DailyCommissionUploadPanel() {
     setUploading(type);
     try {
       const result = await dailyCommissionFilterService.dailyCommissionUpload(type, file);
-      const isAdjustment = type === "writeups" || type === "other_spiff" || type === "contest";
-      if (result.recalculationError) {
-        toast.warning(
-          `${result.acceptedRows ?? result.rows} accepted / ${
-            result.rejectedRows ?? 0
-          } rejected rows. Total ${(result.totalAmount ?? 0).toFixed(2)}. Upload OK, but recalculation failed: ${result.recalculationError}`,
-        );
-      } else if (isAdjustment) {
+      if (type === "affirm") {
         toast.success(
-          `${result.acceptedRows ?? result.rows} accepted / ${
-            result.rejectedRows ?? 0
-          } rejected rows. Total ${(result.totalAmount ?? 0).toFixed(2)}.`,
+          `${affirmSummary(result)}. Old Affirm data replaced. Click Recalculate Commission to apply it.`,
+        );
+      } else if (isAdjustmentType(type)) {
+        toast.success(
+          `${adjustmentSummary(result)}. Old ${type.replace("_", " ")} data replaced. Click Recalculate Commission to apply it.`,
         );
       } else if (result.fromDate) {
         toast.success(
@@ -559,9 +603,10 @@ export default function DailyCommissionUploadPanel() {
         <div>
           <h1 className="text-xl font-semibold">Commission Uploads</h1>
           <p className="text-sm text-muted-foreground">
-            ADR / SDR / Retention / Eligibility uploads replace all old data of that type. Write-Ups,
-            Other Spiff and Contest uploads append rows and are recalculated with today's commission.
-            Recalculate after uploading to apply it to today's commission.
+            ADR / SDR uploads replace the old rows of the days in the file. Retention, Eligibility,
+            Write-Ups, Other Spiff, Contest and Affirm uploads replace all old data of that type. Uploads do not
+            change commission by themselves: click Recalculate Commission to apply them to today's
+            commission.
           </p>
         </div>
         <Button variant="outline" onClick={onRefresh} disabled={refreshing || uploading !== null}>
@@ -578,8 +623,7 @@ export default function DailyCommissionUploadPanel() {
         {UPLOADS.map((u) => {
           const up = uploads.find((x) => x.type === u.type);
           const rows = up?.rows ?? 0;
-          const isAdjustment =
-            u.type === "writeups" || u.type === "other_spiff" || u.type === "contest";
+          const isAdjustment = isAdjustmentType(u.type);
           return (
             <Card key={u.type}>
               <CardContent className="space-y-3 p-4">
@@ -588,26 +632,42 @@ export default function DailyCommissionUploadPanel() {
                   <div className="text-sm text-muted-foreground">
                     {loading ? (
                       <Loader2 className="h-4 w-4 animate-spin" />
-                    ) : isAdjustment && up ? (
-                      <>
-                        {up.acceptedRows} accepted / {up.rejectedRows} rejected &nbsp;|&nbsp;
-                        Total ${(up.totalAmount ?? 0).toFixed(2)}
-                      </>
+                    ) : u.type === "affirm" && up && rows > 0 ? (
+                      affirmSummary(up)
+                    ) : isAdjustment && up && rows > 0 ? (
+                      adjustmentSummary(up)
                     ) : (
                       `${rows} rows in database`
                     )}
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">{u.sheet}.</p>
-                <Button
-                  variant="link"
-                  size="sm"
-                  className="h-auto p-0 text-xs"
-                  onClick={() => downloadTemplate(u.type)}
-                >
-                  <Download className="mr-1 h-3.5 w-3.5" />
-                  Download template
-                </Button>
+                {u.type === "affirm" && uploadedLabel(up) && (
+                  <p className="text-xs text-muted-foreground">Active upload: {uploadedLabel(up)}</p>
+                )}
+                <div className="flex flex-wrap gap-4">
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-xs"
+                    onClick={() => downloadTemplate(u.type)}
+                  >
+                    <Download className="mr-1 h-3.5 w-3.5" />
+                    Download template
+                  </Button>
+                  {u.type === "affirm" && (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      className="h-auto p-0 text-xs"
+                      onClick={() => setAffirmOpen(true)}
+                      disabled={rows === 0}
+                    >
+                      <List className="mr-1 h-3.5 w-3.5" />
+                      Transactions and unmatched report
+                    </Button>
+                  )}
+                </div>
                 <input
                   ref={(el) => {
                     fileRefs.current[u.type] = el;
@@ -639,6 +699,7 @@ export default function DailyCommissionUploadPanel() {
           );
         })}
       </div>
+      <AffirmTransactionsDialog open={affirmOpen} onOpenChange={setAffirmOpen} />
     </div>
   );
 }
