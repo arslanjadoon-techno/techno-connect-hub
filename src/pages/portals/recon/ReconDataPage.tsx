@@ -312,6 +312,7 @@ export default function ReconDataPage() {
   const [editRows, setEditRows] = useState<Record<string, unknown>[] | null>(null);
   const [editValues, setEditValues] = useState<Record<string, string>>({});
   const [editSaving, setEditSaving] = useState(false);
+  const [disregarding, setDisregarding] = useState(false);
   const storeKey = config.columns.find((c) => c.header === "Store Code")?.key ?? "storeCode";
 
   const loadRecords = useCallback(async () => {
@@ -320,7 +321,7 @@ export default function ReconDataPage() {
       setLoading(true);
       setSelectedKeys([]);
       const data = await reconAdminService.getRecords(config.path, formatApiDate(dateRange.from), formatApiDate(dateRange.to ?? dateRange.from));
-      setRows(data.map((r) => ({ ...r, ...("isVerified" in r ? { verifyStatus: r.isVerified === true ? "Verified" : r.isVerified === false ? "Unverified" : "" } : {}), ...(vendorKey === "loomis" && r.businessDate ? { salesDate: loomisSalesDate(String(r.businessDate)) } : {}) })));
+      setRows(data.map((r) => ({ ...r, ...("isVerified" in r ? { verifyStatus: r.isDisregarded ? "Disregarded" : r.isVerified === true ? "Verified" : r.isVerified === false ? "Unverified" : "" } : {}), ...(vendorKey === "loomis" && r.businessDate ? { salesDate: loomisSalesDate(String(r.businessDate)) } : {}) })));
     } catch (error) {
       setRows([]);
       toast.error(error instanceof Error ? error.message : `Failed to load ${config.title}.`);
@@ -465,6 +466,19 @@ export default function ReconDataPage() {
     }
   };
 
+  const disregardRows = async (ids: string[]) => {
+    try {
+      setDisregarding(true);
+      toast.success(await reconAdminService.saveReconBankDisregard(ids.map(Number)));
+      setSelectedKeys([]);
+      await loadRecords();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save.");
+    } finally {
+      setDisregarding(false);
+    }
+  };
+
   const columns: Column<Record<string, unknown>>[] = [
     ...(access.edit ? [{ key: "select", header: "", className: "w-8", accessor: (r: Record<string, unknown>) => <Checkbox checked={selectedKeys.includes(editKeyOf(r))} onCheckedChange={(c) => setSelectedKeys((p) => (c ? [...p, editKeyOf(r)] : p.filter((x) => x !== editKeyOf(r))))} /> }] : []),
     ...config.columns.map((c) => ({
@@ -472,7 +486,7 @@ export default function ReconDataPage() {
       header: c.header,
       className: c.kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
       accessor: (r: Record<string, unknown>) => (c.key === "verifyStatus" && r.verifyStatus ? (
-        <span title={r.verifiedBy ? `By ${r.verifiedBy}${r.verifyRemarks ? ` · ${r.verifyRemarks}` : ""}` : undefined} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.verifyStatus === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>
+        <span title={r.verifiedBy ? `By ${r.verifiedBy}${r.verifyRemarks ? ` · ${r.verifyRemarks}` : ""}` : undefined} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.verifyStatus === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : r.verifyStatus === "Disregarded" ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>
           {String(r.verifyStatus)}{r.verifiedBy ? " ✎" : ""}
         </span>
       ) : formatValue(r[c.key], c.kind) || "—"),
@@ -485,6 +499,7 @@ export default function ReconDataPage() {
       accessor: (r: Record<string, unknown>) => (
         <div className="flex gap-1">
           {access.edit && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => openEdit([r])}>Edit</Button>}
+          {access.edit && vendorKey === "bank" && r.verifyStatus !== "Disregarded" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={disregarding} onClick={() => void disregardRows([editKeyOf(r)])}>Disregard</Button>}
           {!verifyFields ? null : r.verifyStatus === "Unverified" ? (
             <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => void openVerify(r)}>Verify</Button>
           ) : r.isManualVerify ? (
@@ -549,6 +564,7 @@ export default function ReconDataPage() {
           <Button variant="outline" size="sm" onClick={() => void loadRecords()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
+          {access.edit && vendorKey === "bank" && selectedKeys.length > 0 && <Button variant="outline" size="sm" disabled={disregarding} onClick={() => void disregardRows(selectedKeys)}>Disregard selected ({selectedKeys.length})</Button>}
           {access.edit && selectedKeys.length > 0 && <Button variant="outline" size="sm" onClick={() => openEdit(rows.filter((r) => selectedKeys.includes(editKeyOf(r))))}>Edit selected ({selectedKeys.length})</Button>}
           {access.remove && <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
             {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
@@ -580,6 +596,7 @@ export default function ReconDataPage() {
               <SelectItem value="all">All status</SelectItem>
               <SelectItem value="Verified">Verified ({statusCount("Verified")})</SelectItem>
               <SelectItem value="Unverified">Unverified ({statusCount("Unverified")})</SelectItem>
+              {vendorKey === "bank" && <SelectItem value="Disregarded">Disregarded ({statusCount("Disregarded")})</SelectItem>}
             </SelectContent>
           </Select>
         )}
