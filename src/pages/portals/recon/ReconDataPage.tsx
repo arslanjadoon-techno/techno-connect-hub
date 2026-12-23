@@ -23,7 +23,7 @@ import { reconAdminService } from "@/services/portals/recon";
 import type { ReconBankDeposit, ReconManualVerify } from "@/services/portals/recon/types";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Ban, CheckCircle2, ChevronsUpDown, Download, FileSpreadsheet, Loader2, Pencil, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 import { useReconDateRange } from "./useReconDateRange";
@@ -471,7 +471,7 @@ export default function ReconDataPage() {
       setDisregarding(true);
       toast.success(await reconAdminService.saveReconBankDisregard(ids.map(Number)));
       setSelectedKeys([]);
-      await loadRecords();
+      setRows((p) => p.map((r) => (ids.includes(editKeyOf(r)) ? { ...r, isDisregarded: true, isManualVerify: true, isVerified: null, verifyStatus: "Disregarded" } : r)));
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to save.");
     } finally {
@@ -486,7 +486,7 @@ export default function ReconDataPage() {
       header: c.header,
       className: c.kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
       accessor: (r: Record<string, unknown>) => (c.key === "verifyStatus" && r.verifyStatus ? (
-        <span title={r.verifiedBy ? `By ${r.verifiedBy}${r.verifyRemarks ? ` · ${r.verifyRemarks}` : ""}` : undefined} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.verifyStatus === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : r.verifyStatus === "Disregarded" ? "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>
+        <span title={r.verifiedBy ? `By ${r.verifiedBy}${r.verifyRemarks ? ` · ${r.verifyRemarks}` : ""}` : undefined} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.verifyStatus === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : r.verifyStatus === "Disregarded" ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>
           {String(r.verifyStatus)}{r.verifiedBy ? " ✎" : ""}
         </span>
       ) : formatValue(r[c.key], c.kind) || "—"),
@@ -497,14 +497,14 @@ export default function ReconDataPage() {
       header: "Action",
       className: "whitespace-nowrap",
       accessor: (r: Record<string, unknown>) => (
-        <div className="flex gap-1">
-          {access.edit && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => openEdit([r])}>Edit</Button>}
-          {access.edit && vendorKey === "bank" && r.verifyStatus !== "Disregarded" && <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={disregarding} onClick={() => void disregardRows([editKeyOf(r)])}>Disregard</Button>}
+        <div className="flex items-center gap-1.5">
           {!verifyFields ? null : r.verifyStatus === "Unverified" ? (
-            <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => void openVerify(r)}>Verify</Button>
+            <Button variant="outline" size="sm" className="h-7 w-20 gap-1 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300" onClick={() => void openVerify(r)}><CheckCircle2 className="size-3.5" />Verify</Button>
           ) : r.isManualVerify ? (
-            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}>Undo</Button>
+            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" title="Undo" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}><Undo2 className="size-3.5" /></Button>
           ) : null}
+          {access.edit && <Button variant="ghost" size="icon" className="size-7" title="Edit" onClick={() => openEdit([r])}><Pencil className="size-3.5" /></Button>}
+          {access.edit && vendorKey === "bank" && (r.verifyStatus !== "Disregarded" ? <Button variant="ghost" size="icon" className="size-7 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950" title="Disregard" disabled={disregarding} onClick={() => void disregardRows([editKeyOf(r)])}><Ban className="size-3.5" /></Button> : null)}
         </div>
       ),
     }] : []),
@@ -619,6 +619,7 @@ export default function ReconDataPage() {
             stickyHeader
             pageSize={15}
             rowKey={(row, index) => String(row.id ?? index)}
+            rowClassName={(row) => (row.verifyStatus === "Disregarded" ? "bg-rose-50 text-muted-foreground hover:bg-rose-100/70 dark:bg-rose-950/30" : undefined)}
             emptyMessage="No records match the selected filters."
           />
         )}
