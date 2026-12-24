@@ -40,7 +40,6 @@ import {
   KeyRound,
   MapPin,
   Download,
-  Check,
 } from "lucide-react";
 import { getUserAvatarColor } from "./user-colors";
 
@@ -725,11 +724,6 @@ export function UserForm({
       ? "placeholder"
       : (initial?.department?.name ?? initial?.department ?? "placeholder"),
   );
-  // Extra departments (by id) on top of the primary one - e.g. a Leasing
-  // user who is also part of "Central Office".
-  const [additionalDeptIds, setAdditionalDeptIds] = useState<string[]>(() =>
-    (initial?.additionalDepartments || []).map((d: any) => String(d.id)),
-  );
   const initialManagerId = initial?.managerId ?? initial?.manager?.id ?? null;
   const [managerSelection, setManagerSelection] = useState<string>(
     initialManagerId == null ? "none" : String(initialManagerId),
@@ -1263,16 +1257,6 @@ export function UserForm({
         email: email.trim(),
         phone: phone.trim() || null,
         department: selectedDeptObj ? { id: selectedDeptObj.id, name: selectedDeptObj.name } : null,
-        // Omitted (left unchanged) if the department list failed to load, so
-        // a lookup hiccup can't wipe the user's extra departments.
-        additionalDepartments:
-          dbDepts.length > 0
-            ? dbDepts
-                .filter(
-                  (d) => additionalDeptIds.includes(String(d.id)) && d.id !== selectedDeptObj?.id,
-                )
-                .map((d) => ({ id: d.id, name: d.name }))
-            : undefined,
         managerId: selectedManagerId,
         removeManager,
         allowedUserManagement,
@@ -1467,45 +1451,6 @@ export function UserForm({
           )}
         </div>
       </div>
-
-      {/* Additional departments - e.g. "Central Office" for Back Office /
-          Corporate Office people (used by Surveillance sharing). */}
-      {dbDepts.length > 0 && (
-        <div className="space-y-1.5">
-          <Label>
-            Additional Departments{" "}
-            <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
-          </Label>
-          <div className="flex flex-wrap gap-1.5">
-            {dbDepts
-              .filter((d) => d.name !== department)
-              .map((d) => {
-                const id = String(d.id);
-                const isOn = additionalDeptIds.includes(id);
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    aria-pressed={isOn}
-                    onClick={() =>
-                      setAdditionalDeptIds((prev) =>
-                        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-                      )
-                    }
-                    className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      isOn
-                        ? "border-primary bg-primary/10 text-primary"
-                        : "border-input text-muted-foreground hover:bg-accent"
-                    }`}
-                  >
-                    {isOn && <Check className="h-3 w-3" />}
-                    {d.name}
-                  </button>
-                );
-              })}
-          </div>
-        </div>
-      )}
 
       {/* Reporting manager */}
       <div className="space-y-1.5">
