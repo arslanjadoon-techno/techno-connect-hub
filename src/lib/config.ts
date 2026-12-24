@@ -164,6 +164,8 @@ export const DAILY_COMMISSION_FILTER_API_PATHS = {
     `/api/DailyCommission/GetDailyCommissionColumnValues/${encodeURIComponent(column)}`,
   getDailyCommissionUploads: "/api/DailyCommission/GetDailyCommissionUploads",
   dailyCommissionUpload: (type: string) => `/api/DailyCommission/DailyCommissionUpload/${type}`,
+  getDailyCommissionAffirmTransactions: (unmatchedOnly: boolean) =>
+    `/api/DailyCommission/GetDailyCommissionAffirmTransactions?unmatchedOnly=${unmatchedOnly}`,
 } as const;
 
 export const COMMISSION_ENGINE_API_PATHS = {
@@ -396,11 +398,14 @@ export const RECON_API_PATHS = {
   getReconLocks: "/api/recon/GetReconLocks",
   saveReconLock: "/api/recon/SaveReconLock",
   getReconManualVerifyMatch: "/api/recon/GetReconManualVerifyMatch",
+  getReconVerifyBankDeposits: "/api/recon/GetReconVerifyBankDeposits",
   saveReconManualVerify: "/api/recon/SaveReconManualVerify",
   addMapping: "/api/recon/AddMapping",
   uploadMappings: "/api/recon/UploadMappings",
   countFileData: "/api/recon/CountFileData",
   deleteFileData: "/api/recon/DeleteFileData",
+  updateFileData: "/api/recon/UpdateFileData",
+  saveReconBankDisregard: "/api/recon/SaveReconBankDisregard",
   updateMapping: "/api/recon/UpdateMapping",
   deleteMapping: "/api/recon/DeleteMapping",
   deleteMappings: "/api/recon/DeleteMappings",

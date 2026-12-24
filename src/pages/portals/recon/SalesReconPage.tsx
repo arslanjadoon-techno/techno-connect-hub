@@ -105,6 +105,8 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
+const cashInHandOf = (row: BaseRow) => round2(num(row.manual.cashInHand) + (row.values.envelopeActual ?? 0));
+
 function calculate(row: BaseRow, mode: Mode): ReconRow {
   const config = MODES[mode];
   const v = row.values;
@@ -119,7 +121,7 @@ function calculate(row: BaseRow, mode: Mode): ReconRow {
   const source = round2(sourceBank + handSource);
   const bank = round2(config.banks.reduce((s, [key, bankKey]) => s + (config.handGroup.includes(key) ? 0 : v[bankKey]), 0));
   const handBank = round2(config.banks.reduce((s, [key, bankKey]) => s + (config.handGroup.includes(key) ? v[bankKey] : 0), 0));
-  const bankTotal = round2(bank + handBank + (config.cashInHand ? num(m.cashInHand) : 0));
+  const bankTotal = round2(bank + handBank + (config.cashInHand ? cashInHandOf(row) : 0));
   const bankDifference = round2(source - bankTotal);
   const cashStatus: CashStatus = sales && collected && reconciled ? "Reconciled" : "Pending";
   const bankStatus: BankStatus = !source && !bankTotal ? "-" : bankTotal && Math.abs(bankDifference) <= TOLERANCE ? "Verified" : "Pending";
@@ -145,7 +147,7 @@ const splitTransfers =(splits: Splits): Transfer[] => Object.entries(splits).fla
 
 function baseRows(recon: Record<string, unknown>[], adjustments: ReconManualAdjustment[], mode: Mode): ReconRow[] {
   const byKey = new Map(adjustments.map((a) => [`${a.storeCode}|${day(a.salesDate)}`, a]));
-  const valueKeys = [...MODES[mode].salesParts.map(([key]) => key), ...(MODES[mode].dsi ? ["dsiSales"] : []), ...MODES[mode].sources.map(([key]) => key), ...MODES[mode].banks.map(([, bankKey]) => bankKey), OTHER];
+  const valueKeys = [...MODES[mode].salesParts.map(([key]) => key), ...(MODES[mode].dsi ? ["dsiSales"] : []), ...MODES[mode].sources.map(([key]) => key), ...MODES[mode].banks.map(([, bankKey]) => bankKey), ...(MODES[mode].handGroup.includes("envelope") ? ["envelopeActual"] : []), OTHER];
   return recon.map((r) => {
     const salesDate = day(r.salesDate);
     const key = `${r.storeCode}|${salesDate}`;
@@ -353,7 +355,7 @@ export default function SalesReconPage() {
     if (["smallBalance", "total", "difference", "sourceBank", "handSource", "bank", "bankTotal", "bankDifference"].includes(key)) return r[key as "total"];
     if (key === "totalAdj") return round2(r.total - config.sources.reduce((s, [k]) => s + (r.values[k] ?? 0), 0));
     if (key.startsWith("group:")) return (key === "group:Cash In Hand" ? config.handGroup : config.sources.map(([k]) => k).filter((k) => !config.handGroup.includes(k))).reduce((s, k) => s + (r.values[k] ?? 0), 0);
-    if ((MANUAL_FIELDS as readonly string[]).includes(key)) return num(r.manual[key as ManualField]);
+    if ((MANUAL_FIELDS as readonly string[]).includes(key)) return key === "cashInHand" ? cashInHandOf(r) : num(r.manual[key as ManualField]);
     return r.values[key] ?? 0;
   }, [config]);
   const visibleRows = useMemo(() => scopedRows.filter((r) => (cashFilter === "all" || r.cashStatus === cashFilter) && (bankFilter === "all" || r.bankStatus === bankFilter) && (!movedOnly || moveNote(r))).sort((a, b) => (sort ? (sortValue(a, sort.key) - sortValue(b, sort.key)) * (sort.desc ? -1 : 1) : 0) || a.salesDate.localeCompare(b.salesDate) || a.storeCode.localeCompare(b.storeCode, undefined, { numeric: true })), [scopedRows, cashFilter, bankFilter, movedOnly, moveNote, sort, sortValue]);
@@ -417,7 +419,7 @@ export default function SalesReconPage() {
   const [exporting, setExporting] = useState(false);
   const handleExport = async () => {
     const exportHide: Record<string, string> = { ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, key])), sales: salesKey, ...Object.fromEntries(sourceGroups.flatMap((g) => g.sources.map(([key]) => [key, groupId(g.label)]))), totalAdjustments: "adjustments", smallBalance: "smallBalance", chargeback: "chargeback", expenses: "expense", short: "short", over: "over", accCoverage: "accCoverage", dsiSales: "dsiSales", otherAdjustment: OTHER, bank: "bank", handBank: handBankId(handBanks[0]?.[1] ?? ""), cashInHand: "cashInHand", source: hidden.has("sourceBank") && hidden.has("handSource") ? "sourceBank" : "" };
-    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, market: r.market, machineMoved: moveNote(r), sales: r.values[salesKey], dsiSales: r.values.dsiSales ?? 0, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), totalAdjustments: sortValue(r, "totalAdj"), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), accCoverage: num(r.manual.accCoverage), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: num(r.manual.cashInHand), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
+    const exportRows = visibleRows.map((r) => ({ salesDate: r.salesDate, storeCode: r.storeCode, market: r.market, machineMoved: moveNote(r), sales: r.values[salesKey], dsiSales: r.values.dsiSales ?? 0, ...Object.fromEntries(config.salesParts.slice(1).map(([key]) => [key, r.values[key]])), ...Object.fromEntries(config.sources.map(([key]) => [key, r.values[key]])), totalAdjustments: sortValue(r, "totalAdj"), smallBalance: r.smallBalance, chargeback: num(r.manual.chargeback), expenses: num(r.manual.expense), short: num(r.manual.short), over: -num(r.manual.over), accCoverage: num(r.manual.accCoverage), otherAdjustment: num(r.values[OTHER]), total: r.total, difference: r.difference, status: r.cashStatus, source: r.source, bank: r.bank, handBank: r.handBank, cashInHand: cashInHandOf(r), bankTotal: r.bankTotal, bankDifference: r.bankDifference, bankStatus: r.bankStatus }));
     const names: Record<string, string> = { salesDate: "Date", storeCode: "Store", market: "Market", machineMoved: "Machine Moved", ...Object.fromEntries(config.salesParts.slice(1).map(([key, label]) => [key, label])), sales: config.salesParts[0][1], dsiSales: "Other Sales", ...Object.fromEntries(config.sources.map(([key, label]) => [key, label])), totalAdjustments: "TOTAL ADJUSTMENTS", smallBalance: "SMALL BALANCE", chargeback: "CHARGEBACK", expenses: "EXPENSE", short: "SHORT", over: "OVER", accCoverage: "ACC COVERAGE", otherAdjustment: "OTHER ADJ", total: "TOTAL", difference: "Difference", status: "Status", source: "Source", bank: "Bank", handBank: "Tidel Bank", cashInHand: "Cash in Hand", bankTotal: "Bank TOTAL", bankDifference: "Bank Difference", bankStatus: "Bank Status" };
     const columns = Object.keys(names).filter((k) => (k !== "expenses" || config.expense) && (k !== "handBank" || handBanks.length > 0) && (k !== "cashInHand" || config.cashInHand) && (k !== "dsiSales" || config.dsi) && (k !== "accCoverage" || config.accCoverage) && (k !== "machineMoved" || exportRows.some((r) => r.machineMoved)) && !hidden.has(exportHide[k] ?? ""));
     setExporting(true);
@@ -437,14 +439,14 @@ export default function SalesReconPage() {
   };
 
   const isManual = (field: string) => (MANUAL_FIELDS as readonly string[]).includes(field);
-  const cellValue = (r: ReconRow, field: string) => (isManual(field) ? num(r.manual[field as ManualField]) : r.values[field] ?? 0);
+  const cellValue = (r: ReconRow, field: string) => (field === "cashInHand" ? cashInHandOf(r) : isManual(field) ? num(r.manual[field as ManualField]) : r.values[field] ?? 0);
 
   const canEditEnvelope = access.canItem(ReconPage.ManualEntries, ReconAccess.Edit, "2");
   const adjCell = (r: ReconRow, field: string, className?: string) => {
     const adjustment = r.adj?.[field] ?? 0;
     const showAdj = !isManual(field);
     const labels = !showAdj ? (splits[`${mode}#${r.key}`]?.[field]?.lines ?? []).filter((l) => num(l.amount)).map((l) => ({ name: field === "chargeback" ? l.ntid : field === "expense" ? adjustmentTypes.find((t) => String(t.id) === l.typeId)?.name ?? "" : "", amount: num(l.amount) })).filter((l) => l.name) : [];
-    const manualNote = !showAdj && cellValue(r, field) ? (labels.length ? `${labels[0].name}${labels.length > 1 ? ` +${labels.length - 1}` : ""}` : "Manual") : "";
+    const manualNote = !showAdj && num(r.manual[field as ManualField]) ? (labels.length ? `${labels[0].name}${labels.length > 1 ? ` +${labels.length - 1}` : ""}` : "Manual") : "";
     const files = field === "envelope" ? (envelopes.get(r.key) ?? []).reduce((s, e) => s + attachmentKeys(e).length, 0) : 0;
     return (
       <td className={cn(td, "cursor-pointer hover:bg-primary/10", className)} onClick={(e) => { e.stopPropagation(); openPanel(r.key, field); }}>
@@ -613,7 +615,7 @@ export default function SalesReconPage() {
       {visibleHandBanks.map(([, bankKey]) => (
         <td key={bankKey} className={sumTd}>{sumOf((r) => r.values[bankKey])}</td>
       ))}
-      {showCashInHandCol && <td className={sumTd}>{sumOf((r) => num(r.manual.cashInHand))}</td>}
+      {showCashInHandCol && <td className={sumTd}>{sumOf((r) => cashInHandOf(r))}</td>}
       <td className={sumTd}>{sumOf((r) => r.bankTotal)}</td>
       <td className={sumTd}>{sumOf((r) => r.bankDifference)}</td>
       <td className={sumTd} />
@@ -809,7 +811,7 @@ export default function SalesReconPage() {
       </div>
 
       <Card className="flex flex-wrap items-end gap-3 p-4">
-        <ReconDateFilter value={dateRange} onSubmit={(range) => { reconCache.current.clear(); setDateRange(range); }} loading={loading} />
+        <ReconDateFilter value={dateRange} onSubmit={(range) => { reconCache.current.clear(); setCashFilter("all"); setBankFilter("all"); setMovedOnly(false); setSort(null); setPage(0); setDateRange(range); }} loading={loading} />
         <Popover open={marketPickerOpen} onOpenChange={setMarketPickerOpen}>
           <PopoverTrigger asChild>
             <button type="button" role="combobox" className="flex h-9 w-52 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring">

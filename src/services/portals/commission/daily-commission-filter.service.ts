@@ -57,7 +57,8 @@ export type CommissionUploadType =
   | "eligibility"
   | "writeups"
   | "other_spiff"
-  | "contest";
+  | "contest"
+  | "affirm";
 
 export interface CommissionUpload {
   type: CommissionUploadType;
@@ -65,12 +66,36 @@ export interface CommissionUpload {
   deleted?: number | null;
   fromDate?: string | null;
   toDate?: string | null;
-  /* Adjustment uploaders: row validation counts */
+  /* Adjustment uploaders: row counts and total of the active upload */
   acceptedRows?: number;
   rejectedRows?: number;
   totalAmount?: number;
+  fileName?: string | null;
+  uploadedAt?: string | null;
   /* Set when upload succeeds but commission recalculation fails afterward */
   recalculationError?: string | null;
+}
+
+/* One Affirm transaction of the current upload, with the status v_affirm_transactions gives it */
+export interface AffirmTransaction {
+  rowNum: number;
+  market: string | null;
+  normalizedMarket: string | null;
+  storeId: string | null;
+  storeName: string | null;
+  ntid: string;
+  invoiceNo: string | null;
+  invoiceDate: string | null;
+  applicationNo: string | null;
+  financeCompany: string | null;
+  invoiceAmount: number | null;
+  approvedAmount: number | null;
+  financedAmount: number;
+  nonFinancedAmount: number | null;
+  status: "ELIGIBLE" | "CANCELLED" | "NEGATIVE" | "ZERO" | "UNMATCHED";
+  unmatchedReason: string | null;
+  pairRowNum: number | null;
+  affirmCommission: number;
 }
 
 export interface SdrFilter {
@@ -154,6 +179,13 @@ export class DailyCommissionFilterService {
       DAILY_COMMISSION_FILTER_API_PATHS.dailyCommissionUpload(type),
       upload,
     );
+  }
+
+  async getDailyCommissionAffirmTransactions(unmatchedOnly = false): Promise<AffirmTransaction[]> {
+    const res = await http.get<AffirmTransaction[]>(
+      DAILY_COMMISSION_FILTER_API_PATHS.getDailyCommissionAffirmTransactions(unmatchedOnly),
+    );
+    return res.data ?? [];
   }
 
   async dailyCommissionParsePdf(file: File): Promise<PdfImport> {

@@ -71,6 +71,8 @@ const FIELDS: Record<FieldKey, { label: string; kind?: FieldKind; sample: string
   remarks: { label: "Remarks", sample: "" },
 };
 
+const ENVELOPE_STATUSES = ["Verified", "Unverified"];
+
 const EXPENSE_FIELDS: FieldKey[] = ["entryDate", "market", "storeCode", "company", "category", "description", "amount", "remarks", "receipt", "emailLink", "dmMm", "approval", "managementApproval"];
 
 const TYPE_FIELDS: Record<string, FieldKey[]> = {
@@ -230,7 +232,7 @@ export default function ReconManualEntryPage() {
   const handleExport = () => {
     if (!selectedType) return;
     const exportRows = filteredRows.map((row) => Object.fromEntries(fields.map((f) => [f, FIELDS[f].kind === "date" ? formatValue(row[f], "date") : row[f] ?? ""])));
-    exportToExcel(exportRows, fields, Object.fromEntries(fields.map((f) => [f, FIELDS[f].label])), { sheetName: selectedType.name, fileName: `${selectedType.name} Entries` });
+    exportToExcel(exportRows, fields, Object.fromEntries(fields.map((f) => [f, labelOf(f)])), { sheetName: selectedType.name, fileName: `${selectedType.name} Entries` });
   };
 
   const handleDownloadTemplate = () => {
@@ -256,15 +258,39 @@ export default function ReconManualEntryPage() {
   };
 
   const isEnvelope = selectedType?.name === "Envelope";
+  const labelOf = (f: FieldKey) => (isEnvelope && f === "amount" ? "Recon Amount" : FIELDS[f].label);
+  const setFormField = (f: FieldKey, value: string) => {
+    if (!form) return;
+    const next = { ...form, [f]: value };
+    if (isEnvelope && f === "amount" && (!form.actualAmount || form.actualAmount === form.amount)) next.actualAmount = value;
+    if (isEnvelope && (f === "amount" || f === "actualAmount") && next.amount !== "" && next.actualAmount !== "") next.status = Number(next.amount) === Number(next.actualAmount) ? "Verified" : "Unverified";
+    setForm(next);
+  };
   const attachEntry = rows.find((r) => r.id === attachId) ?? null;
   const editingEntry = rows.find((r) => r.id === editingId) ?? null;
+
+  const saveActualAmount = async (r: ReconManualEntry, value: string) => {
+    const actualAmount = value.trim() === "" ? null : Number(value);
+    if (actualAmount === (r.actualAmount ?? null)) return;
+    const status = actualAmount != null && Math.abs(actualAmount - Number(r.amount ?? 0)) < 0.005 ? "Verified" : "Unverified";
+    const request = { ...Object.fromEntries(inputFields.map((f) => [f, f === "entryDate" ? String(r.entryDate ?? "").slice(0, 10) : r[f] ?? null])), entryType: Number(entryTypeId), actualAmount, status } as unknown as ReconManualEntryRequest;
+    try {
+      await reconAdminService.updateManualEntry(r.id, request);
+      toast.success(`Actual amount saved · ${status}`);
+      setRows((prev) => prev.map((x) => (x.id === r.id ? { ...x, actualAmount, status } : x)));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save actual amount.");
+    }
+  };
 
   const columns: Column<ReconManualEntry>[] = [
     ...fields.map((f) => ({
       key: f,
-      header: FIELDS[f].label,
+      header: labelOf(f),
       className: FIELDS[f].kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
-      accessor: (r: ReconManualEntry) => formatValue(r[f], FIELDS[f].kind) || "—",
+      accessor: (r: ReconManualEntry) => isEnvelope && f === "actualAmount" && access.edit ? (
+        <Input key={`${r.id}-${r.actualAmount}`} type="number" step="0.01" defaultValue={r.actualAmount ?? ""} className="ml-auto h-8 w-28 text-right tabular-nums" onBlur={(e) => void saveActualAmount(r, e.target.value)} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} />
+      ) : formatValue(r[f], FIELDS[f].kind) || "—",
       sum: FIELDS[f].kind === "money" || FIELDS[f].kind === "number" ? (total: number) => formatValue(total, FIELDS[f].kind) : undefined,
     })),
     ...(isEnvelope ? [{
@@ -387,14 +413,23 @@ export default function ReconManualEntryPage() {
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {inputFields.map((f) => (
                 <div key={f} className="space-y-1.5">
-                  <Label>{FIELDS[f].label}{(f === "entryDate" || f === "storeCode") && " *"}</Label>
+                  <Label>{labelOf(f)}{(f === "entryDate" || f === "storeCode") && " *"}</Label>
+                  {isEnvelope && f === "status" ? (
+                    <Select value={form.status || undefined} onValueChange={(value) => setFormField("status", value)}>
+                      <SelectTrigger className="h-9"><SelectValue placeholder="Select status" /></SelectTrigger>
+                      <SelectContent>
+                        {ENVELOPE_STATUSES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                  ) : (
                   <Input
                     type={FIELDS[f].kind === "date" ? "date" : FIELDS[f].kind === "number" || FIELDS[f].kind === "money" ? "number" : "text"}
                     step={FIELDS[f].kind === "money" ? "0.01" : undefined}
                     value={form[f] ?? ""}
-                    onChange={(e) => setForm({ ...form, [f]: e.target.value })}
+                    onChange={(e) => setFormField(f, e.target.value)}
                     className="h-9"
                   />
+                  )}
                 </div>
               ))}
             </div>

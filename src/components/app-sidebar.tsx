@@ -775,17 +775,23 @@ export function AppSidebar() {
     if (key === "commission") {
       const roleInCommission = getPortalRole("commission");
       const isCommAdmin = roleInCommission.includes("admin");
-      if (!isCommAdmin) {
+      if (isCommAdmin) {
         return {
           ...master,
           items: master.items.filter(
-            (i) =>
-              i.url !== "/commission/dashboard" &&
-              i.url !== "/commission/daily-commission" &&
-              i.url !== "/commission/structure",
+            (i) => i.url !== "/commission/my-commission" && i.url !== "/commission/houses",
           ),
         };
       }
+      return {
+        ...master,
+        items: master.items.filter(
+          (i) =>
+            i.url !== "/commission/dashboard" &&
+            i.url !== "/commission/daily-commission" &&
+            i.url !== "/commission/structure",
+        ),
+      };
     }
 
     // Leave Portal: "Request Leave" for user/employee role, "Approve Leave" for managers/admin

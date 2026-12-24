@@ -20,10 +20,10 @@ import { DataTable, type Column } from "@/components/data-table";
 import { exportToExcel } from "@/lib/excel-export";
 import { RECON_API_PATHS } from "@/lib/config";
 import { reconAdminService } from "@/services/portals/recon";
-import type { ReconManualVerify } from "@/services/portals/recon/types";
+import type { ReconBankDeposit, ReconManualVerify } from "@/services/portals/recon/types";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { ChevronsUpDown, Download, FileSpreadsheet, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Ban, CheckCircle2, ChevronsUpDown, Download, FileSpreadsheet, Loader2, Pencil, RefreshCw, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 import { useReconDateRange } from "./useReconDateRange";
@@ -43,6 +43,8 @@ export interface ReconDataPageConfig {
   columns: ReconDataColumn[];
 }
 
+const loomisSalesDate = (businessDate: string) => { const d = new Date(businessDate); if (d.getHours() >= 1 && d.getHours() <= 4) d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
 export const RECON_DATA_PAGES = {
   loomis: {
     title: "Loomis Report",
@@ -50,6 +52,7 @@ export const RECON_DATA_PAGES = {
     path: RECON_API_PATHS.getLoomis,
     columns: [
       { key: "businessDate", header: "Business Date", kind: "datetime" },
+      { key: "salesDate", header: "Sales Date", kind: "date" },
       { key: "market", header: "Market" },
       { key: "storeCode", header: "Store Code" },
       { key: "account", header: "Account" },
@@ -288,6 +291,7 @@ const VERIFY_FIELDS: Partial<Record<ReconVendorKey, { recordKey: string; date: s
   bank: { recordKey: "id", date: "postedDate", amount: "credit" },
 };
 const BANK_SOURCE_LABELS: Record<number, string> = { 14: "Loomis", 15: "TWG", 16: "Clover", 17: "CardPoint" };
+const NON_EDITABLE_KEYS = ["market", "storeCode", "storeName", "salesDate", "verifyStatus", "id", "transactionNumber"];
 
 export default function ReconDataPage() {
   const [vendorKey, setVendorKey] = useState<ReconVendorKey>("loomis");
@@ -304,14 +308,20 @@ export default function ReconDataPage() {
   const { dateRange, setDateRange } = useReconDateRange();
   const [deleteCount, setDeleteCount] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+  const [editRows, setEditRows] = useState<Record<string, unknown>[] | null>(null);
+  const [editValues, setEditValues] = useState<Record<string, string>>({});
+  const [editSaving, setEditSaving] = useState(false);
+  const [disregarding, setDisregarding] = useState(false);
   const storeKey = config.columns.find((c) => c.header === "Store Code")?.key ?? "storeCode";
 
   const loadRecords = useCallback(async () => {
     if (!dateRange?.from) return;
     try {
       setLoading(true);
+      setSelectedKeys([]);
       const data = await reconAdminService.getRecords(config.path, formatApiDate(dateRange.from), formatApiDate(dateRange.to ?? dateRange.from));
-      setRows(data.map((r) => ("isVerified" in r ? { ...r, verifyStatus: r.isVerified === true ? "Verified" : r.isVerified === false ? "Unverified" : "" } : r)));
+      setRows(data.map((r) => ({ ...r, ...("isVerified" in r ? { verifyStatus: r.isDisregarded ? "Disregarded" : r.isVerified === true ? "Verified" : r.isVerified === false ? "Unverified" : "" } : {}), ...(vendorKey === "loomis" && r.businessDate ? { salesDate: loomisSalesDate(String(r.businessDate)) } : {}) })));
     } catch (error) {
       setRows([]);
       toast.error(error instanceof Error ? error.message : `Failed to load ${config.title}.`);
@@ -362,7 +372,11 @@ export default function ReconDataPage() {
   const statusCount = (status: string) => rows.filter((r) => r.verifyStatus === status).length;
 
   const [verifyRow, setVerifyRow] = useState<Record<string, unknown> | null>(null);
-  const [verifyDays, setVerifyDays] = useState(5);
+  const [verifyDays, setVerifyDays] = useState(30);
+  const [verifyPicked, setVerifyPicked] = useState<number[]>([]);
+  const [bankDeposits, setBankDeposits] = useState<ReconBankDeposit[]>([]);
+  const [pickedBankIds, setPickedBankIds] = useState<number[]>([]);
+  const [manualLink, setManualLink] = useState({ sourceId: 0, date: "", amount: "" });
   const [verifyMatches, setVerifyMatches] = useState<ReconManualVerify[]>([]);
   const [verifyLoading, setVerifyLoading] = useState(false);
   const [verifyRemarks, setVerifyRemarks] = useState("");
@@ -373,7 +387,17 @@ export default function ReconDataPage() {
   const loadVerifyMatches = async (r: Record<string, unknown>, days: number) => {
     try {
       setVerifyLoading(true);
-      setVerifyMatches(await reconAdminService.getReconManualVerifyMatch(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), days));
+      setVerifyPicked([]);
+      const matches = await reconAdminService.getReconManualVerifyMatch(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), days);
+      const bankAmount = Number(r[verifyFields?.amount ?? ""] ?? 0);
+      setVerifyMatches([...matches].sort((a, b) => Number(Math.abs((b.amount ?? 0) - bankAmount) < 0.01) - Number(Math.abs((a.amount ?? 0) - bankAmount) < 0.01)));
+      setManualLink((m) => ({ ...m, sourceId: m.sourceId || matches[0]?.sourceId || 14 }));
+      setPickedBankIds([]);
+      if (vendorKey !== "bank") {
+        const rawAmount = matches[0]?.amount ?? 0;
+        const deposits = await reconAdminService.getReconVerifyBankDeposits(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), days);
+        setBankDeposits([...deposits].sort((a, b) => Number(Math.abs((b.credit ?? 0) - rawAmount) < 0.01) - Number(Math.abs((a.credit ?? 0) - rawAmount) < 0.01)));
+      }
     } catch (error) {
       setVerifyMatches([]);
       toast.error(error instanceof Error ? error.message : "Failed to find match.");
@@ -384,15 +408,27 @@ export default function ReconDataPage() {
 
   const openVerify = async (r: Record<string, unknown>) => {
     setVerifyRow(r);
-    setVerifyDays(5);
+    setVerifyDays(30);
     setVerifyRemarks("");
-    await loadVerifyMatches(r, 5);
+    setManualLink({ sourceId: 0, date: "", amount: "" });
+    await loadVerifyMatches(r, 30);
   };
+
+  const isBankVerify = vendorKey === "bank";
+  const manualAmount = Number(manualLink.amount) || 0;
+  const verifyLinks: ReconManualVerify[] = [...verifyPicked.map((i) => verifyMatches[i]), ...(manualLink.date && manualAmount > 0 ? [{ sourceId: manualLink.sourceId, storeCode: verifyMatches[0]?.storeCode ?? String(verifyRow?.[storeKey] ?? ""), salesDate: manualLink.date, amount: manualAmount }] : [])];
+  const verifyPickedTotal = verifyLinks.reduce((s, m) => s + (m.amount ?? 0), 0);
+  const verifyDiff = Number(verifyRow?.[verifyFields?.amount ?? ""] ?? 0) - verifyPickedTotal;
+  const verifyBalanced = verifyLinks.length > 0 && Math.abs(verifyDiff) <= 5;
+  const rawAmount = verifyMatches[0]?.amount ?? 0;
+  const rawTotal = bankDeposits.filter((d) => pickedBankIds.includes(d.id)).reduce((s, d) => s + (d.credit ?? 0), 0) + manualAmount;
+  const rawBalanced = (pickedBankIds.length > 0 || manualAmount > 0) && Math.abs(rawAmount - rawTotal) <= 5;
+  const canVerify = (isBankVerify ? verifyBalanced : rawBalanced) || !!verifyRemarks.trim();
 
   const saveVerify = async (r: Record<string, unknown>, isVerified: boolean) => {
     try {
       setVerifySaving(true);
-      toast.success(await reconAdminService.saveReconManualVerify(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), verifyDays, verifyRemarks.trim(), isVerified));
+      toast.success(await reconAdminService.saveReconManualVerify(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), verifyDays, verifyRemarks.trim(), isVerified, isVerified && isBankVerify ? verifyLinks : [], isVerified && !isBankVerify ? pickedBankIds : [], isVerified && !isBankVerify ? manualAmount : null));
       setVerifyRow(null);
       await loadRecords();
     } catch (error) {
@@ -404,27 +440,73 @@ export default function ReconDataPage() {
 
   const handleUndoVerify = (r: Record<string, unknown>) => saveVerify(r, false);
 
+  const editKeyOf = (r: Record<string, unknown>) => String(r[vendorKey === "cardPoint" ? "transactionNumber" : "id"] ?? "");
+  const editColumns = config.columns.filter((c) => !NON_EDITABLE_KEYS.includes(c.key));
+  const rawText = (v: unknown) => (v == null ? "" : String(v));
+
+  const openEdit = (list: Record<string, unknown>[]) => {
+    setEditRows(list);
+    setEditValues(list.length === 1 ? Object.fromEntries(editColumns.map((c) => [c.key, rawText(list[0][c.key])])) : {});
+  };
+
+  const editChanges = Object.fromEntries(Object.entries(editValues).filter(([k, v]) => (editRows?.length === 1 ? v !== rawText(editRows[0][k]) : v.trim() !== "")));
+
+  const saveEdit = async () => {
+    if (!editRows) return;
+    try {
+      setEditSaving(true);
+      toast.success(await reconAdminService.updateFileData(FILE_TYPE_IDS[vendorKey], editRows.map(editKeyOf), editChanges));
+      setEditRows(null);
+      setSelectedKeys([]);
+      await loadRecords();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save.");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const disregardRows = async (ids: string[]) => {
+    try {
+      setDisregarding(true);
+      toast.success(await reconAdminService.saveReconBankDisregard(ids.map(Number)));
+      setSelectedKeys([]);
+      setRows((p) => p.map((r) => (ids.includes(editKeyOf(r)) ? { ...r, isDisregarded: true, isManualVerify: true, isVerified: null, verifyStatus: "Disregarded" } : r)));
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save.");
+    } finally {
+      setDisregarding(false);
+    }
+  };
+
   const columns: Column<Record<string, unknown>>[] = [
+    ...(access.edit ? [{ key: "select", header: "", className: "w-8", accessor: (r: Record<string, unknown>) => <Checkbox checked={selectedKeys.includes(editKeyOf(r))} onCheckedChange={(c) => setSelectedKeys((p) => (c ? [...p, editKeyOf(r)] : p.filter((x) => x !== editKeyOf(r))))} /> }] : []),
     ...config.columns.map((c) => ({
       key: c.key,
       header: c.header,
       className: c.kind === "money" ? "whitespace-nowrap text-right tabular-nums" : "whitespace-nowrap",
       accessor: (r: Record<string, unknown>) => (c.key === "verifyStatus" && r.verifyStatus ? (
-        <span title={r.verifiedBy ? `By ${r.verifiedBy}${r.verifyRemarks ? ` · ${r.verifyRemarks}` : ""}` : undefined} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.verifyStatus === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>
+        <span title={r.verifiedBy ? `By ${r.verifiedBy}${r.verifyRemarks ? ` · ${r.verifyRemarks}` : ""}` : undefined} className={cn("rounded px-1.5 py-0.5 text-xs font-medium", r.verifyStatus === "Verified" ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300" : r.verifyStatus === "Disregarded" ? "bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")}>
           {String(r.verifyStatus)}{r.verifiedBy ? " ✎" : ""}
         </span>
       ) : formatValue(r[c.key], c.kind) || "—"),
       sum: c.kind === "money" ? (total: number) => formatValue(total, "money") : undefined,
     })),
-    ...(verifyFields && access.edit ? [{
+    ...(verifyFields || access.edit ? [{
       key: "verifyAction",
       header: "Action",
       className: "whitespace-nowrap",
-      accessor: (r: Record<string, unknown>) => r.verifyStatus === "Unverified" ? (
-        <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => void openVerify(r)}>Verify</Button>
-      ) : r.isManualVerify ? (
-        <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}>Undo</Button>
-      ) : "—",
+      accessor: (r: Record<string, unknown>) => (
+        <div className="flex items-center gap-1.5">
+          {!verifyFields ? null : r.verifyStatus === "Unverified" ? (
+            <Button variant="outline" size="sm" className="h-7 w-20 gap-1 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300" onClick={() => void openVerify(r)}><CheckCircle2 className="size-3.5" />Verify</Button>
+          ) : r.isManualVerify ? (
+            <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" title="Undo" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}><Undo2 className="size-3.5" /></Button>
+          ) : null}
+          {access.edit && <Button variant="ghost" size="icon" className="size-7" title="Edit" onClick={() => openEdit([r])}><Pencil className="size-3.5" /></Button>}
+          {access.edit && vendorKey === "bank" && (r.verifyStatus !== "Disregarded" ? <Button variant="ghost" size="icon" className="size-7 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950" title="Disregard" disabled={disregarding} onClick={() => void disregardRows([editKeyOf(r)])}><Ban className="size-3.5" /></Button> : null)}
+        </div>
+      ),
     }] : []),
   ];
 
@@ -482,6 +564,8 @@ export default function ReconDataPage() {
           <Button variant="outline" size="sm" onClick={() => void loadRecords()} disabled={loading}>
             <RefreshCw className="mr-1.5 h-4 w-4" /> Refresh
           </Button>
+          {access.edit && vendorKey === "bank" && selectedKeys.length > 0 && <Button variant="outline" size="sm" disabled={disregarding} onClick={() => void disregardRows(selectedKeys)}>Disregard selected ({selectedKeys.length})</Button>}
+          {access.edit && selectedKeys.length > 0 && <Button variant="outline" size="sm" onClick={() => openEdit(rows.filter((r) => selectedKeys.includes(editKeyOf(r))))}>Edit selected ({selectedKeys.length})</Button>}
           {access.remove && <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
             {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
           </Button>}
@@ -512,6 +596,7 @@ export default function ReconDataPage() {
               <SelectItem value="all">All status</SelectItem>
               <SelectItem value="Verified">Verified ({statusCount("Verified")})</SelectItem>
               <SelectItem value="Unverified">Unverified ({statusCount("Unverified")})</SelectItem>
+              {vendorKey === "bank" && <SelectItem value="Disregarded">Disregarded ({statusCount("Disregarded")})</SelectItem>}
             </SelectContent>
           </Select>
         )}
@@ -534,13 +619,35 @@ export default function ReconDataPage() {
             stickyHeader
             pageSize={15}
             rowKey={(row, index) => String(row.id ?? index)}
+            rowClassName={(row) => (row.verifyStatus === "Disregarded" ? "bg-rose-50 text-muted-foreground hover:bg-rose-100/70 dark:bg-rose-950/30" : undefined)}
             emptyMessage="No records match the selected filters."
           />
         )}
       </Card>
 
+      <Dialog open={editRows != null} onOpenChange={(open) => !open && !editSaving && setEditRows(null)}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Edit {config.title}</DialogTitle>
+            <DialogDescription>{editRows?.length === 1 ? `${String(editRows[0][storeKey] ?? "—")} · ${editKeyOf(editRows[0])}` : `${editRows?.length ?? 0} rows selected. Only filled fields will change.`}</DialogDescription>
+          </DialogHeader>
+          <div className="grid max-h-[60vh] grid-cols-2 gap-3 overflow-auto p-1">
+            {editColumns.map((c) => (
+              <label key={c.key} className="space-y-1 text-sm">
+                <span className="text-muted-foreground">{c.header}</span>
+                <Input value={editValues[c.key] ?? ""} className={cn("h-8", editChanges[c.key] !== undefined && "border-amber-500")} onChange={(e) => setEditValues((p) => ({ ...p, [c.key]: e.target.value }))} />
+              </label>
+            ))}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditRows(null)} disabled={editSaving}>Cancel</Button>
+            <Button onClick={() => void saveEdit()} disabled={editSaving || Object.keys(editChanges).length === 0}>{editSaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={verifyRow != null} onOpenChange={(open) => !open && !verifySaving && setVerifyRow(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>Verify</DialogTitle>
             {verifyRow && verifyFields && (
@@ -550,31 +657,69 @@ export default function ReconDataPage() {
             )}
           </DialogHeader>
           <div className="space-y-3">
-            {vendorKey === "bank" && (
+            {(
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-muted-foreground">Look back days</span>
-                <Input type="number" min={1} max={90} value={verifyDays} className="h-8 w-20" onChange={(e) => { const days = Math.min(90, Math.max(1, Number(e.target.value) || 1)); setVerifyDays(days); if (verifyRow) void loadVerifyMatches(verifyRow, days); }} />
+                <span className="text-muted-foreground">{isBankVerify ? "Days back" : "Days ahead"}</span>
+                <select value={verifyDays} className="h-8 rounded-md border bg-background px-2" onChange={(e) => { const days = Number(e.target.value); setVerifyDays(days); if (verifyRow) void loadVerifyMatches(verifyRow, days); }}>
+                  {[7, 15, 30, 60, 90].map((d) => <option key={d} value={d}>{d}</option>)}
+                </select>
               </div>
             )}
             {verifyLoading ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Finding match...</div>
+              <div className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Loading pending days...</div>
+            ) : isBankVerify ? (
+              <div className="space-y-2 text-sm">
+                <p className="font-medium">Pending days <span className="font-normal text-muted-foreground">(Sales Date)</span></p>
+                <div className="max-h-72 overflow-auto rounded-md border">
+                  {verifyMatches.length ? verifyMatches.map((m, i) => { const isMatch = Math.abs((m.amount ?? 0) - Number(verifyRow?.[verifyFields?.amount ?? ""] ?? 0)) < 0.01; return (
+                    <label key={i} className={cn("flex cursor-pointer items-center justify-between border-b px-2.5 py-1.5 last:border-b-0", isMatch ? "bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-300" : "hover:bg-muted/50")}>
+                      <span className="flex items-center gap-2"><Checkbox checked={verifyPicked.includes(i)} onCheckedChange={(c) => setVerifyPicked((p) => (c ? [...p, i] : p.filter((x) => x !== i)))} />{String(m.salesDate ?? "").slice(0, 10)} · {BANK_SOURCE_LABELS[m.sourceId ?? 0] ?? ""} · {m.storeCode}</span>
+                      <span className="flex items-center gap-2">{isMatch && <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">Same amount</span>}{formatValue(m.amount, "money")}</span>
+                    </label>
+                  ); }) : <p className="px-2.5 py-2 text-muted-foreground">No pending days</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Manual</span>
+                  <select value={manualLink.sourceId} className="h-8 rounded-md border bg-background px-1" onChange={(e) => setManualLink((m) => ({ ...m, sourceId: Number(e.target.value) }))}>
+                    {Object.entries(BANK_SOURCE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                  <Input type="date" value={manualLink.date} className="h-8 flex-1" onChange={(e) => setManualLink((m) => ({ ...m, date: e.target.value }))} />
+                  <Input type="number" min={0} placeholder="Amount" value={manualLink.amount} className="h-8 flex-1" onChange={(e) => setManualLink((m) => ({ ...m, amount: e.target.value }))} />
+                </div>
+                <div className={cn("rounded-md border p-2", verifyBalanced ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300")}>
+                  Picked {formatValue(verifyPickedTotal, "money")} · Bank {formatValue(verifyRow?.[verifyFields?.amount ?? ""], "money")} · Diff {formatValue(verifyDiff, "money")} {verifyBalanced ? "✔" : "· remarks required"}
+                </div>
+              </div>
             ) : verifyMatches.length ? (
-              <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2.5 text-sm text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-                <p className="font-medium">✔ Sales Recon will be updated</p>
-                {verifyMatches.map((m, i) => (
-                  <p key={i}>{String(m.salesDate ?? "").slice(0, 10)} · {BANK_SOURCE_LABELS[m.sourceId ?? 0] ?? ""} · {m.storeCode} · {formatValue(m.amount, "money")}</p>
-                ))}
+              <div className="space-y-2 text-sm">
+                <p className="text-muted-foreground">Sales Recon: {String(verifyMatches[0].salesDate ?? "").slice(0, 10)} · {BANK_SOURCE_LABELS[verifyMatches[0].sourceId ?? 0] ?? ""} · {verifyMatches[0].storeCode}</p>
+                <p className="font-medium">Unverified bank deposits</p>
+                <div className="max-h-72 overflow-auto rounded-md border">
+                  {bankDeposits.length ? bankDeposits.map((d) => { const isMatch = Math.abs((d.credit ?? 0) - rawAmount) < 0.01; return (
+                    <label key={d.id} className={cn("flex cursor-pointer items-center justify-between border-b px-2.5 py-1.5 last:border-b-0", isMatch ? "bg-emerald-50 font-medium text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950 dark:text-emerald-300" : "hover:bg-muted/50")}>
+                      <span className="flex items-center gap-2"><Checkbox checked={pickedBankIds.includes(d.id)} onCheckedChange={(c) => setPickedBankIds((p) => (c ? [...p, d.id] : p.filter((x) => x !== d.id)))} />{String(d.postedDate ?? "").slice(0, 10)} · {d.account}</span>
+                      <span className="flex items-center gap-2">{isMatch && <span className="rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-white">Same amount</span>}{formatValue(d.credit, "money")}</span>
+                    </label>
+                  ); }) : <p className="px-2.5 py-2 text-muted-foreground">No bank deposits found</p>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">Manual amount</span>
+                  <Input type="number" min={0} placeholder="Amount" value={manualLink.amount} className="h-8 flex-1" onChange={(e) => setManualLink((m) => ({ ...m, amount: e.target.value }))} />
+                </div>
+                <div className={cn("rounded-md border p-2", rawBalanced ? "border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300" : "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300")}>
+                  Bank {formatValue(rawTotal, "money")} · {BANK_SOURCE_LABELS[verifyMatches[0].sourceId ?? 0] ?? "Report"} {formatValue(rawAmount, "money")} · Diff {formatValue(rawAmount - rawTotal, "money")} {rawBalanced ? "✔" : "· remarks required"}
+                </div>
               </div>
             ) : (
               <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
                 ⚠ No match found. Only this row will be marked verified.
               </div>
             )}
-            <Textarea value={verifyRemarks} onChange={(e) => setVerifyRemarks(e.target.value)} maxLength={500} rows={3} placeholder={verifyMatches.length || verifyLoading ? "Remarks (optional)" : "Remarks (required)"} />
+            <Textarea value={verifyRemarks} onChange={(e) => setVerifyRemarks(e.target.value)} maxLength={500} rows={3} placeholder={canVerify && !verifyRemarks.trim() ? "Remarks (optional)" : "Remarks (required)"} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setVerifyRow(null)} disabled={verifySaving}>Cancel</Button>
-            <Button onClick={() => verifyRow && void saveVerify(verifyRow, true)} disabled={verifySaving || verifyLoading || (!verifyMatches.length && !verifyRemarks.trim())}>
+            <Button onClick={() => verifyRow && void saveVerify(verifyRow, true)} disabled={verifySaving || verifyLoading || !canVerify}>
               {verifySaving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Verify
             </Button>
           </DialogFooter>
