@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
 import { DataTable, type Column } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import { toast } from "sonner";
 import {
   canApproveSurveillance,
   getSurveillanceRole,
+  SHARED_SURVEILLANCE_BASE,
   type SurveillanceReport,
   type SurveillanceRequest,
   type SurveillanceAuditRow,
@@ -406,7 +407,13 @@ function getRowFieldDetail(row: SurveillanceAuditRow, key: BaseAuditRowKey): str
 export default function SurveillanceReportReviewPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
+  // Opened from "Shared with me" by a Central Office recipient - read-only,
+  // and "back" returns to their shared list instead of Validate & Assign.
+  const isFromShared = location.pathname.startsWith(`${SHARED_SURVEILLANCE_BASE}/`);
+  const backPath = isFromShared ? SHARED_SURVEILLANCE_BASE : "/surveillance/validate-and-assign";
+  const backLabel = isFromShared ? "Back to Shared with me" : "Back to Validate & Assign";
 
   const [report, setReport] = useState<SurveillanceReport | null>(null);
   const [linkedRequest, setLinkedRequest] = useState<SurveillanceRequest | null>(null);
@@ -442,7 +449,7 @@ export default function SurveillanceReportReviewPage() {
   }, [id]);
 
   const isReportFinalized = report?.status === "Approved" || report?.status === "Rejected";
-  const canTakeReviewAction = Boolean(report) && canReviewReport && !isReportFinalized;
+  const canTakeReviewAction = !isFromShared && Boolean(report) && canReviewReport && !isReportFinalized;
 
   const handleConfirmMarkAsCompleted = async () => {
     if (!report) return;
@@ -731,8 +738,8 @@ export default function SurveillanceReportReviewPage() {
     return (
       <div className="p-8 text-center space-y-4">
         <h2 className="text-lg font-semibold">Report Not Found</h2>
-        <Button variant="outline" onClick={() => navigate("/surveillance/validate-and-assign")}>
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back to Validate &amp; Assign
+        <Button variant="outline" onClick={() => navigate(backPath)}>
+          <ArrowLeft className="h-4 w-4 mr-2" /> {backLabel}
         </Button>
       </div>
     );
@@ -746,14 +753,14 @@ export default function SurveillanceReportReviewPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate("/surveillance/validate-and-assign")}
+            onClick={() => navigate(backPath)}
             className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-medium"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            Back to Validate &amp; Assign
+            {backLabel}
           </Button>
           <h1 className="font-display text-2xl font-semibold tracking-tight text-foreground">
-            Review Surveillance Audit Report
+            {isFromShared ? "Surveillance Audit Report" : "Review Surveillance Audit Report"}
           </h1>
           {report.status === "Approved" && (
             <Badge

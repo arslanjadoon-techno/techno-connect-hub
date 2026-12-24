@@ -49,6 +49,24 @@ const FIXED_APPLIANCES = [
 
 const PAYMENT_MODE_OPTIONS = ["ACH", "Check Payment", "Portal Payment / Zillow"];
 
+// OwnerAccountInformation.paymentMode was VARCHAR(20), so MySQL silently cut
+// "Portal Payment / Zillow" to "Portal Payment / Zil" (and older rows may hold
+// plain "Portal Payment"). Map any such value back to the real option so the
+// dropdown and the portal fields show after a reload.
+function normalizePaymentMode(value?: string | null): string | null | undefined {
+  if (!value) return value;
+  const v = value.trim().toLowerCase();
+  if (v.startsWith("portal payment") || v.includes("zillow")) return "Portal Payment / Zillow";
+  if (v === "ach") return "ACH";
+  if (v.startsWith("check")) return "Check Payment";
+  return value;
+}
+
+const withNormalizedPaymentMode = (record: HousingLeaseRecord): HousingLeaseRecord => ({
+  ...record,
+  ownerPaymentMode: normalizePaymentMode(record.ownerPaymentMode),
+});
+
 // Mirrors the local `House` interface in commission/HousesPage.tsx - the
 // @/lib/api/client House type only declares the legacy flat stateName/
 // districtName/marketName fields, not the nested state/district/market
@@ -281,7 +299,7 @@ export default function HousingLeasingDetailedPage() {
   }, [loadAgreements]);
 
   useEffect(() => {
-    if (leaseData) setFormData({ ...leaseData });
+    if (leaseData) setFormData(withNormalizedPaymentMode(leaseData));
   }, [leaseData]);
 
   useEffect(() => {
@@ -709,25 +727,33 @@ export default function HousingLeasingDetailedPage() {
     setNewApplianceName("");
   };
 
+  // Removing persists immediately: users expected the X alone to stick, and a
+  // removal left unsaved (only the section's own Save button wrote appliances)
+  // made the predefined item reappear after a refresh.
   const removeAppliance = (name: string) => {
-    setAppliances((prev) => prev.filter((a) => a.applianceName !== name));
+    const next = appliances.filter((a) => a.applianceName !== name);
+    setAppliances(next);
+    void saveAppliances(next, { silent: true });
   };
 
-  const saveAppliances = async () => {
+  const saveAppliances = async (
+    list: HousingAppliance[] = appliances,
+    opts: { silent?: boolean } = {},
+  ) => {
     if (!Number.isFinite(unitId)) return;
     setSavingAppliances(true);
     try {
       await housingLeasingService.saveHousingAppliances({
         unitId,
-        appliances: appliances.map((a) => ({
+        appliances: list.map((a) => ({
           applianceName: a.applianceName,
           responsibleParty: a.responsibleParty,
           isCustom: a.isCustom,
         })),
       });
-      toast.success("Appliance details saved.");
+      if (!opts.silent) toast.success("Appliance details saved.");
     } catch (error) {
-      toast.error(`Failed to save: ${(error as Error).message}`);
+      toast.error(`Failed to save appliances: ${(error as Error).message}`);
     } finally {
       setSavingAppliances(false);
     }
@@ -793,7 +819,7 @@ export default function HousingLeasingDetailedPage() {
                   className={isEditing ? "text-destructive" : ""}
                   onClick={() => {
                     if (isEditing && leaseData) {
-                      setFormData({ ...leaseData });
+                      setFormData(withNormalizedPaymentMode(leaseData));
                       setSelectedMarketId(house?.market?.id ? String(house.market.id) : "");
                       setSelectedDistrictId(house?.district?.id ? String(house.district.id) : "");
                     }
@@ -1533,7 +1559,7 @@ export default function HousingLeasingDetailedPage() {
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold text-muted-foreground">Appliance Details</h3>
               {canWriteClauses && (
-                <Button size="sm" onClick={saveAppliances} disabled={savingAppliances}>
+                <Button size="sm" onClick={() => saveAppliances()} disabled={savingAppliances}>
                   {savingAppliances ? (
                     <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                   ) : (

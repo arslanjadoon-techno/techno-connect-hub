@@ -24,13 +24,13 @@ const SECTIONS = [
 ] as const;
 
 // Mirrors HousingLeaseDetailExcelTemplate (Enums/HousingLeaseEnums.cs) exactly -
-// "UNIT ID" instead of Leasing's "TECH ID". Appliances Details (structured,
+// "CODE" instead of Leasing's "TECH ID". Appliances Details (structured,
 // 8 fixed rows per unit in a separate table) and Occupants (needs Emp ID ->
 // user-id resolution plus the duplicate-active-assignment rule) don't fit
 // this one-row-per-unit upsert pattern and aren't bulk-uploadable yet.
 const SECTION_COLUMNS: Record<string, string[]> = {
   "General Information": [
-    "UNIT ID",
+    "CODE",
     "Market",
     "District",
     "Lease Start Date",
@@ -43,16 +43,16 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Status Date",
   ],
   "Tenant Details": [
-    "UNIT ID",
+    "CODE",
     "Lessee/Signatory Name",
     "Employee ID",
     "House POC Name",
     "House POC Phone",
     "House POC Email",
   ],
-  "Landlord Details": ["UNIT ID", "Landlord/Residence Name", "POC Name", "POC Email", "Website"],
+  "Landlord Details": ["CODE", "Landlord/Residence Name", "POC Name", "POC Email", "Website"],
   "Rent Details/Method": [
-    "UNIT ID",
+    "CODE",
     "Base Rent",
     "CAM",
     "Utilities",
@@ -62,7 +62,7 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Payment Frequency",
   ],
   "Billing Details": [
-    "UNIT ID",
+    "CODE",
     "Payment Method",
     "Account Title",
     "Routing Number",
@@ -74,7 +74,7 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Portal Link",
   ],
   "Lease Agreement": [
-    "UNIT ID",
+    "CODE",
     "Security Deposit",
     "Notice to Vacate",
     "Penalty for Breaking Lease",
@@ -88,7 +88,7 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Emergency Repair/Maintenance Contact",
     "Moving-in Assets (Keys, Remotes)",
   ],
-  "Room Specification": ["UNIT ID", "No. of Rooms", "No. of Restrooms", "Total Sq.Ft."],
+  "Room Specification": ["CODE", "No. of Rooms", "No. of Restrooms", "Total Sq.Ft."],
 };
 
 function downloadTemplate(section: string) {
@@ -120,11 +120,12 @@ export default function BulkUploadLeaseDetailsPage() {
     <div className="animate-fade-in pb-8">
       <BulkUploadCard
         title="Upload Lease Details Excel File"
+        keyLabel="Code"
         canUpload={Boolean(section)}
         onUpload={(file) => housingLeasingService.bulkUploadLeaseDetails(file, section)}
         controls={
           <Select value={section} onValueChange={setSection}>
-            <SelectTrigger className="h-11 w-64">
+            <SelectTrigger className="h-11 w-full sm:flex-1">
               <SelectValue placeholder="Select Section" />
             </SelectTrigger>
             <SelectContent>
@@ -137,11 +138,14 @@ export default function BulkUploadLeaseDetailsPage() {
           </Select>
         }
         extraAction={
-          section ? (
-            <Button variant="outline" className="h-11" onClick={() => downloadTemplate(section)}>
-              <Download className="mr-1.5 h-4 w-4" /> Download Template
-            </Button>
-          ) : undefined
+          <Button
+            variant="outline"
+            className="h-11 shrink-0 sm:w-52"
+            disabled={!section}
+            onClick={() => downloadTemplate(section)}
+          >
+            <Download className="mr-1.5 h-4 w-4" /> Download Template
+          </Button>
         }
       />
     </div>

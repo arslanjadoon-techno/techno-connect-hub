@@ -61,6 +61,7 @@ export interface HouseFormProps {
   states: State[];
   isSaving: boolean;
   onSave: (data: {
+    number: string;
     address: string;
     phone: string;
     stateId: number;
@@ -70,6 +71,8 @@ export interface HouseFormProps {
 }
 
 export function HouseForm({ initial, states, isSaving, onSave }: HouseFormProps) {
+  // The house code is the user's own identifier (no longer auto-generated).
+  const [number, setNumber] = useState(initial?.number ?? "");
   const [address, setAddress] = useState(initial?.address ?? "");
   const [phone, setPhone] = useState(initial?.phone ?? "");
 
@@ -176,9 +179,18 @@ export function HouseForm({ initial, states, isSaving, onSave }: HouseFormProps)
 
   return (
     <div className="space-y-4">
-      {/* Row 1: Address & Door Code */}
-      <div className="grid grid-cols-1 gap-3">
-        <div className="col-span-1 space-y-1.5">
+      {/* Row 1: Code & Address */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="space-y-1.5">
+          <Label>Code</Label>
+          <Input
+            value={number}
+            disabled={isSaving}
+            onChange={(e) => setNumber(e.target.value)}
+            placeholder="e.g. HOU-TX-014"
+          />
+        </div>
+        <div className="space-y-1.5 sm:col-span-2">
           <Label>Address</Label>
           <Input
             value={address}
@@ -349,6 +361,7 @@ export function HouseForm({ initial, states, isSaving, onSave }: HouseFormProps)
       <Button
         className="w-full flex items-center justify-center gap-2"
         disabled={
+          !number.trim() ||
           !address.trim() ||
           !phone.trim() ||
           !stateId ||
@@ -360,6 +373,7 @@ export function HouseForm({ initial, states, isSaving, onSave }: HouseFormProps)
         }
         onClick={() =>
           onSave({
+            number: number.trim(),
             address: address.trim(),
             phone: phone.trim(),
             stateId: Number(stateId),

@@ -49,6 +49,7 @@ import { toast } from "sonner";
 import {
   canApproveSurveillance,
   getSurveillanceRole,
+  SHARED_SURVEILLANCE_BASE,
   type SurveillanceAuditRow,
   type SurveillanceBadPitchItem,
   type SurveillanceRepIntervalLog,
@@ -1263,6 +1264,8 @@ export default function RequestedSurveillanceSummaryPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const isFromValidateAndAssign = location.pathname.includes("/validate-and-assign/");
+  // Opened from "Shared with me" by a Central Office recipient - read-only.
+  const isFromShared = location.pathname.startsWith(`${SHARED_SURVEILLANCE_BASE}/`);
   const { user } = useAuth();
   const role = getSurveillanceRole(user);
 
@@ -1382,7 +1385,8 @@ export default function RequestedSurveillanceSummaryPage() {
   };
 
   const isReportFinalized = report.status === "Approved" || report.status === "Rejected";
-  const canTakeReviewAction = canReviewReport && report.status === "Report Received" && !isReportFinalized;
+  const canTakeReviewAction =
+    !isFromShared && canReviewReport && report.status === "Report Received" && !isReportFinalized;
 
   const refreshAfterReview = async (updated: SurveillanceReport) => {
     setReport(updated);
@@ -1451,7 +1455,11 @@ export default function RequestedSurveillanceSummaryPage() {
           </Button>
           <div>
             <p className="text-[11px] font-medium text-muted-foreground leading-tight">
-              {isFromValidateAndAssign ? "Validate and Assign" : "Requested Report Summary"}
+              {isFromShared
+                ? "Shared with me"
+                : isFromValidateAndAssign
+                  ? "Validate and Assign"
+                  : "Requested Report Summary"}
             </p>
             <div className="flex items-center gap-2.5">
               <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
@@ -1520,15 +1528,17 @@ export default function RequestedSurveillanceSummaryPage() {
             size="sm"
             onClick={() =>
               navigate(
-                isFromValidateAndAssign
-                  ? `/surveillance/validate-and-assign/review/${report.id}`
-                  : `/surveillance/requests/report/${report.id}`,
+                isFromShared
+                  ? `${SHARED_SURVEILLANCE_BASE}/report/${report.id}`
+                  : isFromValidateAndAssign
+                    ? `/surveillance/validate-and-assign/review/${report.id}`
+                    : `/surveillance/requests/report/${report.id}`,
               )
             }
             className="h-9 gap-1.5 rounded-xl px-4 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white"
           >
             <Eye className="h-3.5 w-3.5" />
-            {isFromValidateAndAssign && report.status === "Report Received"
+            {!isFromShared && isFromValidateAndAssign && report.status === "Report Received"
               ? "Review Report"
               : "View Report"}
           </Button>

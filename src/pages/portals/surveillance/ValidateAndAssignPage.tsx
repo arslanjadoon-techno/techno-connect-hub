@@ -51,6 +51,7 @@ import {
   RefreshCw,
   Search,
   Settings,
+  Share2,
   ShieldCheck,
   Star,
   Store as StoreIcon,
@@ -66,6 +67,7 @@ import {
   canValidateSurveillance,
   getSurveillanceDefaultRoute,
   getSurveillanceRole,
+  SHARED_SURVEILLANCE_BASE,
   type SurveillanceAssignableAgent,
   type SurveillanceMarketOption,
   type SurveillancePriority,
@@ -76,6 +78,7 @@ import {
   SurveillanceListPageSkeleton,
 } from "./SurveillanceSkeletons";
 import SurveillanceLookupManagerDialog from "./SurveillanceLookupManagerDialog";
+import ShareRequestDialog from "./ShareRequestDialog";
 
 const PRIORITY_TONES: Record<SurveillancePriority, string> = {
   low: "bg-muted text-muted-foreground border-border",
@@ -249,12 +252,30 @@ function getSurveyEndsAtDisplay(
   return endRaw ? formatDateTimeDisplay(endRaw) : "-";
 }
 
-export default function ValidateAndAssignPage() {
+/**
+ * mode "manage" (default): the Validate & Assign queue for Admin /
+ * Surveillance Manager, including the Share action on Completed requests.
+ * mode "shared": the read-only "Shared with me" view for Central Office
+ * people a request was shared with - same list + detail layout, no actions,
+ * no Surveillance role required (the API returns only their shares).
+ */
+export default function ValidateAndAssignPage({ mode = "manage" }: { mode?: "manage" | "shared" }) {
+  const isShared = mode === "shared";
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const userRole = useMemo(() => getSurveillanceRole(user), [user]);
   const canAccessValidatePage = useMemo(() => canValidateSurveillance(userRole), [userRole]);
+  // Base path for the detail view's View Summary / View Report links.
+  const summaryBase = isShared
+    ? `${SHARED_SURVEILLANCE_BASE}/summary`
+    : "/surveillance/validate-and-assign/summary";
+  const reportBase = isShared
+    ? `${SHARED_SURVEILLANCE_BASE}/report`
+    : "/surveillance/validate-and-assign/review";
+
+  // Share dialog (manage mode only).
+  const [shareTarget, setShareTarget] = useState<SurveillanceValidationItem | null>(null);
 
   const [requests, setRequests] = useState<SurveillanceValidationItem[]>([]);
   const [marketOptions, setMarketOptions] = useState<SurveillanceMarketOption[]>([]);
@@ -312,9 +333,15 @@ export default function ValidateAndAssignPage() {
 
   const loadQueue = async () => {
     try {
-      setRequests(await surveillanceService.getValidationQueue());
+      setRequests(
+        isShared
+          ? await surveillanceService.getSharedWithMe()
+          : await surveillanceService.getValidationQueue(),
+      );
     } catch (error) {
-      toast.error(`Failed to load validation queue: ${(error as Error).message}`);
+      toast.error(
+        `Failed to load ${isShared ? "shared requests" : "validation queue"}: ${(error as Error).message}`,
+      );
     }
   };
 
@@ -332,7 +359,9 @@ export default function ValidateAndAssignPage() {
       next.delete("status");
       setSearchParams(next, { replace: true });
     }
-    Promise.all([loadQueue(), loadMarkets()]).finally(() => {
+    // Shared mode derives its market filter from the shared rows themselves -
+    // the recipient has no Surveillance market scope to load.
+    Promise.all([loadQueue(), isShared ? Promise.resolve() : loadMarkets()]).finally(() => {
       setInitialLoading(false);
       setBlockingMessage(null);
     });
@@ -362,9 +391,13 @@ export default function ValidateAndAssignPage() {
   const markets = useMemo(
     () =>
       Array.from(
-        new Set(marketOptions.map((m) => m.name?.trim()).filter((n): n is string => Boolean(n))),
+        new Set(
+          (isShared ? requests.map((r) => r.marketName) : marketOptions.map((m) => m.name))
+            .map((n) => n?.trim())
+            .filter((n): n is string => Boolean(n)),
+        ),
       ).sort(),
-    [marketOptions],
+    [isShared, requests, marketOptions],
   );
 
   const metrics = useMemo(() => {
@@ -630,18 +663,19 @@ export default function ValidateAndAssignPage() {
             ? r.assignmentHistory.map((h) => h.agentName).join(" ")
             : r.assignedAgentName || "-",
         accessor: (r) => {
-          // Dedup assignment history names in order, oldest first, so a
-          // reassigned request shows every agent who has worked it (not just
-          // the current one) - e.g. "Test User -> Nabeel Khan".
-          const names = Array.from(
-            new Set(
-              (r.assignmentHistory || [])
-                .map((h) => h.agentName?.trim())
-                .filter((n): n is string => Boolean(n)),
-            ),
-          );
-          if (names.length === 0 && r.assignedAgentName) {
-            names.push(r.assignedAgentName);
+          // Every handoff in order, oldest first, so a request reassigned any
+          // number of times shows the full chain - e.g. "A -> B -> A". Only
+          // back-to-back repeats are collapsed; a global de-dup would drop a
+          // reassignment back to an earlier agent and make the stale agent
+          // look current.
+          const names = (r.assignmentHistory || [])
+            .map((h) => h.agentName?.trim())
+            .filter((n): n is string => Boolean(n))
+            .filter((n, idx, arr) => idx === 0 || arr[idx - 1] !== n);
+          // The request row is the source of truth for who holds it now.
+          const current = r.assignedAgentName?.trim();
+          if (current && names[names.length - 1] !== current) {
+            names.push(current);
           }
           if (names.length === 0) {
             return <span className="text-sm text-muted-foreground whitespace-nowrap">-</span>;
@@ -656,7 +690,7 @@ export default function ValidateAndAssignPage() {
           return (
             <span className="text-sm font-medium text-foreground whitespace-nowrap">
               {names.map((name, idx) => (
-                <span key={name}>
+                <span key={`${idx}-${name}`}>
                   {idx > 0 && <span className="mx-1 text-muted-foreground">→</span>}
                   <span className={idx === names.length - 1 ? "" : "text-muted-foreground line-through decoration-1"}>
                     {name}
@@ -683,12 +717,68 @@ export default function ValidateAndAssignPage() {
           );
         },
       },
+      isShared
+        ? {
+            key: "sharedBy",
+            header: "Shared By",
+            searchValue: (r) => r.sharedWithMe?.sharedByName || "",
+            accessor: (r) => (
+              <div className="whitespace-nowrap">
+                <div className="text-sm font-medium text-foreground">
+                  {r.sharedWithMe?.sharedByName || "—"}
+                </div>
+                <div className="text-[11px] text-muted-foreground">
+                  {formatDateTimeDisplay(r.sharedWithMe?.sharedAt)}
+                </div>
+              </div>
+            ),
+          }
+        : {
+            key: "actions",
+            header: "Actions",
+            searchValue: () => "",
+            accessor: (r) => {
+              // Only Completed requests can be shared (enforced by the API too).
+              if (resolveValidationDisplayStatus(r) !== "Completed") {
+                return <span className="text-sm text-muted-foreground">-</span>;
+              }
+              const count = r.shareCount ?? 0;
+              return (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  // Don't also open the row's detail view.
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setShareTarget(r);
+                  }}
+                  className="h-8 gap-1.5 rounded-lg px-2.5 text-xs font-medium whitespace-nowrap"
+                  title={count > 0 ? `Shared with ${count}` : "Share"}
+                >
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share
+                  {count > 0 && (
+                    <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                      {count}
+                    </span>
+                  )}
+                </Button>
+              );
+            },
+          },
     ],
-    [],
+    [isShared],
   );
 
-  // Safeguard: Allow Admin, State Manager, and Market Manager
-  if (!canAccessValidatePage) {
+  // Keeps the row's "Shared with N" badge in step with the dialog.
+  const handleSharesChanged = useCallback((requestId: string, shareCount: number) => {
+    setRequests((prev) => prev.map((r) => (r.id === requestId ? { ...r, shareCount } : r)));
+  }, []);
+
+  // Safeguard: Allow Admin, State Manager, and Market Manager. Shared mode
+  // needs no Surveillance role - the API only returns the caller's shares.
+  if (!isShared && !canAccessValidatePage) {
     return <Navigate to={getSurveillanceDefaultRoute(user)} replace />;
   }
 
@@ -721,11 +811,11 @@ export default function ValidateAndAssignPage() {
                 className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-medium bg-background shadow-xs whitespace-nowrap shrink-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
-                Back to Validate & Assign
+                {isShared ? "Back to Shared with me" : "Back to Validate & Assign"}
               </Button>
               <div>
                 <p className="text-[11px] font-medium text-muted-foreground leading-tight">
-                  Validate and Assign
+                  {isShared ? "Shared with me" : "Validate and Assign"}
                 </p>
                 <h1 className="font-display text-2xl font-bold tracking-tight text-foreground leading-tight">
                   Request Details
@@ -734,7 +824,23 @@ export default function ValidateAndAssignPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
-              {selectedDetailDisplayStatus === "Unassigned" && (
+              {!isShared && selectedDetailDisplayStatus === "Completed" && (
+                <Button
+                  variant="outline"
+                  onClick={() => setShareTarget(selectedDetail)}
+                  className="h-9 gap-1.5 rounded-xl px-4 text-xs font-semibold shadow-xs whitespace-nowrap shrink-0"
+                >
+                  <Share2 className="h-4 w-4" />
+                  Share
+                  {(selectedDetail.shareCount ?? 0) > 0 && (
+                    <span className="ml-0.5 rounded-full bg-blue-100 px-1.5 text-[10px] font-semibold text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                      {selectedDetail.shareCount}
+                    </span>
+                  )}
+                </Button>
+              )}
+
+              {!isShared && selectedDetailDisplayStatus === "Unassigned" && (
                 <>
                   <Button
                     variant="outline"
@@ -754,7 +860,7 @@ export default function ValidateAndAssignPage() {
                 </>
               )}
 
-              {selectedDetailDisplayStatus === "Assigned" && (
+              {!isShared && selectedDetailDisplayStatus === "Assigned" && (
                 <>
                   <Button
                     variant="outline"
@@ -781,26 +887,18 @@ export default function ValidateAndAssignPage() {
                       the data an agent is still entering mid-audit. */}
                   <Button
                     variant="outline"
-                    onClick={() =>
-                      navigate(
-                        `/surveillance/validate-and-assign/summary/${selectedDetail.linkedReportId}`,
-                      )
-                    }
+                    onClick={() => navigate(`${summaryBase}/${selectedDetail.linkedReportId}`)}
                     className="h-9 gap-1.5 rounded-xl px-4 text-xs font-semibold border-blue-200 bg-blue-50/70 text-blue-700 hover:bg-blue-100/80 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-300 dark:hover:bg-blue-950/70 shadow-xs whitespace-nowrap shrink-0"
                   >
                     <FileText className="h-4 w-4" />
                     View Summary
                   </Button>
                   <Button
-                    onClick={() =>
-                      navigate(
-                        `/surveillance/validate-and-assign/review/${selectedDetail.linkedReportId}`,
-                      )
-                    }
+                    onClick={() => navigate(`${reportBase}/${selectedDetail.linkedReportId}`)}
                     className="h-9 gap-1.5 rounded-xl px-4 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-xs whitespace-nowrap shrink-0"
                   >
                     <Eye className="h-4 w-4" />
-                    {selectedDetailDisplayStatus === "Pending Verification"
+                    {!isShared && selectedDetailDisplayStatus === "Pending Verification"
                       ? "Review Report"
                       : "View Report"}
                   </Button>
@@ -1298,14 +1396,16 @@ export default function ValidateAndAssignPage() {
           <div className="flex flex-col gap-3 border-b pb-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <h1 className="font-display text-2xl font-semibold tracking-tight">
-                Validate and Assign
+                {isShared ? "Shared with me" : "Validate and Assign"}
               </h1>
               <p className="text-sm text-muted-foreground mt-0.5">
-                Review incoming surveillance requests, assign valid requests to agents for report
-                preparation, and review returned reports to complete or reject them.
+                {isShared
+                  ? "Completed surveillance requests that have been shared with you. Open one to view its details, summary and report."
+                  : "Review incoming surveillance requests, assign valid requests to agents for report preparation, and review returned reports to complete or reject them."}
               </p>
             </div>
 
+            {!isShared && (
             <div className="flex items-center gap-2 shrink-0">
               <Button
                 variant="outline"
@@ -1323,9 +1423,12 @@ export default function ValidateAndAssignPage() {
                 View Agents
               </Button>
             </div>
+            )}
           </div>
 
-          {/* 7 KPI Summary Cards (Clickable to filter by status) */}
+          {/* 7 KPI Summary Cards (Clickable to filter by status) - not shown in
+              shared mode, where every row is Completed. */}
+          {!isShared && (
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
             {/* 1. Total Requests Received */}
             <Card
@@ -1465,6 +1568,7 @@ export default function ValidateAndAssignPage() {
               </div>
             </Card>
           </div>
+          )}
 
           {/* Left-Aligned Filter Toolbar with Reset Button */}
           <div className="flex flex-wrap items-center gap-2">
@@ -1529,6 +1633,17 @@ export default function ValidateAndAssignPage() {
             onRowClick={(r) => setSelectedDetailId(r.id)}
           />
         </>
+      )}
+
+      {!isShared && (
+        <ShareRequestDialog
+          request={shareTarget}
+          open={shareTarget !== null}
+          onOpenChange={(open) => {
+            if (!open) setShareTarget(null);
+          }}
+          onSharesChanged={handleSharesChanged}
+        />
       )}
 
       {/* VALIDATE & ASSIGN / REASSIGN SURVEILLANCE REQUEST MODAL */}

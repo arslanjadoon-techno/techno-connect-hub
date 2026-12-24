@@ -51,6 +51,7 @@ import {
   Landmark,
   Scale,
   Link2,
+  Share2,
 } from "lucide-react";
 import { canAccessAddDevices } from "@/lib/device-access";
 
@@ -88,7 +89,9 @@ import {
   canRequestSurveillance,
   canValidateSurveillance,
   canAccessSurveillanceReports,
+  SHARED_SURVEILLANCE_BASE,
 } from "@/services/portals/surveillance/types";
+import { surveillanceService } from "@/services/portals/surveillance/surveillance.service";
 
 type SubItem = { title: string; url: string; icon?: any };
 type Item = { title: string; url: string; icon: any; children?: SubItem[] };
@@ -580,6 +583,26 @@ export function AppSidebar() {
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [teamChatOpen, setTeamChatOpen] = useState(() => pathname.startsWith("/chat"));
 
+  // "Shared with me" (Surveillance requests shared from Validate & Assign)
+  // only appears once something has actually been shared with this user -
+  // most recipients have no Surveillance portal, so this is their way in.
+  const [sharedWithMeCount, setSharedWithMeCount] = useState(0);
+  useEffect(() => {
+    if (!authUser) return;
+    let cancelled = false;
+    surveillanceService
+      .getSharedWithMeCount()
+      .then((count) => {
+        if (!cancelled) setSharedWithMeCount(count);
+      })
+      .catch(() => {
+        /* no shares / endpoint unavailable - just hide the link */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser]);
+
   const isActive = (p: string) => pathname === p || pathname.startsWith(p + "/");
   const groupActive = (g: Group) =>
     g.items.some((i) => isActive(i.url) || (i.children?.some((c) => isActive(c.url)) ?? false)) ||
@@ -628,9 +651,12 @@ export function AppSidebar() {
       .toLowerCase()
       .replace(/[\s_-]/g, "");
 
-  const workspaceItems = topItems.filter(
-    (item) => item.url !== "/chat" || hasPortalAccess(user, "chat"),
-  );
+  const workspaceItems = [
+    ...topItems.filter((item) => item.url !== "/chat" || hasPortalAccess(user, "chat")),
+    ...(sharedWithMeCount > 0
+      ? [{ title: "Shared with me", url: SHARED_SURVEILLANCE_BASE, icon: Share2 }]
+      : []),
+  ];
 
   const isPortalAllowed = (portalKey: string): boolean => {
     const target = norm(portalKey);
@@ -749,17 +775,23 @@ export function AppSidebar() {
     if (key === "commission") {
       const roleInCommission = getPortalRole("commission");
       const isCommAdmin = roleInCommission.includes("admin");
-      if (!isCommAdmin) {
+      if (isCommAdmin) {
         return {
           ...master,
           items: master.items.filter(
-            (i) =>
-              i.url !== "/commission/dashboard" &&
-              i.url !== "/commission/daily-commission" &&
-              i.url !== "/commission/structure",
+            (i) => i.url !== "/commission/my-commission" && i.url !== "/commission/houses",
           ),
         };
       }
+      return {
+        ...master,
+        items: master.items.filter(
+          (i) =>
+            i.url !== "/commission/dashboard" &&
+            i.url !== "/commission/daily-commission" &&
+            i.url !== "/commission/structure",
+        ),
+      };
     }
 
     // Leave Portal: "Request Leave" for user/employee role, "Approve Leave" for managers/admin
@@ -1055,11 +1087,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.2.7" className="text-[10px]">
-              v3.2.7
+            <span title="Version 3.2.8" className="text-[10px]">
+              v3.2.8
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.2.7</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.2.8</span>
           )}
         </div>
       </SidebarFooter>

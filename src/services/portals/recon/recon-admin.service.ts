@@ -10,6 +10,8 @@ import type {
   ReconDashboard,
   ReconFileType,
   ReconLock,
+  ReconManualVerify,
+  ReconBankDeposit,
   ReconManualAdjustment,
   ReconManualAdjustmentRequest,
   ReconManualEntry,
@@ -91,6 +93,16 @@ export class ReconAdminService {
 
   async deleteFileData(fileType: number, fromDate: string, toDate: string): Promise<string> {
     const response = await this.http.delete<number>(`${RECON_API_PATHS.deleteFileData}?${new URLSearchParams({ fileType: String(fileType), fromDate, toDate })}`);
+    return response.message;
+  }
+
+  async saveReconBankDisregard(bankIds: number[]): Promise<string> {
+    const response = await this.http.post<null>(RECON_API_PATHS.saveReconBankDisregard, bankIds);
+    return response.message;
+  }
+
+  async updateFileData(fileType: number, keys: string[], values: Record<string, string>): Promise<string> {
+    const response = await this.http.put<number>(RECON_API_PATHS.updateFileData, { fileType, keys, values });
     return response.message;
   }
 
@@ -203,6 +215,21 @@ export class ReconAdminService {
   async saveReconLock(request: ReconLock): Promise<ReconLock> {
     const response = await this.http.post<ReconLock>(RECON_API_PATHS.saveReconLock, request);
     return response.data as ReconLock;
+  }
+
+  async getReconManualVerifyMatch(fileTypeId: number, recordKey: string, days: number): Promise<ReconManualVerify[]> {
+    const response = await this.http.get<ReconManualVerify[]>(RECON_API_PATHS.getReconManualVerifyMatch, { fileTypeId, recordKey, days });
+    return Array.isArray(response.data) ? response.data : [];
+  }
+
+  async getReconVerifyBankDeposits(fileTypeId: number, recordKey: string, days: number): Promise<ReconBankDeposit[]> {
+    const response = await this.http.get<ReconBankDeposit[]>(RECON_API_PATHS.getReconVerifyBankDeposits, { fileTypeId, recordKey, days });
+    return response.data ?? [];
+  }
+
+  async saveReconManualVerify(fileTypeId: number, recordKey: string, days: number, remarks: string, isVerified: boolean, links: ReconManualVerify[] = [], bankIds: number[] = [], amount: number | null = null): Promise<string> {
+    const response = await this.http.post<null>(RECON_API_PATHS.saveReconManualVerify, { fileTypeId, recordKey, days, remarks, isVerified, links, bankIds, amount });
+    return response.message;
   }
 
   async getLatestSalesDate(): Promise<string | null> {

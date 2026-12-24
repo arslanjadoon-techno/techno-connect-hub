@@ -14,6 +14,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Badge } from "@/components/ui/badge";
 import { MultiSelect } from "@/components/multi-select";
+import { PhoneInput, getPhoneValidationError } from "@/components/phone-input";
 import { usersApi, hierarchyApi } from "@/lib/api/client";
 import {
   portalsService,
@@ -71,6 +72,8 @@ function mapBackendToFrontendUser(bu: any): any {
         ? bu.department.name
         : bu.department || "—",
     departmentObj: bu.department && typeof bu.department === "object" ? bu.department : null,
+    // Extra departments on top of the primary one (e.g. "Central Office").
+    additionalDepartments: Array.isArray(bu.additionalDepartments) ? bu.additionalDepartments : [],
     assignedPortals: bu.assignedPortals || [],
     portalAccess: bu.portalAccess || [],
     states: bu.states || [],
@@ -552,9 +555,24 @@ function UsersPage() {
             {
               key: "dept",
               header: "Department",
-              accessor: (u) => u.department || "—",
+              accessor: (u) => {
+                const extra = (u.additionalDepartments || [])
+                  .map((d: any) => d?.name)
+                  .filter(Boolean);
+                return (
+                  <div>
+                    <div>{u.department || "—"}</div>
+                    {extra.length > 0 && (
+                      <div className="text-[11px] text-muted-foreground">+ {extra.join(", ")}</div>
+                    )}
+                  </div>
+                );
+              },
               searchValue: (u) =>
-                typeof u.department === "string" ? u.department : u.department?.name || "",
+                [
+                  typeof u.department === "string" ? u.department : u.department?.name || "",
+                  ...(u.additionalDepartments || []).map((d: any) => d?.name || ""),
+                ].join(" "),
             },
             {
               key: "manager",
@@ -1059,6 +1077,13 @@ export function UserForm({
     return null;
   }, [email]);
 
+  // Require phone number when creating a new user; validate format when provided on edit.
+  const isPhoneRequired = !initial;
+  const phoneError = useMemo(
+    () => getPhoneValidationError(phone, isPhoneRequired),
+    [phone, isPhoneRequired],
+  );
+
   const departmentError = useMemo(() => {
     if (department === "placeholder" || !department) return "Department assignment is required";
     return null;
@@ -1109,6 +1134,7 @@ export function UserForm({
   const canSave =
     !fullNameError &&
     !emailError &&
+    !phoneError &&
     !departmentError &&
     !passwordError &&
     !confirmPasswordError &&
@@ -1121,6 +1147,7 @@ export function UserForm({
   const firstError =
     fullNameError ||
     emailError ||
+    phoneError ||
     departmentError ||
     passwordError ||
     confirmPasswordError ||
@@ -1132,6 +1159,7 @@ export function UserForm({
 
   const shouldShowFullNameError = (attemptedSubmit || touched.fullName) && !!fullNameError;
   const shouldShowEmailError = (attemptedSubmit || touched.email) && !!emailError;
+  const shouldShowPhoneError = (attemptedSubmit || touched.phone) && !!phoneError;
   const shouldShowDeptError = (attemptedSubmit || touched.department) && !!departmentError;
   const shouldShowPasswordError = (attemptedSubmit || touched.password) && !!passwordError;
   const shouldShowConfirmError =
@@ -1357,18 +1385,32 @@ export function UserForm({
       </div>
 
       {/* Row 2: Phone & Department */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="user-phone">
-            Phone <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
+            Phone{" "}
+            {isPhoneRequired ? (
+              <span className="text-destructive font-semibold">*</span>
+            ) : (
+              <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
+            )}
           </Label>
-          <Input
+          <PhoneInput
             id="user-phone"
-            type="tel"
-            placeholder="+1 (555) 000-0000"
             value={phone}
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(val) => {
+              setPhone(val);
+              markTouched("phone");
+            }}
+            onBlur={() => markTouched("phone")}
+            hasError={shouldShowPhoneError}
           />
+          {shouldShowPhoneError && (
+            <p className="text-xs text-destructive flex items-center gap-1 font-medium mt-1">
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              {phoneError}
+            </p>
+          )}
         </div>
 
         <div className="space-y-1.5">

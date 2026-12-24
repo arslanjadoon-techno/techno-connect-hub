@@ -28,6 +28,8 @@ import type {
   SurveillanceMarketOption,
   SurveillanceSalesRep,
   SurveillanceValidationItem,
+  SurveillanceRequestShare,
+  SurveillanceShareCandidate,
   ValidateAndAssignPayload,
   RejectValidationPayload,
   ReviewSubmittedReportPayload,
@@ -428,6 +430,57 @@ export class SurveillanceService {
     requestsCache = null;
     validationQueueCache = null;
     return res.data;
+  }
+
+  // ── Request sharing (Validate & Assign -> Share) ─────────────────────
+
+  // Central Office members only (enforced server-side too); 2+ characters.
+  async getShareCandidates(search: string): Promise<SurveillanceShareCandidate[]> {
+    if (!search || search.trim().length < 2) return [];
+    const res = await http.get<SurveillanceShareCandidate[]>(
+      `/api/surveillance/share-candidates?search=${encodeURIComponent(search.trim())}`,
+    );
+    return res.data || [];
+  }
+
+  async getRequestShares(requestId: string): Promise<SurveillanceRequestShare[]> {
+    const res = await http.get<SurveillanceRequestShare[]>(
+      `/api/surveillance/requests/${encodeURIComponent(requestId)}/shares`,
+    );
+    return res.data || [];
+  }
+
+  async shareRequest(
+    requestId: string,
+    userIds: string[],
+    message?: string,
+  ): Promise<SurveillanceRequestShare[]> {
+    const res = await http.post<SurveillanceRequestShare[]>(
+      `/api/surveillance/requests/${encodeURIComponent(requestId)}/shares`,
+      { userIds, message },
+    );
+    validationQueueCache = null;
+    return res.data || [];
+  }
+
+  async revokeRequestShare(requestId: string, shareId: string): Promise<SurveillanceRequestShare[]> {
+    const res = await http.delete<SurveillanceRequestShare[]>(
+      `/api/surveillance/requests/${encodeURIComponent(requestId)}/shares/${encodeURIComponent(shareId)}`,
+    );
+    validationQueueCache = null;
+    return res.data || [];
+  }
+
+  // Recipient side - never cached, so a newly shared request shows up on
+  // the next visit and a revoked one disappears.
+  async getSharedWithMe(): Promise<SurveillanceValidationItem[]> {
+    const res = await http.get<SurveillanceValidationItem[]>("/api/surveillance/shared-with-me");
+    return res.data || [];
+  }
+
+  async getSharedWithMeCount(): Promise<number> {
+    const res = await http.get<{ count: number }>("/api/surveillance/shared-with-me/count");
+    return res.data?.count ?? 0;
   }
 
   async rejectValidationRequest(
