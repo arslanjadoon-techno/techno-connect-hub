@@ -1,156 +1,169 @@
-import { useEffect } from "react";
-import {
-  getChatMessagesService,
-  searchChatMessagesService,
-} from "@/services/Team-chat/chat.service";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { searchChatMessagesService } from "@/services/Team-chat/chat.service";
 import {
   normalizeChatMessages,
   unwrapChatMessagesResponse,
 } from "./chatMessageNormalization";
-import { getConversationRecordId } from "./chatConversationKeys";
 
 type ChatRecord = Record<string, any>;
 
-const isCallHistoryMessage = (message: ChatRecord) =>
-  message.metadata?.kind === "call_history" || Boolean(message.callHistory);
+const CHAT_MEDIA_PAGE_SIZE = 50;
+const CHAT_CALLS_PAGE_SIZE = 20;
 
-const loadConversationCallHistory = async (
-  conversations: ChatRecord[],
-  currentUserId: string,
-): Promise<ChatRecord[]> => {
-  const conversationIds = Array.from(
-    new Set(
-      conversations
-        .map((conversation) => getConversationRecordId(conversation))
-        .filter(Boolean)
-        .map(String),
-    ),
-  );
-  const messages: ChatRecord[] = [];
-  let nextIndex = 0;
+const getPagination = (payload: ChatRecord) => payload?.pagination || {};
 
-  const worker = async () => {
-    while (nextIndex < conversationIds.length) {
-      const conversationId = conversationIds[nextIndex++];
-      if (!conversationId) continue;
-
-      try {
-        const response = await getChatMessagesService(conversationId);
-        const normalized = normalizeChatMessages(unwrapChatMessagesResponse(response), {
-          currentUserId,
-        });
-
-        normalized
-          .filter(isCallHistoryMessage)
-          .forEach((message) => {
-            messages.push({
-              ...message,
-              // The conversation was the source of truth for this request. Keep
-              // it as a fallback even when an older payload omits ConversationId.
-              chatId: message.chatId || conversationId,
-              chat_id: message.chat_id || conversationId,
-            });
-          });
-      } catch (error) {
-        // A stale conversation must not hide call history from every other
-        // conversation the current user can still access.
-        console.warn("[Chat library] Unable to load call history", {
-          conversationId,
-          error,
-        });
-      }
-    }
-  };
-
-  await Promise.all(
-    Array.from({ length: Math.min(4, conversationIds.length) }, () => worker()),
-  );
-
-  return messages;
+const mergeMessages = (existing: ChatRecord[], incoming: ChatRecord[]): ChatRecord[] => {
+  const seen = new Set<string>();
+  return [...existing, ...incoming].filter((message) => {
+    const id = String(message.id ?? message.messageId ?? message.message_id ?? "");
+    const conversationId = String(message.chatId ?? message.chat_id ?? message.conversationId ?? "");
+    if (!id) return true;
+    const key = conversationId + ":" + id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 };
 
 export function useChatLibrary({
   bodyView,
-  conversations = [],
-  conversationsError = "",
-  conversationsLoading = false,
   currentUserId,
   setLibraryLoading,
   setLibraryError,
   setLibraryMessages,
 }: any) {
+  const [libraryHasMore, setLibraryHasMore] = useState(false);
+  const [libraryLoadingMore, setLibraryLoadingMore] = useState(false);
+  const [libraryLoadMoreError, setLibraryLoadMoreError] = useState("");
+  const libraryCursorRef = useRef<string | null>(null);
+  const requestVersionRef = useRef(0);
+  const loadingMoreRef = useRef(false);
+
   useEffect(() => {
-    if (bodyView !== "calls" && bodyView !== "media") return undefined;
+    const requestVersion = ++requestVersionRef.current;
+    if (bodyView !== "calls" && bodyView !== "media") {
+      setLibraryHasMore(false);
+      setLibraryLoadingMore(false);
+      setLibraryLoadMoreError("");
+      return undefined;
+    }
+
     let cancelled = false;
     setLibraryLoading(true);
     setLibraryError("");
+    setLibraryHasMore(false);
+    setLibraryLoadingMore(false);
+    setLibraryLoadMoreError("");
+    loadingMoreRef.current = false;
+    libraryCursorRef.current = null;
 
-    if (bodyView === "calls") {
-      if (!conversations.length) {
-        if (conversationsError) {
-          setLibraryError(conversationsError);
-          setLibraryLoading(false);
-        } else if (!conversationsLoading) {
-          setLibraryMessages([]);
-          setLibraryLoading(false);
-        }
-        return undefined;
-      }
+    const loadInitialPage = async () => {
+      try {
+        const isCallsPage = bodyView === "calls";
+        const response = await searchChatMessagesService({
+          limit: isCallsPage ? CHAT_CALLS_PAGE_SIZE : CHAT_MEDIA_PAGE_SIZE,
+          ...(isCallsPage ? { type: "calls" } : {}),
+        });
+        if (cancelled || requestVersion !== requestVersionRef.current) return;
 
-      const loadCalls = async () => {
-        try {
-          const callMessages = await loadConversationCallHistory(
-            conversations,
-            String(currentUserId || ""),
+        const payload = unwrapChatMessagesResponse(response);
+        const messages = normalizeChatMessages(payload, { currentUserId });
+        const pagination = getPagination(payload);
+        const nextCursor = pagination.nextCursor ?? pagination.next_cursor ?? null;
+        libraryCursorRef.current = nextCursor ? String(nextCursor) : null;
+        setLibraryMessages(messages);
+        setLibraryHasMore(Boolean((pagination.hasMore ?? pagination.has_more) && nextCursor));
+      } catch (error) {
+        if (!cancelled && requestVersion === requestVersionRef.current) {
+          setLibraryError(
+            error instanceof Error
+              ? error.message
+              : bodyView === "calls"
+                ? "Unable to load call history."
+                : "Unable to load chat library.",
           );
-          if (!cancelled) setLibraryMessages(callMessages);
-        } catch (error) {
-          if (!cancelled) {
-            setLibraryError(
-              error instanceof Error ? error.message : "Unable to load call history.",
-            );
-          }
-        } finally {
-          if (!cancelled) setLibraryLoading(false);
         }
-      };
+      } finally {
+        if (!cancelled && requestVersion === requestVersionRef.current) {
+          setLibraryLoading(false);
+        }
+      }
+    };
 
-      void loadCalls();
-
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    // Load all messages for the media page. The backend's `type=media`
-    // filter returns only messages with attachments, which excludes messages
-    // containing plain URLs from the Links tab.
-    const params = bodyView === "media" ? { limit: 100 } : { type: bodyView, limit: 100 };
-    searchChatMessagesService(params)
-      .then((response: any) => {
-        if (cancelled) return;
-        const messages = unwrapChatMessagesResponse(response);
-        setLibraryMessages(normalizeChatMessages(messages, { currentUserId }));
-      })
-      .catch((error) => {
-        if (!cancelled)
-          setLibraryError(error instanceof Error ? error.message : "Unable to load chat library.");
-      })
-      .finally(() => {
-        if (!cancelled) setLibraryLoading(false);
-      });
-
+    void loadInitialPage();
     return () => {
       cancelled = true;
+      if (requestVersionRef.current === requestVersion) requestVersionRef.current += 1;
     };
   }, [
     bodyView,
-    conversations,
-    conversationsError,
-    conversationsLoading,
     currentUserId,
     setLibraryError,
     setLibraryLoading,
     setLibraryMessages,
   ]);
+
+  const loadMoreLibraryMessages = useCallback(async () => {
+    if (
+      !libraryHasMore ||
+      loadingMoreRef.current ||
+      (bodyView !== "calls" && bodyView !== "media")
+    ) {
+      return;
+    }
+
+    const cursor = libraryCursorRef.current;
+    if (!cursor) {
+      setLibraryHasMore(false);
+      return;
+    }
+
+    loadingMoreRef.current = true;
+    const requestVersion = requestVersionRef.current;
+    setLibraryLoadingMore(true);
+    setLibraryLoadMoreError("");
+
+    try {
+      const isCallsPage = bodyView === "calls";
+      const response = await searchChatMessagesService({
+        limit: isCallsPage ? CHAT_CALLS_PAGE_SIZE : CHAT_MEDIA_PAGE_SIZE,
+        before: cursor,
+        ...(isCallsPage ? { type: "calls" } : {}),
+      });
+      if (requestVersion !== requestVersionRef.current) return;
+
+      const payload = unwrapChatMessagesResponse(response);
+      const messages = normalizeChatMessages(payload, { currentUserId });
+      const pagination = getPagination(payload);
+      const nextCursor = pagination.nextCursor ?? pagination.next_cursor ?? null;
+      libraryCursorRef.current = nextCursor ? String(nextCursor) : null;
+      setLibraryMessages((previous: ChatRecord[]) => mergeMessages(previous, messages));
+      setLibraryHasMore(Boolean((pagination.hasMore ?? pagination.has_more) && nextCursor));
+    } catch (error) {
+      if (requestVersion === requestVersionRef.current) {
+        setLibraryLoadMoreError(
+          error instanceof Error
+            ? error.message
+            : bodyView === "calls"
+              ? "Unable to load more call history."
+              : "Unable to load more chat history.",
+        );
+      }
+    } finally {
+      loadingMoreRef.current = false;
+      if (requestVersion === requestVersionRef.current) setLibraryLoadingMore(false);
+    }
+  }, [
+    bodyView,
+    currentUserId,
+    libraryHasMore,
+    setLibraryMessages,
+  ]);
+
+  return {
+    libraryHasMore,
+    libraryLoadingMore,
+    libraryLoadMoreError,
+    loadMoreLibraryMessages,
+  };
 }

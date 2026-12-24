@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useRef } from "react";
-import { getBuddyEmail, getBuddyName, getChannelId, getChannelName } from "./chatHealper";
+import {
+  getBuddyEmail,
+  getBuddyName,
+  getBuddySendId,
+  getChannelId,
+  getChannelName,
+  getImageUrl,
+} from "./chatHealper";
+import { getConversationRecordId } from "./chatConversationKeys";
 
 type ChatRecord = Record<string, any>;
 
 type ChatLifecycleOptions = {
   conversationItems: ChatRecord[];
+  currentUserEmail: string;
+  currentUserId: string;
   fetchChatData: () => Promise<unknown>;
   searchChatUsers: (search: string) => Promise<unknown>;
   initialFetchStartedRef: { current: boolean };
@@ -17,10 +27,13 @@ type ChatLifecycleOptions = {
   setEditingMessage: (value: ChatRecord | null) => void;
   setPendingFiles: (value: File[]) => void;
   setReplyToMessage: (value: ChatRecord | null) => void;
+  setSelectedChat: (value: ChatRecord) => void;
 };
 
 export function useChatLifecycle({
   conversationItems,
+  currentUserEmail,
+  currentUserId,
   fetchChatData,
   searchChatUsers,
   initialFetchStartedRef,
@@ -33,6 +46,7 @@ export function useChatLifecycle({
   setEditingMessage,
   setPendingFiles,
   setReplyToMessage,
+  setSelectedChat,
 }: ChatLifecycleOptions) {
   const previousRouteChatIdRef = useRef<string | undefined>(undefined);
   const historySelectedChatRef = useRef(selectedChat);
@@ -64,13 +78,77 @@ export function useChatLifecycle({
         return;
       }
 
+      // Notification deep links can select a conversation already loaded for
+      // the sidebar without refreshing the complete conversation list.
+      const existingConversation =
+        conversationItems.find(
+          (item) => getConversationRecordId(item) === normalizedRouteChatId,
+        ) ||
+        conversationItems.find(
+          (item) =>
+            item.__conversationType === "person" &&
+            String(getBuddySendId(item)) === normalizedRouteChatId,
+        );
+
+      if (existingConversation?.__conversationType === "person") {
+        const peerId = getBuddySendId(existingConversation);
+        if (peerId) {
+          loadedChatHistoryRef.current.delete(String(peerId));
+          setSelectedChat({
+            type: "person",
+            source: "local",
+            id: peerId,
+            peerUserId: peerId,
+            chatId: getConversationRecordId(existingConversation) || null,
+            title: getBuddyName(existingConversation),
+            subtitle: getBuddyEmail(existingConversation),
+            imageUrl: getImageUrl(existingConversation),
+            currentUserId,
+            currentUserEmail,
+            raw: existingConversation,
+          });
+          return;
+        }
+      }
+
+      if (existingConversation?.__conversationType === "channel") {
+        const channelId = getChannelId(existingConversation);
+        if (channelId) {
+          loadedChatHistoryRef.current.delete(String(channelId));
+          setSelectedChat({
+            type: "channel",
+            source: "local",
+            id: channelId,
+            title: getChannelName(existingConversation),
+            subtitle: channelId,
+            lastMessage: existingConversation.lastMessage || existingConversation.last_message,
+            participants: existingConversation.participants || existingConversation.members || [],
+            imageUrl: getImageUrl(existingConversation),
+            currentUserId,
+            currentUserEmail,
+            raw: existingConversation,
+          });
+          return;
+        }
+      }
+
       void fetchChatData();
       return;
     }
 
     initialFetchStartedRef.current = true;
     void fetchChatData();
-  }, [fetchChatData, initialFetchStartedRef, routeChatId, selectedChat]);
+  }, [
+    conversationItems,
+    currentUserEmail,
+    currentUserId,
+    fetchChatData,
+    initialFetchStartedRef,
+    loadedChatHistoryRef,
+    routeChatId,
+    selectedChat,
+    setSelectedChat,
+  ]);
 
   useEffect(() => {
     const query = searchTerm.trim();

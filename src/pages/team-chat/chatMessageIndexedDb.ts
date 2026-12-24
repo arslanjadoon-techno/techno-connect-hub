@@ -603,8 +603,15 @@ export async function savePendingChatSend(pending: PendingChatSend): Promise<voi
     ...pending,
     updatedAt: pending.updatedAt || Date.now(),
   } satisfies PendingChatSend;
+  const generations = Array.from(pendingChatKeys(value), (key) => [
+    key,
+    cacheGenerations.get(key) || 0,
+  ] as const);
 
   await enqueuePendingWrite(value.clientMessageId, async () => {
+    if (generations.some(([key, generation]) => (cacheGenerations.get(key) || 0) !== generation)) {
+      return;
+    }
     let db: IDBDatabase | undefined;
     try {
       db = await openChatDatabase();
@@ -968,10 +975,7 @@ function getMessageId(message: any): string | number | undefined {
   );
 }
 
-/**
- * Clear all cached messages for one conversation.
- * Other conversations remain cached.
- */
+/** Remove a cleared conversation's cached history and pending local work. */
 export async function clearCachedChatMessages(chatId: string | number): Promise<void> {
   const key = String(chatId);
   cacheGenerations.set(key, (cacheGenerations.get(key) || 0) + 1);
@@ -984,47 +988,28 @@ export async function clearCachedChatMessages(chatId: string | number): Promise<
 
         await new Promise<void>((resolve, reject) => {
           const transaction = db!.transaction(
-            [STORE_NAME, PENDING_SEND_STORE_NAME],
+            [STORE_NAME, PENDING_SEND_STORE_NAME, PENDING_RECEIPT_STORE_NAME],
             "readwrite",
           );
-          const cacheStore = transaction.objectStore(STORE_NAME);
-          const cachedRequest = cacheStore.get(key);
-          const pendingRequest = transaction.objectStore(PENDING_SEND_STORE_NAME).getAll();
-
-          let cached: CachedChatState | undefined;
-          let pendingSends: PendingChatSend[] = [];
-          let completed = 0;
-
-          const clearWhenReady = () => {
-            if (completed !== 2 || !cached) return;
-            const protectedMessages = cached.messages.filter((message) =>
-              messageIsUnsynced(message, pendingSends),
-            );
-
-            if (protectedMessages.length > 0) {
-              cacheStore.put({
-                ...cached,
-                messages: mergeChatMessages(protectedMessages),
-                syncCursor: undefined,
-                updatedAt: Date.now(),
-              } satisfies CachedChatState);
-            } else {
-              cacheStore.delete(key);
-            }
-          };
-
-          cachedRequest.onsuccess = () => {
-            cached = cachedRequest.result as CachedChatState | undefined;
-            completed += 1;
-            clearWhenReady();
-          };
+          transaction.objectStore(STORE_NAME).delete(key);
+          const pendingStore = transaction.objectStore(PENDING_SEND_STORE_NAME);
+          const receiptStore = transaction.objectStore(PENDING_RECEIPT_STORE_NAME);
+          const pendingRequest = pendingStore.getAll();
+          const receiptRequest = receiptStore.getAll();
           pendingRequest.onsuccess = () => {
-            pendingSends = (pendingRequest.result as PendingChatSend[]) || [];
-            completed += 1;
-            clearWhenReady();
+            (pendingRequest.result as PendingChatSend[]).forEach((pending) => {
+              if (pendingChatKeys(pending).has(key)) pendingStore.delete(pending.clientMessageId);
+            });
           };
-          cachedRequest.onerror = () => reject(cachedRequest.error);
+          receiptRequest.onsuccess = () => {
+            (receiptRequest.result as PendingChatReceipt[]).forEach((receipt) => {
+              if (receipt.chatId === key) {
+                receiptStore.delete([receipt.ownerUserId, receipt.chatId, receipt.messageId]);
+              }
+            });
+          };
           pendingRequest.onerror = () => reject(pendingRequest.error);
+          receiptRequest.onerror = () => reject(receiptRequest.error);
           transaction.oncomplete = () => resolve();
           transaction.onerror = () => reject(transaction.error);
           transaction.onabort = () => reject(transaction.error);

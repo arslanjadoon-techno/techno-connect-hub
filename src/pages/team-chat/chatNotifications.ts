@@ -3,7 +3,7 @@ const DESKTOP_NOTIFICATION_CLAIM_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const MAX_DESKTOP_NOTIFICATION_CLAIMS = 2000;
 let notificationAudioContext: AudioContext | null = null;
 
-type ChatNotificationOptions = {
+export type ChatNotificationOptions = {
   title?: string;
   body?: string;
   icon?: string;
@@ -14,6 +14,8 @@ type ChatNotificationOptions = {
   preserveCall?: boolean;
   requireInteraction?: boolean;
 };
+
+export const CHAT_IN_APP_NOTIFICATION_EVENT = "chat:in-app-notification";
 
 const hasNotificationApi = () => typeof window !== "undefined" && "Notification" in window;
 
@@ -259,6 +261,25 @@ export const showChatNotification = ({
     return null;
   }
   if (!claimDesktopNotification(dedupeKey)) return null;
+
+  if (!document.hidden && document.hasFocus()) {
+    window.dispatchEvent(
+      new CustomEvent(CHAT_IN_APP_NOTIFICATION_EVENT, {
+        detail: {
+          title,
+          body,
+          icon,
+          tag,
+          dedupeKey,
+          onClick,
+          url,
+          preserveCall,
+          requireInteraction,
+        },
+      }),
+    );
+    return true;
+  }
 
   // Keep incoming-call alerts on the page's Notification object so a click
   // does not reload the active WebRTC session.

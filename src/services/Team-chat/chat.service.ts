@@ -338,6 +338,13 @@ export const removeGroupMemberService = (chatId: ChatId, userId: ChatId) =>
     CHAT_HEADERS,
   );
 
+export const setGroupMemberRoleService = (chatId: ChatId, userId: ChatId, role: "admin" | "member") =>
+  api.patch(
+    "/api/v1/chat/" + encodeURIComponent(chatId) + "/members/" + encodeURIComponent(userId) + "/role",
+    { role },
+    CHAT_HEADERS,
+  );
+
 export const leaveGroupConversationService = (chatId: ChatId) =>
   api.post(`/api/v1/chat/${encodeURIComponent(chatId)}/leave`, {}, CHAT_HEADERS);
 

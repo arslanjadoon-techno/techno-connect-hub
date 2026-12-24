@@ -62,6 +62,7 @@ export function useChatClear({
           "Chat history was cleared on the server, but IndexedDB cleanup failed:",
           cacheError,
         );
+        setSendError("Chat was cleared on the server, but local storage cleanup failed. Please clear it again.");
       }
 
       // 5. Clear messages from React state.

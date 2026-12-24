@@ -175,6 +175,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
   const { refreshSelectedChatMessages } = useChatMessageHistory({
     selectedChat,
     setMessagesByChat,
+    chatClearVersionsRef,
   });
 
   useEffect(() => {
@@ -257,11 +258,13 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setNotesLoading,
     setNotesError,
   });
-  useChatLibrary({
+  const {
+    libraryHasMore,
+    libraryLoadingMore,
+    libraryLoadMoreError,
+    loadMoreLibraryMessages,
+  } = useChatLibrary({
     bodyView,
-    conversations: channels,
-    conversationsError: loadError,
-    conversationsLoading: loading,
     currentUserId,
     setLibraryLoading,
     setLibraryError,
@@ -324,6 +327,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     handleRenameGroup,
     handleTransferOwnership,
     handleRemoveGroupMember,
+    handleSetGroupMemberAdmin,
   } = useChatGroupActions({
     setChannels,
     setMessagesByChat,
@@ -336,6 +340,8 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
 
   const { filteredItems } = useChatLifecycle({
     conversationItems,
+    currentUserEmail,
+    currentUserId,
     fetchChatData,
     searchChatUsers,
     initialFetchStartedRef,
@@ -348,6 +354,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setEditingMessage,
     setPendingFiles,
     setReplyToMessage,
+    setSelectedChat,
   });
 
   const { selectBuddy, selectChannel } = useChatSelection({
@@ -375,7 +382,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     selectedGroupMembers,
     selectedGroupParticipantIds,
     selectedMentionableUsers,
-    selectedDepartmentId,
+    selectedDepartmentIds,
     selectAllGroupUsers,
     selectingAllGroupUsers,
     unmatchedGroupMemberIdentifiers,
@@ -575,7 +582,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         groupSearch,
         groupTitle,
         handleDepartmentChange,
-        selectedDepartmentId,
+        selectedDepartmentIds,
         selectAllGroupUsers,
         selectingAllGroupUsers,
          groupUserIds,
@@ -599,6 +606,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         handlePinMessage,
         handleReaction,
         handleRemoveGroupMember,
+        handleSetGroupMemberAdmin,
         handleReplyToMessage,
         handleSend,
         onVoiceError: setSendError,
@@ -616,6 +624,10 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         libraryError,
         libraryLoading,
         libraryMessages,
+        libraryHasMore,
+        libraryLoadingMore,
+        libraryLoadMoreError,
+        onLoadMoreLibrary: loadMoreLibraryMessages,
         loadError,
         loadOlderMessages,
         loading,

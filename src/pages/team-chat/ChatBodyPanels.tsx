@@ -47,6 +47,10 @@ interface ChatBodyPanelsProps {
   libraryMessages: ChatRecord[];
   libraryLoading: boolean;
   libraryError: string;
+  libraryHasMore: boolean;
+  libraryLoadingMore: boolean;
+  libraryLoadMoreError: string;
+  onLoadMoreLibrary: () => void;
   notesLoading?: boolean;
   notesError?: string;
   callStarting?: boolean;
@@ -184,12 +188,52 @@ function EmptyState({ icon, title, hint }: { icon: ReactNode; title: string; hin
   );
 }
 
+function LibraryPaginationControls({
+  hasMore,
+  loading,
+  error,
+  label,
+  onLoadMore,
+}: {
+  hasMore: boolean;
+  loading: boolean;
+  error: string;
+  label: string;
+  onLoadMore: () => void;
+}) {
+  if (!hasMore && !error) return null;
+
+  return (
+    <div className="mt-4 flex flex-col items-center gap-2">
+      {error && (
+        <p role="alert" className="text-center text-xs text-destructive">
+          {error}
+        </p>
+      )}
+      {hasMore && (
+        <Button
+          type="button"
+          variant="outline"
+          onClick={onLoadMore}
+          disabled={loading}
+        >
+          {loading ? "Loading..." : label}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function ChatBodyPanels({
   view,
   notes,
   libraryMessages,
   libraryLoading,
   libraryError,
+  libraryHasMore,
+  libraryLoadingMore,
+  libraryLoadMoreError,
+  onLoadMoreLibrary,
   notesLoading = false,
   notesError = "",
   callStarting = false,
@@ -332,6 +376,13 @@ export default function ChatBodyPanels({
                   hint="Calls from your conversations will appear here."
                 />
               )}
+              <LibraryPaginationControls
+                hasMore={libraryHasMore}
+                loading={libraryLoadingMore}
+                error={libraryLoadMoreError}
+                label="Load more calls"
+                onLoadMore={onLoadMoreLibrary}
+              />
             </div>
           )}
 
@@ -567,6 +618,13 @@ export default function ChatBodyPanels({
                   )}
                 </div>
               )}
+              <LibraryPaginationControls
+                hasMore={libraryHasMore}
+                loading={libraryLoadingMore}
+                error={libraryLoadMoreError}
+                label="Load more"
+                onLoadMore={onLoadMoreLibrary}
+              />
             </div>
           )}
         </div>

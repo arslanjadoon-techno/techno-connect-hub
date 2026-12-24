@@ -1,11 +1,4 @@
-import {
-  useMemo,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import { Download, FileSpreadsheet, Loader2, Search, Upload, UsersRound, X } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -20,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { getBuddyEmail, getBuddyName, getBuddySendId, getImageUrl } from "../chatHealper";
 import { getInitial } from "../sidebar/chatSidebarUtils";
 import { AvatarImg, BuddyRow } from "./GroupDialogParts";
+import { DepartmentMultiSelect } from "./DepartmentMultiSelect";
 
 const idOf = (buddy: any) => String(getBuddySendId(buddy));
 const inputClass =
@@ -209,8 +203,7 @@ function MemberImportDialog({ open, onClose, onSubmit }: MemberImportDialogProps
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const selectedColumn =
-    selectedColumnIndex === null ? undefined : columns[selectedColumnIndex];
+  const selectedColumn = selectedColumnIndex === null ? undefined : columns[selectedColumnIndex];
 
   const reset = () => {
     setFileName("");
@@ -329,7 +322,10 @@ function MemberImportDialog({ open, onClose, onSubmit }: MemberImportDialogProps
                 <p className="font-medium text-foreground">How to prepare the file</p>
                 <ol className="mt-2 list-decimal space-y-1 pl-4 text-xs text-muted-foreground">
                   <li>Use CSV or Excel format with the first row as column headers.</li>
-                  <li>Put each user&apos;s email or NTID in one column named <code>email</code> or <code>ntid</code>.</li>
+                  <li>
+                    Put each user&apos;s email or NTID in one column named <code>email</code> or{" "}
+                    <code>ntid</code>.
+                  </li>
                   <li>Upload the file, select the matching column tag, and click Submit.</li>
                   <li>Review the imported count, then click Create group.</li>
                 </ol>
@@ -340,7 +336,8 @@ function MemberImportDialog({ open, onClose, onSubmit }: MemberImportDialogProps
               </Button>
             </div>
             <p className="mt-2 text-xs text-muted-foreground">
-              No database ID is required. Values must exactly match the user&apos;s email or NTID; duplicate and blank values are removed automatically.
+              No database ID is required. Values must exactly match the user&apos;s email or NTID;
+              duplicate and blank values are removed automatically.
             </p>
           </div>
 
@@ -474,18 +471,18 @@ interface GroupCreationDialogProps {
   onClose: () => void;
   onCreate: () => void;
   onClearSelectedMembers?: () => void;
-  onDepartmentChange?: (departmentId: string) => void;
+  onDepartmentChange?: (departmentIds: string[]) => void;
   onSearchChange: (value: string) => void;
   onSelectMember: (userId: string) => void;
   onSelectAllMembers?: () => void | Promise<void>;
   open: boolean;
   search: string;
-  selectedDepartmentId?: string;
+  selectedDepartmentIds?: string[];
   selectedMembers: any[];
   selectingAllMembers?: boolean;
   title: string;
   onTitleChange: (value: string) => void;
-  onImportMemberIds: (memberIds: string[]) => void;
+  onImportMemberIds: (memberIds: string[]) => Promise<void>;
   onRemoveImportedMemberIds: (memberIds: string[]) => void;
   selectedMemberIds: string[];
   unmatchedMemberIdentifiers?: string[];
@@ -513,7 +510,7 @@ function GroupCreationForm({
   onSelectMember,
   onSelectAllMembers,
   search,
-  selectedDepartmentId = "",
+  selectedDepartmentIds = [],
   selectedMembers,
   selectingAllMembers = false,
   selectedMemberIds = [],
@@ -550,7 +547,9 @@ function GroupCreationForm({
   };
 
   const selectedMemberIdSet = new Set(selectedMembers.map((member) => idOf(member)));
-  const importedMemberIds = selectedMemberIds.filter((memberId) => !selectedMemberIdSet.has(memberId));
+  const importedMemberIds = selectedMemberIds.filter(
+    (memberId) => !selectedMemberIdSet.has(memberId),
+  );
 
   return (
     <form onSubmit={submit} className="space-y-5">
@@ -577,20 +576,12 @@ function GroupCreationForm({
           <label htmlFor="new-group-department" className="text-sm text-foreground">
             Select department
           </label>
-          <select
-            id="new-group-department"
-            value={selectedDepartmentId}
-            onChange={(event) => onDepartmentChange(event.target.value)}
+          <DepartmentMultiSelect
+            departments={departmentOptions}
             disabled={creating || departmentLoading}
-            className={inputClass}
-          >
-            <option value="">All departments</option>
-            {departmentOptions.map((department) => (
-              <option key={department.id} value={department.id}>
-                {department.name}
-              </option>
-            ))}
-          </select>
+            selectedDepartmentIds={selectedDepartmentIds}
+            onChange={onDepartmentChange}
+          />
         </div>
         <span className="text-center text-sm text-muted-foreground sm:pb-2">or</span>
         <Button
@@ -626,7 +617,7 @@ function GroupCreationForm({
                 Clear all
               </Button>
             )}
-            {selectedDepartmentId && onSelectAllMembers && (
+            {selectedDepartmentIds.length > 0 && onSelectAllMembers && (
               <Button
                 type="button"
                 variant="outline"

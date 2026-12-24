@@ -19,6 +19,7 @@ const MAX_RECENT = 14;
 const PICKER_WIDTH = 340;
 const PICKER_HEIGHT = 400;
 const EDGE_GAP = 12;
+const MOBILE_QUERY = "(max-width: 639px)";
 
 function readRecent(): string[] {
   try {
@@ -72,7 +73,7 @@ export default function EmojiPicker({ anchorEl, onClose, onSelect }: EmojiPicker
 
     document.addEventListener("keydown", handleKeyDown);
     document.addEventListener("pointerdown", handlePointerDown);
-    window.addEventListener("resize", closePicker);
+    if (!window.matchMedia(MOBILE_QUERY).matches) window.addEventListener("resize", closePicker);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       document.removeEventListener("pointerdown", handlePointerDown);
@@ -95,18 +96,21 @@ export default function EmojiPicker({ anchorEl, onClose, onSelect }: EmojiPicker
 
   // Open above the anchor when there is room, otherwise below it. Stay inside the viewport.
   const rect = anchorEl.getBoundingClientRect();
+  const isMobile = window.matchMedia(MOBILE_QUERY).matches;
   const width = Math.min(PICKER_WIDTH, window.innerWidth - EDGE_GAP * 2);
   const left = Math.max(EDGE_GAP, Math.min(rect.left, window.innerWidth - width - EDGE_GAP));
   const roomAbove = rect.top - EDGE_GAP;
   const placeAbove = roomAbove >= PICKER_HEIGHT || roomAbove > window.innerHeight - rect.bottom;
-  const style = placeAbove
-    ? { left, width, bottom: window.innerHeight - rect.top + 8, height: Math.min(PICKER_HEIGHT, roomAbove - 8) }
-    : {
-        left,
-        width,
-        top: rect.bottom + 8,
-        height: Math.min(PICKER_HEIGHT, window.innerHeight - rect.bottom - EDGE_GAP - 8),
-      };
+  const style = isMobile
+    ? { left: EDGE_GAP, width, bottom: EDGE_GAP, height: "min(400px, 70dvh)" }
+    : placeAbove
+      ? { left, width, bottom: window.innerHeight - rect.top + 8, height: Math.min(PICKER_HEIGHT, roomAbove - 8) }
+      : {
+          left,
+          width,
+          top: rect.bottom + 8,
+          height: Math.min(PICKER_HEIGHT, window.innerHeight - rect.bottom - EDGE_GAP - 8),
+        };
 
   const pick = (emoji: string) => {
     setRecent(saveRecent(emoji));
@@ -161,7 +165,7 @@ export default function EmojiPicker({ anchorEl, onClose, onSelect }: EmojiPicker
       <div className="relative border-b p-2">
         <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
-          autoFocus
+          autoFocus={!isMobile}
           value={searchTerm}
           placeholder="Search emoji"
           aria-label="Search emoji"

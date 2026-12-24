@@ -2,6 +2,7 @@ import {
   deleteGroupConversationService,
   leaveGroupConversationService,
   removeGroupMemberService,
+  setGroupMemberRoleService,
   transferGroupOwnershipService,
   updateGroupConversationService,
   unmuteConversationService,
@@ -165,11 +166,28 @@ export function useChatGroupActions({
     }
   };
 
+  const handleSetGroupMemberAdmin = async (chatId: any, userId: any, isAdmin: boolean) => {
+    if (!chatId || !userId) return;
+    try {
+      await setGroupMemberRoleService(chatId, userId, isAdmin ? "admin" : "member");
+      setSendError("");
+      try {
+        await fetchChatData();
+      } catch (error) {
+        console.error("[Group Admin] Background refresh failed", error);
+      }
+    } catch (error) {
+      setSendError(normalizeChatError(error));
+      throw error;
+    }
+  };
+
   return {
     handleLeaveGroup,
     handleDeleteGroup,
     handleRenameGroup,
     handleTransferOwnership,
     handleRemoveGroupMember,
+    handleSetGroupMemberAdmin,
   };
 }

@@ -69,6 +69,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleRenameGroup,
     handleReaction,
     handleRemoveGroupMember,
+    handleSetGroupMemberAdmin,
     handleReplyToMessage,
     handleSend,
     handleStartGroupCall,
@@ -86,6 +87,10 @@ export default function ChatSystemView(props: Record<string, any>) {
     libraryError,
     libraryLoading,
     libraryMessages,
+    libraryHasMore,
+    libraryLoadingMore,
+    libraryLoadMoreError,
+    onLoadMoreLibrary,
     loadError,
     loadMoreConversations,
     loadMoreManagedUsers,
@@ -109,7 +114,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     selectBuddy,
     selectChannel,
     selectedChat,
-    selectedDepartmentId,
+    selectedDepartmentIds,
     selectedGroupMembers,
     selectAllGroupUsers,
     selectingAllGroupUsers,
@@ -187,7 +192,7 @@ export default function ChatSystemView(props: Record<string, any>) {
               selectedMemberIds={groupUserIds}
               unmatchedMemberIdentifiers={unmatchedGroupMemberIdentifiers}
               search={groupSearch}
-              selectedDepartmentId={selectedDepartmentId}
+              selectedDepartmentIds={selectedDepartmentIds}
               title={groupTitle}
               error={groupError}
               selectingAllMembers={selectingAllGroupUsers}
@@ -203,6 +208,10 @@ export default function ChatSystemView(props: Record<string, any>) {
               libraryMessages={libraryMessages}
               libraryLoading={libraryLoading}
               libraryError={libraryError}
+              libraryHasMore={libraryHasMore}
+              libraryLoadingMore={libraryLoadingMore}
+              libraryLoadMoreError={libraryLoadMoreError}
+              onLoadMoreLibrary={onLoadMoreLibrary}
               callStarting={callStarting || Boolean(activeCall) || Boolean(incomingCall)}
               onBack={() => navigate(CHAT_APP_BASE_PATH)}
               onCloseNotes={() => navigate(CHAT_APP_BASE_PATH)}
@@ -300,6 +309,7 @@ export default function ChatSystemView(props: Record<string, any>) {
                 onRenameGroup={handleRenameGroup}
                 onTransferOwnership={handleTransferOwnership}
                 onRemoveGroupMember={handleRemoveGroupMember}
+                onSetGroupMemberAdmin={handleSetGroupMemberAdmin}
                 inputValue={inputValue}
                 mutedGroupIds={mutedChatIds}
                 mentionableUsers={selectedMentionableUsers}
@@ -353,7 +363,7 @@ export default function ChatSystemView(props: Record<string, any>) {
         selectedMemberIds={groupUserIds}
         unmatchedMemberIdentifiers={unmatchedGroupMemberIdentifiers}
         search={groupSearch}
-        selectedDepartmentId={selectedDepartmentId}
+        selectedDepartmentIds={selectedDepartmentIds}
         title={groupTitle}
         error={groupError}
         selectingAllMembers={selectingAllGroupUsers}

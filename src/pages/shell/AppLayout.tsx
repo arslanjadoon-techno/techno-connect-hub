@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Bell, CheckCheck } from "lucide-react";
 import { UserMenu } from "@/components/user-menu";
 import GlobalChatNotifications from "./GlobalChatNotifications";
+import ChatNotificationToasts from "./ChatNotificationToasts";
 import { DirectCallProvider } from "./DirectCallProvider";
 import { GroupCallProvider } from "./GroupCallProvider";
 import { API_BASE_URL } from "@/lib/config";
@@ -254,6 +255,7 @@ export default function AppLayout() {
       <DirectCallProvider>
         <GroupCallProvider>
           <GlobalChatNotifications />
+          <ChatNotificationToasts />
           <div
             className={`flex w-full bg-background ${isChatRoute ? "h-screen overflow-hidden" : "min-h-screen"}`}
           >

@@ -10,11 +10,13 @@ type ChatMessageMap = Record<string, ChatMessage[]>;
 type UseChatMessageHistoryProps = {
   selectedChat: ChatMessage | null;
   setMessagesByChat: React.Dispatch<React.SetStateAction<ChatMessageMap>>;
+  chatClearVersionsRef: React.RefObject<Map<string, number>>;
 };
 
 export function useChatMessageHistory({
   selectedChat,
   setMessagesByChat,
+  chatClearVersionsRef,
 }: UseChatMessageHistoryProps) {
   const refreshSelectedChatMessages = useCallback(
     async (chatId: string | number): Promise<void> => {
@@ -27,6 +29,9 @@ export function useChatMessageHistory({
 
       const primaryChatId = String(chat.id ?? chatId);
       const requestedChatId = String(chatId);
+      const clearVersion = chatClearVersionsRef.current.get(primaryChatId) || 0;
+      const wasCleared = () =>
+        (chatClearVersionsRef.current.get(primaryChatId) || 0) !== clearVersion;
       const isGroupConversation = chat.type === "channel";
 
       // Group history is participant-scoped on the server. Never reintroduce an
@@ -34,9 +39,11 @@ export function useChatMessageHistory({
       if (!isGroupConversation) {
         try {
           const cachedMessages = await getCachedChatMessages(primaryChatId);
+          if (wasCleared()) return;
 
           if (cachedMessages.length > 0) {
             setMessagesByChat((prev) => {
+              if (wasCleared()) return prev;
               const existing = mergeChatMessages(
                 prev[primaryChatId] ?? [],
                 prev[requestedChatId] ?? [],
@@ -60,6 +67,7 @@ export function useChatMessageHistory({
       // 2. Fetch the latest server history.
       try {
         const response = await getChatMessagesService(chatId);
+        if (wasCleared()) return;
 
         const responseData = unwrapChatMessagesResponse(response);
 
@@ -68,6 +76,7 @@ export function useChatMessageHistory({
         // 3. Merge with the latest React state for direct chats only. Group state
         // must be replaced by the participant-filtered server page.
         setMessagesByChat((prev) => {
+          if (wasCleared()) return prev;
           const existing = mergeChatMessages(
             prev[primaryChatId] ?? [],
             prev[requestedChatId] ?? [],
@@ -97,6 +106,7 @@ export function useChatMessageHistory({
         // Do not depend on React's state updater running synchronously.
         if (!isGroupConversation) {
           const latestCachedMessages = await getCachedChatMessages(primaryChatId);
+          if (wasCleared()) return;
           const messagesToSave = mergeChatMessages(latestCachedMessages, normalizedMessages);
           const syncCursor = responseData?.pagination?.syncCursor;
           await saveCachedChatMessages(primaryChatId, messagesToSave, syncCursor);
@@ -105,7 +115,7 @@ export function useChatMessageHistory({
         console.error("[ChatCache] Server history refresh failed:", error);
       }
     },
-    [selectedChat, setMessagesByChat],
+    [selectedChat, setMessagesByChat, chatClearVersionsRef],
   );
 
   return {

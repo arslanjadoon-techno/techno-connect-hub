@@ -11,6 +11,7 @@ import {
   Search,
   Trash2,
   UserMinus,
+  UserPlus,
   Users,
   Volume2,
   VolumeX,
@@ -34,6 +35,31 @@ import {
 } from "../chatHealper";
 
 type Person = Record<string, any>;
+
+const getMemberRole = (member: Person) =>
+  String(
+    member.conversationRole ||
+      member.conversation_role ||
+      member.memberRole ||
+      member.member_role ||
+      member.role ||
+      member.roleName ||
+      member.role_name ||
+      "",
+  )
+    .trim()
+    .toLowerCase();
+
+const isGroupOwnerMember = (member: Person) =>
+  Boolean(member.isOwner || member.is_owner || getMemberRole(member) === "owner");
+
+const isGroupAdminMember = (member: Person) =>
+  Boolean(
+    isGroupOwnerMember(member) ||
+      member.isAdmin ||
+      member.is_admin ||
+      ["admin", "administrator"].includes(getMemberRole(member)),
+  );
 interface GroupActionsProps {
   anchorEl?: HTMLElement | null;
   currentUser?: Person;
@@ -50,6 +76,11 @@ interface GroupActionsProps {
   onRenameGroup?: (chatId: string | number, title: string) => Promise<void>;
   onTransferOwnership?: (chatId: string | number, memberId: string | number) => Promise<void>;
   onRemoveMember?: (chatId: string | number, memberId: string | number) => Promise<void>;
+  onSetMemberAdmin?: (
+    chatId: string | number,
+    memberId: string | number,
+    isAdmin: boolean,
+  ) => Promise<void>;
   onOpenInfo?: () => void;
   onOpenAddMembers?: () => void;
   onOpenMedia?: () => void;
@@ -88,6 +119,10 @@ const PersonRow = ({
   current,
   removable,
   isAdmin,
+  isOwner,
+  adminActionLoading,
+  adminActionDisabled,
+  onAdminAction,
   onRemove,
   onView,
 }: {
@@ -95,6 +130,10 @@ const PersonRow = ({
   current: boolean;
   removable?: boolean;
   isAdmin?: boolean;
+  isOwner?: boolean;
+  adminActionLoading?: boolean;
+  adminActionDisabled?: boolean;
+  onAdminAction?: () => void;
   onRemove?: () => void;
   onView?: () => void;
 }) => (
@@ -120,11 +159,39 @@ const PersonRow = ({
         <p className="truncate text-xs text-muted-foreground">{getBuddyEmail(member)}</p>
         {isAdmin && (
           <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-            Admin
+            {isOwner ? "Owner" : "Admin"}
           </span>
         )}
       </div>
     </div>
+    {onAdminAction && (
+      <Button
+        size="sm"
+        variant="outline"
+        className="h-8 shrink-0 gap-1 border-border bg-background px-2 text-xs font-medium shadow-sm hover:bg-accent"
+        disabled={adminActionDisabled || adminActionLoading}
+        aria-label={
+          adminActionLoading
+            ? "Updating admin role"
+            : isAdmin
+              ? "Dismiss as admin"
+              : "Make admin"
+        }
+        onClick={(event) => {
+          event.stopPropagation();
+          onAdminAction();
+        }}
+      >
+        {adminActionLoading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : isAdmin ? (
+          <UserMinus className="h-3.5 w-3.5" />
+        ) : (
+          <UserPlus className="h-3.5 w-3.5" />
+        )}
+        <span>{isAdmin ? "Dismiss admin" : "Make admin"}</span>
+      </Button>
+    )}
     {removable && (
       <Button
         size="icon"
@@ -157,6 +224,7 @@ export default function GroupActions({
   onRenameGroup,
   onTransferOwnership,
   onRemoveMember,
+  onSetMemberAdmin,
   onOpenInfo,
   onOpenAddMembers,
   onViewUser,
@@ -174,6 +242,7 @@ export default function GroupActions({
   const [transferring, setTransferring] = useState(false);
   const [removeMember, setRemoveMember] = useState<Person | null>(null);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
+  const [roleActionMemberId, setRoleActionMemberId] = useState<string | null>(null);
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [renameOpen, setRenameOpen] = useState(false);
@@ -234,6 +303,19 @@ export default function GroupActions({
   if (!selectedChat) return null;
   const closeMenu = () => onCloseMenu?.();
   const memberId = (member: Person) => getBuddySendId(member) || getBuddyEmail(member);
+  const changeMemberAdmin = async (member: Person, currentlyAdmin: boolean) => {
+    const id = memberId(member);
+    if (!selectedChat || !id || !onSetMemberAdmin || roleActionMemberId) return;
+
+    setRoleActionMemberId(String(id));
+    try {
+      await onSetMemberAdmin(selectedChat.id, id, !currentlyAdmin);
+    } catch {
+      // The shared chat error state is set by the action hook.
+    } finally {
+      setRoleActionMemberId(null);
+    }
+  };
   const openRenameDialog = () => {
     setRenameTitle(String(selectedChat.title || ""));
     setRenameError("");
@@ -337,9 +419,11 @@ export default function GroupActions({
           </p>
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold tracking-wide text-muted-foreground">MEMBERS</h3>
-            <Button size="sm" variant="outline" onClick={onOpenAddMembers}>
-              Add people
-            </Button>
+            {isGroupAdmin && (
+              <Button size="sm" variant="outline" onClick={onOpenAddMembers}>
+                Add people
+              </Button>
+            )}
           </div>
           <div className="relative">
             <Search
@@ -384,6 +468,17 @@ export default function GroupActions({
                       ).toLowerCase(),
                     ),
                   )}
+                  isOwner={isGroupOwnerMember(member)}
+                  adminActionLoading={roleActionMemberId === String(memberId(member) || "")}
+                  adminActionDisabled={
+                    Boolean(roleActionMemberId) &&
+                    roleActionMemberId !== String(memberId(member) || "")
+                  }
+                  onAdminAction={
+                    isGroupAdmin && !isGroupOwnerMember(member) && onSetMemberAdmin
+                      ? () => void changeMemberAdmin(member, isGroupAdminMember(member))
+                      : undefined
+                  }
                   removable={isGroupAdmin && !isSamePerson(member, currentUser)}
                   onRemove={() => setRemoveMember(member)}
                   onView={() => onViewUser?.(member)}
