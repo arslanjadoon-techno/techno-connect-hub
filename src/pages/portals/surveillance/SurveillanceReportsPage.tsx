@@ -932,10 +932,10 @@ function calculateElapsedTime(timeIn: string | undefined, timeOut: string | unde
   const endMins = parseTimeToMinutes(timeOut);
   if (startMins === null || endMins === null) return "";
 
-  let diffMins = endMins - startMins;
-  if (diffMins < 0) {
-    diffMins += 24 * 60;
-  }
+  // Rep movements happen within a single shift, so an end time earlier than
+  // the start time is invalid input — not an overnight span.
+  const diffMins = endMins - startMins;
+  if (diffMins < 0) return "";
 
   const hours = Math.floor(diffMins / 60);
   const mins = diffMins % 60;
@@ -950,6 +950,19 @@ function calculateElapsedTime(timeIn: string | undefined, timeOut: string | unde
     return `${hours} hr${hours === 1 ? "" : "s"}`;
   }
   return `${hours} hr${hours === 1 ? "" : "s"} ${mins} min${mins === 1 ? "" : "s"}`;
+}
+
+function isTimingEndBeforeStart(start: string | undefined, end: string | undefined): boolean {
+  const startMins = parseTimeToMinutes(start);
+  const endMins = parseTimeToMinutes(end);
+  return startMins !== null && endMins !== null && endMins < startMins;
+}
+
+/** Store Left: rep goes out first, then comes back in. Back Room: rep goes in first, then out. */
+function getRepTimingLabels(timingType: string | undefined): { start: string; end: string } {
+  return timingType === "Back Room"
+    ? { start: "Time In", end: "Time Out" }
+    : { start: "Time Out", end: "Time In" };
 }
 
 function AmPmTimePicker({
@@ -1197,7 +1210,10 @@ function syncRepTimingDerivedFields(
     timeReturned: isBackRoom ? "" : base.timeOut,
     backRoomTimeIn: isBackRoom ? base.timeIn : "",
     backRoomTimeOut: isBackRoom ? base.timeOut : "",
-    totalTime: calculated || base.totalTime || "",
+    // When both times are present the calculation is authoritative (blank if invalid);
+    // otherwise keep any previously saved total.
+    totalTime:
+      base.timeIn?.trim() && base.timeOut?.trim() ? calculated : calculated || base.totalTime || "",
   };
 }
 
@@ -2635,6 +2651,13 @@ export default function SurveillanceReportsPage() {
         toast.error(`Please select Time In or Time Out for Timing Row #${rowNum}.`);
         return;
       }
+      if (isTimingEndBeforeStart(row.timeIn, row.timeOut)) {
+        const labels = getRepTimingLabels(row.timingType);
+        toast.error(
+          `${labels.end} cannot be earlier than ${labels.start} for Timing Row #${rowNum}.`,
+        );
+        return;
+      }
     }
 
     if (!headerStoreOpenTime.trim()) {
@@ -2927,11 +2950,9 @@ export default function SurveillanceReportsPage() {
       const computedTaken = computeTotalTakenFromPayments(normalizedPaymentType, r.cash, r.card);
       const normOpt = (v?: string) => normalizeCustomOption(v);
       const fraudEnabled = Boolean(fraudSectionEnabledByRow[r.id]);
-      // Sales Pitch & Bundle Verification isn't needed without an Invoice
-      // Number - guards against stale toggle state if the invoice is cleared
-      // after the section was switched on.
-      const pitchEnabled =
-        Boolean(salesPitchSectionEnabledByRow[r.id]) && Boolean((r.invoice || "").trim());
+      // Sales Pitch & Bundle Verification applies to customers with or
+      // without an Invoice Number.
+      const pitchEnabled = Boolean(salesPitchSectionEnabledByRow[r.id]);
       const resolvedSalesRep = (r.salesRep || "").trim();
 
       const resolveFraudFlag = (key: FraudCheckboxFieldKey): string =>
@@ -4232,9 +4253,8 @@ export default function SurveillanceReportsPage() {
                         )}
                       </div>
 
-                      {/* 3. Sales Pitch & Bundle Verification - not needed without an
-                          Invoice Number on this row. */}
-                      {Boolean((row.invoice || "").trim()) && (
+                      {/* 3. Sales Pitch & Bundle Verification - available for every
+                          customer, with or without an Invoice Number. */}
                       <div className="space-y-3 rounded-lg border p-3.5">
                         <div
                           className={`flex items-center gap-2.5 font-semibold text-foreground text-xs uppercase tracking-wide ${
@@ -4342,7 +4362,6 @@ export default function SurveillanceReportsPage() {
                           </>
                         )}
                       </div>
-                      )}
 
                       {/* Row-level save status (saving happens via the single
                           "Save All Audit Rows" action above/below the list) */}
@@ -4535,9 +4554,11 @@ export default function SurveillanceReportsPage() {
                       </RadioGroup>
                     </div>
 
-                    {/* 3. Time In */}
+                    {/* 3. Start time — "Time Out" for Store Left, "Time In" for Back Room */}
                     <div className="min-w-0 space-y-1">
-                      <Label className="text-[11px] font-semibold text-foreground">Time In</Label>
+                      <Label className="text-[11px] font-semibold text-foreground">
+                        {getRepTimingLabels(timingRow.timingType).start}
+                      </Label>
                       <AmPmTimePicker
                         value={timingRow.timeIn}
                         onChange={(val) =>
@@ -4546,7 +4567,7 @@ export default function SurveillanceReportsPage() {
                       />
                     </div>
 
-                    {/* 4. Time Out */}
+                    {/* 4. End time — "Time In" for Store Left, "Time Out" for Back Room */}
                     <div className="min-w-0 space-y-1">
                       <Label
                         className={`text-[11px] font-semibold ${
@@ -4555,7 +4576,7 @@ export default function SurveillanceReportsPage() {
                             : "text-foreground"
                         }`}
                       >
-                        Time Out
+                        {getRepTimingLabels(timingRow.timingType).end}
                       </Label>
                       <AmPmTimePicker
                         value={timingRow.timeOut}
@@ -4564,6 +4585,11 @@ export default function SurveillanceReportsPage() {
                           handleUpdateRepTimingField(timingRow.id, "timeOut", val)
                         }
                       />
+                      {isTimingEndBeforeStart(timingRow.timeIn, timingRow.timeOut) && (
+                        <p className="text-[10px] font-medium text-rose-600">
+                          Must be after {getRepTimingLabels(timingRow.timingType).start}
+                        </p>
+                      )}
                     </div>
 
                     {/* 5. Total Time */}

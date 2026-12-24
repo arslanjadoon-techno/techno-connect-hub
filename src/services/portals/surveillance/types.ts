@@ -779,6 +779,11 @@ export interface SurveillanceValidationItem {
   // Validate & Assign table show every agent who has touched it, not just
   // the current one, when a manager reassigns mid-audit.
   assignmentHistory?: SurveillanceAssignmentHistoryItem[];
+
+  // Active shares (Validate & Assign -> Share) - "Shared with N" badge.
+  shareCount?: number;
+  // Only on the recipient's "Shared with me" list: their own share.
+  sharedWithMe?: SurveillanceRequestShare;
 }
 
 export interface SurveillanceAssignmentHistoryItem {
@@ -787,6 +792,31 @@ export interface SurveillanceAssignmentHistoryItem {
   assignedByName?: string;
   assignedAt: string;
 }
+
+// ── Request sharing ─────────────────────────────────────────────────────
+// A Completed request shared from Validate & Assign with a Central Office
+// user, who can then view it read-only under "Shared with me".
+export interface SurveillanceRequestShare {
+  id: string;
+  requestId: string;
+  sharedWithUserId: string;
+  sharedWithName?: string;
+  sharedWithEmail?: string;
+  sharedByName?: string;
+  sharedAt: string;
+  message?: string;
+  lastViewedAt?: string;
+}
+
+export interface SurveillanceShareCandidate {
+  id: string;
+  fullName: string;
+  email?: string;
+  department?: string;
+}
+
+/** Base path of the recipient's read-only "Shared with me" pages. */
+export const SHARED_SURVEILLANCE_BASE = "/shared/surveillance";
 
 export interface ValidateAndAssignPayload {
   requestId: string;

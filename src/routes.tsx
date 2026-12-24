@@ -110,6 +110,7 @@ import {
   canValidateSurveillance,
   canAccessSurveillanceReports,
   getSurveillanceDefaultRoute,
+  SHARED_SURVEILLANCE_BASE,
 } from "@/services/portals/surveillance/types";
 
 // ---------- Recon Portal ---------- //
@@ -1127,6 +1128,25 @@ export function AppRoutes() {
               <SurveillanceNoAccessPage />
             </PortalRouteGuard>
           }
+        />
+
+        {/* ---------- Shared with me (Surveillance) ----------
+            Read-only view of Completed requests shared from Validate &
+            Assign with Central Office people. Deliberately NOT behind
+            PortalRouteGuard: recipients usually have no Surveillance portal.
+            Still inside ProtectedRoute (logged-in only), and the API returns
+            only what's shared with the caller, so there's nothing to leak. */}
+        <Route
+          path={SHARED_SURVEILLANCE_BASE}
+          element={<ValidateAndAssignPage mode="shared" />}
+        />
+        <Route
+          path={`${SHARED_SURVEILLANCE_BASE}/summary/:id`}
+          element={<RequestedSurveillanceSummaryPage />}
+        />
+        <Route
+          path={`${SHARED_SURVEILLANCE_BASE}/report/:id`}
+          element={<SurveillanceReportReviewPage />}
         />
 
         {/* ---------- Recon Portal ---------- */}
