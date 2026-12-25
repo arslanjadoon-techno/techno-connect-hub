@@ -48,6 +48,7 @@ export interface IncomingLine {
   type: string;
   goKey: string;
   goMode: string;
+  remove?: () => Promise<void>;
 }
 
 interface PreviewState {
@@ -81,6 +82,8 @@ interface Props {
   access: { canEdit: (field: string) => boolean };
   extra?: ReactNode;
   onGoTo?: (key: string, mode: string) => void;
+  entryFields?: string[];
+  onAddEntry?: (field: string, amount: number, remarks: string) => Promise<boolean>;
 }
 
 const num = (value: unknown) => Number(value) || 0;
@@ -92,7 +95,7 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
-export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, mode, sendFields, onSave, preview, previewLoading, onAddType, onUpdateType, onDeleteType, onClose, access, extra, onGoTo }: Props) {
+export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, mode, sendFields, onSave, preview, previewLoading, onAddType, onUpdateType, onDeleteType, onClose, access, extra, onGoTo, entryFields, onAddEntry }: Props) {
   const canOpen = (f: string) => access.canEdit(f);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
@@ -107,6 +110,8 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [sendRow, setSendRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [entry, setEntry] = useState<{ amount: string; remarks: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [employeePicker, setEmployeePicker] = useState<number | null>(null);
   const [employees, setEmployees] = useState<BackendUser[] | null>(null);
@@ -142,6 +147,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const startEdit = (nextField: string) => {
     const target = cells.find((c) => c.field === nextField);
     if (!target) return;
+    if (entryFields?.includes(nextField) && !splits[nextField]) { setField(nextField); setEntry({ amount: "", remarks: "" }); return; }
     const split = splits[nextField];
     setField(nextField);
     setSendRow(null);
@@ -154,6 +160,20 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
     setNewType("");
     setField(initialField || cells[0]?.field || "");
   }, [open, storeCode, salesDate, initialField]);
+
+  const removeIncoming = async (i: number) => {
+    setRemoving(i);
+    await incoming[i].remove?.();
+    setRemoving(null);
+  };
+
+  const saveEntry = async () => {
+    if (!entry || !onAddEntry) return;
+    setSaving(true);
+    const ok = await onAddEntry(field, num(entry.amount), entry.remarks.trim());
+    setSaving(false);
+    if (ok) setEntry(null);
+  };
 
   const linesTotal = round2((lines ?? []).reduce((s, l) => s + num(l.amount), 0));
   const balanced = !cell || cell.manual || cell.free ||linesTotal === round2(cell.uploaded);
@@ -259,7 +279,10 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
               ))}
               {incoming.map((l, i) => (
                 <div key={i} className="rounded-md border border-emerald-300 p-2 text-sm">
-                  <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: {money(l.amount)} received</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: {money(l.amount)} received</p>
+                    {l.remove && <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 text-rose-600" title="Remove" disabled={removing !== null} onClick={() => void removeIncoming(i)}>{removing === i ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}</Button>}
+                  </div>
                   <p className="text-muted-foreground">from {l.from}{l.type && ` · ${l.type}`}{goLink(l.goKey, l.goMode)}</p>
                 </div>
               ))}
@@ -443,6 +466,25 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
           <p className="text-xs text-muted-foreground">A type used in saved adjustments cannot be deleted, but you can rename it.</p>
           <DialogFooter>
             <Button variant="outline" disabled={typeBusy !== null} onClick={() => setManagingTypes(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!entry} onOpenChange={(value) => !value && !saving && setEntry(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add {cell?.label}</DialogTitle>
+            <p className="text-sm text-muted-foreground">{storeCode} · {salesDate} · saved in Manual Entries</p>
+          </DialogHeader>
+          {entry && (
+            <div className="space-y-3">
+              <Input type="number" step="0.01" placeholder="Amount" value={entry.amount} onChange={(e) => setEntry({ ...entry, amount: e.target.value })} className="h-9 text-sm" />
+              <Textarea placeholder="Remarks (optional)" value={entry.remarks} onChange={(e) => setEntry({ ...entry, remarks: e.target.value })} rows={3} className="text-sm" />
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" disabled={saving} onClick={() => setEntry(null)}>Cancel</Button>
+            <Button disabled={saving || !num(entry?.amount)} onClick={() => void saveEntry()}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Save</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
