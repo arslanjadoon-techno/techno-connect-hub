@@ -569,8 +569,8 @@ export default function SalesReconPage() {
   const loadManualEntries = async (field: string): Promise<EntryRow[]> => {
     if (!panelRow) return [];
     const list = (await reconAdminService.getManualEntries(MANUAL_ENTRY_TYPES[field], panelRow.salesDate, panelRow.salesDate)).filter((e) => String(e.storeCode ?? "").trim().toUpperCase() === panelRow.storeCode.toUpperCase());
-    entryOriginals.current = list;
-    return list.map((e) => ({ id: e.id, amount: e.amount != null ? String(e.amount) : "", remarks: e.remarks ?? "" }));
+    entryOriginals.current = list.slice(0, 1);
+    return list.slice(0, 1).map((e) => ({ id: e.id, amount: e.amount != null ? String(e.amount) : "", remarks: e.remarks ?? "" }));
   };
 
   const saveManualEntries = async (field: string, _original: EntryRow[], entryRows: EntryRow[]) => {

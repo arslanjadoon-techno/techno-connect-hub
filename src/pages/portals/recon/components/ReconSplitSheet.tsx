@@ -155,7 +155,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
       setField(nextField);
       setEntry({ original: [], rows: [] });
       setEntryLoading(true);
-      loadEntries(nextField).then((list) => setEntry({ original: list, rows: list.length ? list.map((r) => ({ ...r })) : [{ amount: "", remarks: "" }] })).catch(() => { setEntry(null); toast.error("Failed to load entries."); }).finally(() => setEntryLoading(false));
+      loadEntries(nextField).then((list) => setEntry({ original: list, rows: list.length ? [{ ...list[0] }] : [{ amount: "", remarks: "" }] })).catch(() => { setEntry(null); toast.error("Failed to load entries."); }).finally(() => setEntryLoading(false));
       return;
     }
     const split = splits[nextField];
@@ -489,15 +489,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
             <p className="text-sm text-muted-foreground">{storeCode} · {salesDate} · saved in Manual Entries</p>
           </DialogHeader>
           {entryLoading ? <p className="py-4 text-center text-sm text-muted-foreground"><Loader2 className="mr-1.5 inline h-4 w-4 animate-spin" />Loading...</p> : entry && (
-            <div className="space-y-2">
-              {entry.rows.map((r, i) => (
-                <div key={i} className="grid grid-cols-[1fr_1.6fr_auto] items-center gap-1.5">
-                  <Input type="number" step="0.01" placeholder="Amount" value={r.amount} onChange={(e) => setEntryRow(i, { amount: e.target.value })} className="h-9 text-sm" />
-                  <Input placeholder="Remarks (optional)" value={r.remarks} onChange={(e) => setEntryRow(i, { remarks: e.target.value })} className="h-9 text-sm" />
-                  <Button variant="ghost" size="icon" className="h-9 w-9 text-rose-600" title="Delete" onClick={() => setEntry({ ...entry, rows: entry.rows.filter((_, j) => j !== i) })}><Trash2 className="h-3.5 w-3.5" /></Button>
-                </div>
-              ))}
-              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-primary" onClick={() => setEntry({ ...entry, rows: [...entry.rows, { amount: "", remarks: "" }] })}><Plus className="mr-1 h-3.5 w-3.5" />Add line</Button>
+            <div className="space-y-3">
+              <Input type="number" step="0.01" placeholder="Amount" value={entry.rows[0]?.amount ?? ""} onChange={(e) => setEntryRow(0, { amount: e.target.value })} className="h-9 text-sm" />
+              <Textarea placeholder="Remarks (optional)" value={entry.rows[0]?.remarks ?? ""} onChange={(e) => setEntryRow(0, { remarks: e.target.value })} rows={3} className="text-sm" />
             </div>
           )}
           <DialogFooter className="sm:justify-between">
