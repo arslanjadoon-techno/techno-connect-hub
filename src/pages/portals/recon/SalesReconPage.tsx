@@ -15,7 +15,7 @@ import type { ReconAdjustmentDetail, ReconManualAdjustment, ReconManualEntry, Re
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ReconDateFilter } from "./components/ReconDateFilter";
-import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
+import { ReconSplitSheet, type EntryRow, type Split, type SplitLine } from "./components/ReconSplitSheet";
 import { ReconAttachNew, ReconAttachmentList, ReconAttachmentsDialog, attachmentKeys } from "./components/ReconAttachmentsDialog";
 
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
@@ -563,17 +563,41 @@ export default function SalesReconPage() {
     }
   };
 
-  const addManualEntry = async (field: string, amount: number, remarks: string) => {
+  const entryOriginals = useRef<ReconManualEntry[]>([]);
+  const entryValue = (field: string, e: { amount?: number | null; actualAmount?: number | null }) => num(field === "envelope" ? e.actualAmount ?? e.amount : e.amount);
+
+  const loadManualEntries = async (field: string): Promise<EntryRow[]> => {
+    if (!panelRow) return [];
+    const list = (await reconAdminService.getManualEntries(MANUAL_ENTRY_TYPES[field], panelRow.salesDate, panelRow.salesDate)).filter((e) => String(e.storeCode ?? "").trim().toUpperCase() === panelRow.storeCode.toUpperCase());
+    entryOriginals.current = list;
+    return list.map((e) => ({ id: e.id, amount: e.amount != null ? String(e.amount) : "", remarks: e.remarks ?? "" }));
+  };
+
+  const saveManualEntries = async (field: string, _original: EntryRow[], entryRows: EntryRow[]) => {
     if (!panelRow) return false;
+    const originals = entryOriginals.current;
+    const kept = entryRows.filter((r) => r.id && r.amount.trim());
+    const keptIds = new Set(kept.map((r) => r.id));
+    const removed = originals.filter((e) => !keptIds.has(e.id));
+    const changed = kept.map((r) => ({ r, e: originals.find((x) => x.id === r.id)! })).filter(({ r, e }) => num(r.amount) !== num(e.amount) || r.remarks.trim() !== (e.remarks ?? ""));
+    const added = entryRows.filter((r) => !r.id && num(r.amount));
+    if (!removed.length && !changed.length && !added.length) return true;
     try {
-      await reconAdminService.addManualEntry({ entryType: MANUAL_ENTRY_TYPES[field], entryDate: panelRow.salesDate, storeCode: panelRow.storeCode, market: panelRow.market, amount, remarks: remarks || null });
-      toast.success("Added to Manual Entries.");
+      await Promise.all([
+        ...removed.map((e) => reconAdminService.deleteManualEntry(e.id)),
+        ...changed.map(({ r, e }) => reconAdminService.updateManualEntry(e.id, { ...e, amount: num(r.amount), remarks: r.remarks.trim() || null })),
+        ...added.map((r) => reconAdminService.addManualEntry({ entryType: MANUAL_ENTRY_TYPES[field], entryDate: panelRow.salesDate, storeCode: panelRow.storeCode, market: panelRow.market, amount: num(r.amount), remarks: r.remarks.trim() || null })),
+      ]);
+      const before = originals.reduce((s, e) => s + entryValue(field, e), 0);
+      const after = kept.reduce((s, r) => { const e = originals.find((x) => x.id === r.id)!; return s + entryValue(field, { ...e, amount: num(r.amount) }); }, 0) + added.reduce((s, r) => s + num(r.amount), 0);
+      const delta = round2(after - before);
+      toast.success("Manual Entries updated.");
       reconCache.current.clear();
-      setRows((prev) => prev.map((r) => (r.key !== panelRow.key ? r : calculate(field === "expense" ? { ...r, manual: { ...r.manual, expense: String(round2(num(r.manual.expense) + amount)) } } : { ...r, values: { ...r.values, [field]: round2((r.values[field] ?? 0) + amount) } }, mode))));
+      setRows((prev) => prev.map((r) => (r.key !== panelRow.key ? r : calculate(field === "expense" ? { ...r, manual: { ...r.manual, expense: String(round2(num(r.manual.expense) + delta)) } } : { ...r, values: { ...r.values, [field]: round2((r.values[field] ?? 0) + delta) } }, mode))));
       if (field === "envelope") void loadEnvelopes();
       return true;
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to add entry.");
+      toast.error(error instanceof Error ? error.message : "Failed to save entries.");
       return false;
     }
   };
@@ -1094,7 +1118,8 @@ export default function SalesReconPage() {
         onDeleteType={deleteAdjustmentType}
         onGoTo={goToRecord}
         entryFields={mode === "Cash" ? Object.keys(MANUAL_ENTRY_TYPES) : []}
-        onAddEntry={addManualEntry}
+        loadEntries={loadManualEntries}
+        onSaveEntries={saveManualEntries}
         extra={panel && panelRow && mode === "Cash" ? <div className="space-y-2">{envelopes.get(panel.key)?.length ? (envelopes.get(panel.key) ?? []).map((entry) => <ReconAttachmentList key={entry.id} entry={entry} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />) : <ReconAttachNew storeCode={panelRow.storeCode} salesDate={panelRow.salesDate} market={panelRow.market} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />}</div> : null}
         onClose={() => setPanel(null)}
         access={{ canEdit: (field) => access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) && !(panelRow && isDateLocked(locks, FIELD_TYPE_IDS[field], panelRow.salesDate)) }}
