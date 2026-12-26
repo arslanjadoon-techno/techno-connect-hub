@@ -15,7 +15,7 @@ import type { ReconAdjustmentDetail, ReconManualAdjustment, ReconManualEntry, Re
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ReconDateFilter } from "./components/ReconDateFilter";
-import { ReconSplitSheet, type Split, type SplitLine } from "./components/ReconSplitSheet";
+import { ReconSplitSheet, type EntryRow, type Split, type SplitLine } from "./components/ReconSplitSheet";
 import { ReconAttachNew, ReconAttachmentList, ReconAttachmentsDialog, attachmentKeys } from "./components/ReconAttachmentsDialog";
 
 import { ReconColumnReport, type ReportRow } from "./components/ReconColumnReport";
@@ -30,6 +30,7 @@ import { useReconDateRange } from "./useReconDateRange";
 
 const SMALL_BALANCE_SETTING = 1;
 const ENVELOPE_ENTRY_TYPE = 2;
+const MANUAL_ENTRY_TYPES: Record<string, number> = { dsiSales: 1, envelope: ENVELOPE_ENTRY_TYPE, expense: 3 };
 const POPUP_HIDDEN = ["loomis", "twg", "brinks", "superior"];
 let TOLERANCE = 3;
 const PAGE_SIZES = [50, 100, 200, 300, 500, 1000];
@@ -468,8 +469,8 @@ export default function SalesReconPage() {
   const panelIncoming = panel ? Object.entries(splits).flatMap(([splitKey, fields]) => {
     const [splitMode, rowKey] = splitKey.split("#");
     if (splitMode !== mode || rowKey === panel.key) return [];
-    return Object.entries(fields).flatMap(([field, split]) => split.lines.filter((l) => !l.mode && `${l.storeCode}|${l.date}` === panel.key).map((l) => ({ label: panelFields.find(([f]) => f === field)?.[1] ?? field, from: rowKey.replace("|", " · "), amount: num(l.amount), type: splitTypes.find((t) => String(t.id) === l.typeId)?.name ?? "", goKey: rowKey, goMode: mode })));
-  }).concat(transfers.filter((t) => t.key === panel.key).map((t) => ({ label: panelFields.find(([f]) => f === t.field)?.[1] ?? t.field, from: `${otherModeOf(mode)} ${t.from}`, amount: t.amount, type: splitTypes.find((x) => String(x.id) === t.typeId)?.name ?? "", goKey: t.from.replace(" · ", "|"), goMode: otherModeOf(mode) }))) : [];
+    return Object.entries(fields).flatMap(([field, split]) => split.lines.filter((l) => !l.mode && `${l.storeCode}|${l.date}` === panel.key).map((l) => ({ label: panelFields.find(([f]) => f === field)?.[1] ?? field, from: rowKey.replace("|", " · "), amount: num(l.amount), type: splitTypes.find((t) => String(t.id) === l.typeId)?.name ?? "", goKey: rowKey, goMode: mode, remove: access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) && !isDateLocked(locks, FIELD_TYPE_IDS[field], rowKey.split("|")[1]) ? () => removeIncoming(rowKey, field, l) : undefined })));
+  }).concat(transfers.filter((t) => t.key === panel.key).map((t) => ({ label: panelFields.find(([f]) => f === t.field)?.[1] ?? t.field, from: `${otherModeOf(mode)} ${t.from}`, amount: t.amount, type: splitTypes.find((x) => String(x.id) === t.typeId)?.name ?? "", goKey: t.from.replace(" · ", "|"), goMode: otherModeOf(mode), remove: undefined }))) : [];
 
   const previewSplit = (field: string, lines: SplitLine[]) => {
     if (!panel || !panelOriginal) return [];
@@ -519,11 +520,35 @@ export default function SalesReconPage() {
     return records.filter((r) => String(r.salesDate).slice(0, 10) === date).map((r) => [String(r.storeCode), r.address ? `${r.storeCode} - ${r.address}` : String(r.storeCode)] as [string, string]).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
   };
 
+  const detailLines = (field: string, lines: SplitLine[]) => lines.map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, targetReconTypeId: l.mode ? RECON_TYPE_IDS[l.mode as Mode] : null, targetFieldTypeId: l.mode ? FIELD_TYPE_IDS[l.field || field] : null, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : 0, ntid: l.ntid || null }));
+
+  const removeIncoming = async (rowKey: string, field: string, line: SplitLine) => {
+    const splitKey = `${mode}#${rowKey}`;
+    const split = splits[splitKey]?.[field];
+    if (!split) return;
+    const [storeCode, salesDate] = rowKey.split("|");
+    const rest = split.lines.filter((l) => l !== line);
+    const keptIndex = rest.findIndex((l) => !l.mode && l.storeCode === storeCode && l.date === salesDate);
+    const lines = rest.length === 0 ? [] : keptIndex >= 0 ? rest.map((l, i) => (i === keptIndex ? { ...l, amount: String(round2(num(l.amount) + num(line.amount))) } : l)) : [...rest, { amount: line.amount, storeCode, date: salesDate, typeId: "", ntid: "", mode: "", field: "" }];
+    try {
+      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode, salesDate, field, baseAmount: lines.length ? split.base : 0, remarks: lines.length ? split.remarks || null : null, lines: detailLines(field, lines) });
+      setSplits((prev) => {
+        const fields = { ...prev[splitKey] };
+        if (lines.length) fields[field] = { ...split, lines };
+        else delete fields[field];
+        return { ...prev, [splitKey]: fields };
+      });
+      toast.success(message);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to remove.");
+    }
+  };
+
   const saveSplit = async (field: string, split: Split | null) => {
     if (!panel || !panelRow) return false;
     const splitKey = `${mode}#${panel.key}`;
     try {
-      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: (split?.lines ?? []).map((l) => ({ targetStoreCode: l.storeCode, targetDate: l.date, targetReconTypeId: l.mode ? RECON_TYPE_IDS[l.mode as Mode] : null, targetFieldTypeId: l.mode ? FIELD_TYPE_IDS[l.field || field] : null, amount: num(l.amount), adjustmentTypeId: l.typeId ? Number(l.typeId) : 0, ntid: l.ntid || null })) });
+      const message = await reconAdminService.saveReconAdjustmentDetails({ reconType: mode, storeCode: panelRow.storeCode, salesDate: panelRow.salesDate, field, baseAmount: split?.base ?? 0, remarks: split?.remarks || null, lines: detailLines(field, split?.lines ?? []) });
       setSplits((prev) => {
         const fields = { ...prev[splitKey] };
         if (split) fields[field] = split;
@@ -534,6 +559,45 @@ export default function SalesReconPage() {
       return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to save adjustment.");
+      return false;
+    }
+  };
+
+  const entryOriginals = useRef<ReconManualEntry[]>([]);
+  const entryValue = (field: string, e: { amount?: number | null; actualAmount?: number | null }) => num(field === "envelope" ? e.actualAmount ?? e.amount : e.amount);
+
+  const loadManualEntries = async (field: string): Promise<EntryRow[]> => {
+    if (!panelRow) return [];
+    const list = (await reconAdminService.getManualEntries(MANUAL_ENTRY_TYPES[field], panelRow.salesDate, panelRow.salesDate)).filter((e) => String(e.storeCode ?? "").trim().toUpperCase() === panelRow.storeCode.toUpperCase());
+    entryOriginals.current = list.slice(0, 1);
+    return list.slice(0, 1).map((e) => ({ id: e.id, amount: e.amount != null ? String(e.amount) : "", remarks: e.remarks ?? "" }));
+  };
+
+  const saveManualEntries = async (field: string, _original: EntryRow[], entryRows: EntryRow[]) => {
+    if (!panelRow) return false;
+    const originals = entryOriginals.current;
+    const kept = entryRows.filter((r) => r.id && r.amount.trim());
+    const keptIds = new Set(kept.map((r) => r.id));
+    const removed = originals.filter((e) => !keptIds.has(e.id));
+    const changed = kept.map((r) => ({ r, e: originals.find((x) => x.id === r.id)! })).filter(({ r, e }) => num(r.amount) !== num(e.amount) || r.remarks.trim() !== (e.remarks ?? ""));
+    const added = entryRows.filter((r) => !r.id && num(r.amount));
+    if (!removed.length && !changed.length && !added.length) return true;
+    try {
+      await Promise.all([
+        ...removed.map((e) => reconAdminService.deleteManualEntry(e.id)),
+        ...changed.map(({ r, e }) => reconAdminService.updateManualEntry(e.id, { ...e, amount: num(r.amount), remarks: r.remarks.trim() || null })),
+        ...added.map((r) => reconAdminService.addManualEntry({ entryType: MANUAL_ENTRY_TYPES[field], entryDate: panelRow.salesDate, storeCode: panelRow.storeCode, market: panelRow.market, amount: num(r.amount), remarks: r.remarks.trim() || null })),
+      ]);
+      const before = originals.reduce((s, e) => s + entryValue(field, e), 0);
+      const after = kept.reduce((s, r) => { const e = originals.find((x) => x.id === r.id)!; return s + entryValue(field, { ...e, amount: num(r.amount) }); }, 0) + added.reduce((s, r) => s + num(r.amount), 0);
+      const delta = round2(after - before);
+      toast.success("Manual Entries updated.");
+      reconCache.current.clear();
+      setRows((prev) => prev.map((r) => (r.key !== panelRow.key ? r : calculate(field === "expense" ? { ...r, manual: { ...r.manual, expense: String(round2(num(r.manual.expense) + delta)) } } : { ...r, values: { ...r.values, [field]: round2((r.values[field] ?? 0) + delta) } }, mode))));
+      if (field === "envelope") void loadEnvelopes();
+      return true;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save entries.");
       return false;
     }
   };
@@ -1053,6 +1117,9 @@ export default function SalesReconPage() {
         onUpdateType={updateAdjustmentType}
         onDeleteType={deleteAdjustmentType}
         onGoTo={goToRecord}
+        entryFields={mode === "Cash" ? Object.keys(MANUAL_ENTRY_TYPES) : []}
+        loadEntries={loadManualEntries}
+        onSaveEntries={saveManualEntries}
         extra={panel && panelRow && mode === "Cash" ? <div className="space-y-2">{envelopes.get(panel.key)?.length ? (envelopes.get(panel.key) ?? []).map((entry) => <ReconAttachmentList key={entry.id} entry={entry} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />) : <ReconAttachNew storeCode={panelRow.storeCode} salesDate={panelRow.salesDate} market={panelRow.market} canEdit={canEditEnvelope} onChanged={loadEnvelopes} />}</div> : null}
         onClose={() => setPanel(null)}
         access={{ canEdit: (field) => access.can(pageId, ReconAccess.Edit, FIELD_TYPE_IDS[field]) && !(panelRow && isDateLocked(locks, FIELD_TYPE_IDS[field], panelRow.salesDate)) }}

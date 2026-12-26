@@ -26,6 +26,8 @@ export interface SplitLine {
 type AdjustmentType = { id: number; name: string; fieldTypeId?: number | null };
 const EMPLOYEE_TYPE = "Employee (NTID)";
 
+export type EntryRow = { id?: number; amount: string; remarks: string };
+
 export interface Split {
   base: number;
   lines: SplitLine[];
@@ -48,6 +50,7 @@ export interface IncomingLine {
   type: string;
   goKey: string;
   goMode: string;
+  remove?: () => Promise<void>;
 }
 
 interface PreviewState {
@@ -81,6 +84,9 @@ interface Props {
   access: { canEdit: (field: string) => boolean };
   extra?: ReactNode;
   onGoTo?: (key: string, mode: string) => void;
+  entryFields?: string[];
+  loadEntries?: (field: string) => Promise<EntryRow[]>;
+  onSaveEntries?: (field: string, original: EntryRow[], rows: EntryRow[]) => Promise<boolean>;
 }
 
 const num = (value: unknown) => Number(value) || 0;
@@ -92,7 +98,7 @@ function money(value: number): string {
   return value < 0 ? `(${formatted})` : formatted;
 }
 
-export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, mode, sendFields, onSave, preview, previewLoading, onAddType, onUpdateType, onDeleteType, onClose, access, extra, onGoTo }: Props) {
+export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summary, cells, splits, incoming, types, rowKeys, storesOn, mode, sendFields, onSave, preview, previewLoading, onAddType, onUpdateType, onDeleteType, onClose, access, extra, onGoTo, entryFields, loadEntries, onSaveEntries }: Props) {
   const canOpen = (f: string) => access.canEdit(f);
   const [field, setField] = useState("");
   const [lines, setLines] = useState<SplitLine[] | null>(null);
@@ -107,6 +113,9 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const [storePicker, setStorePicker] = useState<number | null>(null);
   const [sendRow, setSendRow] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [entry, setEntry] = useState<{ original: EntryRow[]; rows: EntryRow[] } | null>(null);
+  const [entryLoading, setEntryLoading] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [employeePicker, setEmployeePicker] = useState<number | null>(null);
   const [employees, setEmployees] = useState<BackendUser[] | null>(null);
@@ -142,6 +151,13 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
   const startEdit = (nextField: string) => {
     const target = cells.find((c) => c.field === nextField);
     if (!target) return;
+    if (entryFields?.includes(nextField) && !splits[nextField] && loadEntries) {
+      setField(nextField);
+      setEntry({ original: [], rows: [] });
+      setEntryLoading(true);
+      loadEntries(nextField).then((list) => setEntry({ original: list, rows: list.length ? [{ ...list[0] }] : [{ amount: "", remarks: "" }] })).catch(() => { setEntry(null); toast.error("Failed to load entries."); }).finally(() => setEntryLoading(false));
+      return;
+    }
     const split = splits[nextField];
     setField(nextField);
     setSendRow(null);
@@ -154,6 +170,22 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
     setNewType("");
     setField(initialField || cells[0]?.field || "");
   }, [open, storeCode, salesDate, initialField]);
+
+  const removeIncoming = async (i: number) => {
+    setRemoving(i);
+    await incoming[i].remove?.();
+    setRemoving(null);
+  };
+
+  const setEntryRow = (i: number, patch: Partial<EntryRow>) => setEntry((prev) => (prev ? { ...prev, rows: prev.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) } : prev));
+
+  const saveEntry = async (rows?: EntryRow[]) => {
+    if (!entry || !onSaveEntries) return;
+    setSaving(true);
+    const ok = await onSaveEntries(field, entry.original, rows ?? entry.rows);
+    setSaving(false);
+    if (ok) setEntry(null);
+  };
 
   const linesTotal = round2((lines ?? []).reduce((s, l) => s + num(l.amount), 0));
   const balanced = !cell || cell.manual || cell.free ||linesTotal === round2(cell.uploaded);
@@ -259,7 +291,10 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
               ))}
               {incoming.map((l, i) => (
                 <div key={i} className="rounded-md border border-emerald-300 p-2 text-sm">
-                  <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: {money(l.amount)} received</p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-medium text-emerald-700 dark:text-emerald-400">{l.label}: {money(l.amount)} received</p>
+                    {l.remove && <Button variant="ghost" size="icon" className="h-6 w-6 shrink-0 text-rose-600" title="Remove" disabled={removing !== null} onClick={() => void removeIncoming(i)}>{removing === i ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}</Button>}
+                  </div>
                   <p className="text-muted-foreground">from {l.from}{l.type && ` · ${l.type}`}{goLink(l.goKey, l.goMode)}</p>
                 </div>
               ))}
@@ -443,6 +478,28 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
           <p className="text-xs text-muted-foreground">A type used in saved adjustments cannot be deleted, but you can rename it.</p>
           <DialogFooter>
             <Button variant="outline" disabled={typeBusy !== null} onClick={() => setManagingTypes(false)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!entry} onOpenChange={(value) => !value && !saving && setEntry(null)}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit {cell?.label}</DialogTitle>
+            <p className="text-sm text-muted-foreground">{storeCode} · {salesDate} · saved in Manual Entries</p>
+          </DialogHeader>
+          {entryLoading ? <p className="py-4 text-center text-sm text-muted-foreground"><Loader2 className="mr-1.5 inline h-4 w-4 animate-spin" />Loading...</p> : entry && (
+            <div className="space-y-3">
+              <Input type="number" step="0.01" placeholder="Amount" value={entry.rows[0]?.amount ?? ""} onChange={(e) => setEntryRow(0, { amount: e.target.value })} className="h-9 text-sm" />
+              <Textarea placeholder="Remarks (optional)" value={entry.rows[0]?.remarks ?? ""} onChange={(e) => setEntryRow(0, { remarks: e.target.value })} rows={3} className="text-sm" />
+            </div>
+          )}
+          <DialogFooter className="sm:justify-between">
+            {entry?.original.length ? <Button variant="ghost" className="text-rose-600" disabled={saving || entryLoading} onClick={() => void saveEntry([])}>Remove adjustment</Button> : <span />}
+            <div className="flex gap-2">
+              <Button variant="outline" disabled={saving} onClick={() => setEntry(null)}>Cancel</Button>
+              <Button disabled={saving || entryLoading} onClick={() => void saveEntry()}>{saving && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}Save</Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
