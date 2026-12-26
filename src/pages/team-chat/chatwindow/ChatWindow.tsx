@@ -661,7 +661,7 @@ export default function ChatWindow({
     }
 
     const beforeCursor = value.slice(0, cursor);
-    const match = beforeCursor.match(/(?:^|\s)@([^\s@]*)$/);
+    const match = beforeCursor.match(/(?:^|\s)@([^@\n]*)$/);
     setMentionQuery(match ? match[1] : null);
   };
 

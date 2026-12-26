@@ -40,6 +40,14 @@ type MentionCandidate = {
   isAll?: boolean;
 };
 
+const normalizeMentionSearchValue = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLocaleLowerCase();
+
 export default function ChatComposerPanel(props: Record<string, any>) {
   const { permissions } = useAuth();
   const {
@@ -189,11 +197,21 @@ export default function ChatComposerPanel(props: Record<string, any>) {
   const filteredMentionMembers = useMemo<MentionCandidate[]>(() => {
     if (mentionQuery === null) return [];
 
-    const query = mentionQuery.toLowerCase();
+    const query = normalizeMentionSearchValue(mentionQuery);
 
     return mentionCandidates
-      .filter(({ name, isSelf }) => !isSelf && name.toLowerCase().includes(query))
-      .slice(0, 8);
+      .filter(({ name, email, isSelf }) => {
+        if (isSelf) return false;
+        return (
+          normalizeMentionSearchValue(name).includes(query) ||
+          normalizeMentionSearchValue(email).includes(query)
+        );
+      })
+      .sort((first, second) => {
+        const firstStartsWithQuery = normalizeMentionSearchValue(first.name).startsWith(query);
+        const secondStartsWithQuery = normalizeMentionSearchValue(second.name).startsWith(query);
+        return Number(secondStartsWithQuery) - Number(firstStartsWithQuery);
+      });
   }, [mentionCandidates, mentionQuery]);
 
   const toggleBold = () => {

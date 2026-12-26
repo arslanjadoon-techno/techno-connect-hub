@@ -294,6 +294,7 @@ export default function DirectWebRtcCallPanel({
         if (peer.connectionState === "connected") {
           mediaRetryAttemptsRef.current = 0;
           setStatus("Connected");
+          setError("");
         }
         else if (peer.connectionState === "connecting") setStatus("Connecting");
         else if (peer.connectionState === "disconnected") setStatus("Reconnecting");
@@ -307,6 +308,7 @@ export default function DirectWebRtcCallPanel({
         else if (peer.iceConnectionState === "connected" || peer.iceConnectionState === "completed") {
           mediaRetryAttemptsRef.current = 0;
           setStatus("Connected");
+          setError("");
         }
         else if (peer.iceConnectionState === "disconnected") setStatus("Reconnecting");
         else if (peer.iceConnectionState === "failed") {
@@ -316,7 +318,11 @@ export default function DirectWebRtcCallPanel({
         }
       };
       peer.onicecandidateerror = () => {
-        if (!disposed) {
+        const connectionEstablished =
+          peer?.iceConnectionState === "connected" ||
+          peer?.iceConnectionState === "completed" ||
+          peer?.connectionState === "connected";
+        if (!disposed && !connectionEstablished) {
           setError(
             "ICE server lookup failed. Calls on different networks need a reachable STUN/TURN configuration.",
           );
@@ -366,7 +372,10 @@ export default function DirectWebRtcCallPanel({
         }
         localStreamRef.current = stream;
         setMediaReady(true);
-        if (localVideoRef.current) localVideoRef.current.srcObject = stream;
+        if (localVideoRef.current) {
+          localVideoRef.current.srcObject = stream;
+          void localVideoRef.current.play().catch(() => undefined);
+        }
         stream.getTracks().forEach((track) => activePeer.addTrack(track, stream));
 
         setStatus("Waiting for peer");
@@ -560,6 +569,7 @@ export default function DirectWebRtcCallPanel({
                   autoPlay
                   muted
                   playsInline
+                  onLoadedMetadata={(event) => void event.currentTarget.play().catch(() => undefined)}
                   className={`h-full w-full -scale-x-100 object-cover transition-opacity ${cameraEnabled ? "" : "opacity-0"}`}
                 />
                 {!cameraEnabled && (
