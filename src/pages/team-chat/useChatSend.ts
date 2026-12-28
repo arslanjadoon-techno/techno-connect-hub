@@ -550,11 +550,13 @@ export function useChatSend({
         void persistPendingUpdate(pending.clientMessageId, { chatId });
       }
       if (chatId) {
-        setSelectedChat((previous: ChatRecord | null) =>
-          previous?.id === selectedChatSnapshot.id
-            ? { ...previous, chatId, directConversationId: chatId }
-            : previous,
-        );
+        setSelectedChat((previous: ChatRecord | null) => {
+          if (!previous || previous.id !== selectedChatSnapshot.id) return previous;
+          if (previous.chatId === chatId && previous.directConversationId === chatId) {
+            return previous;
+          }
+          return { ...previous, chatId, directConversationId: chatId };
+        });
       }
 
       const confirmedPayload = getConfirmedMessageFromResponse(response, pending.clientMessageId);
