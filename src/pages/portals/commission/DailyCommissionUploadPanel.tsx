@@ -59,7 +59,7 @@ const UPLOADS: { type: CommissionUploadType; title: string; accept: string; shee
     title: "Contest",
     accept: ".xlsx",
     sheet:
-      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. Shown in its own column only, never added to Commission. Counted once per NTID, Market may be blank. Replaces all old Contest data",
+      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. Shown in its own column and added to Final Commission After Deduction (not to Commission). Counted once per NTID, Market may be blank. Replaces all old Contest data",
   },
   {
     type: "affirm",
