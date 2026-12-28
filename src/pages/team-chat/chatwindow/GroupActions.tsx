@@ -239,6 +239,7 @@ export default function GroupActions({
 }: GroupActionsProps) {
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferMember, setTransferMember] = useState<Person | null>(null);
+  const [transferSearch, setTransferSearch] = useState("");
   const [transferring, setTransferring] = useState(false);
   const [removeMember, setRemoveMember] = useState<Person | null>(null);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
@@ -273,6 +274,17 @@ export default function GroupActions({
       );
     });
   }, [currentUser, groupMembers, isSamePerson, memberSearch]);
+
+  const filteredTransferMembers = useMemo(() => {
+    const query = transferSearch.trim().toLowerCase();
+    return groupMembers.filter((member) => {
+      if (isSamePerson(member, currentUser)) return false;
+      if (!query) return true;
+
+      return [getBuddyName(member), getBuddyEmail(member), getBuddySendId(member)]
+        .some((value) => String(value || "").toLowerCase().includes(query));
+    });
+  }, [currentUser, groupMembers, isSamePerson, transferSearch]);
 
   useEffect(() => {
     if (!open) return;
@@ -374,6 +386,7 @@ export default function GroupActions({
               onClick={() => {
                 closeMenu();
                 setTransferMember(null);
+                setTransferSearch("");
                 setTransferOpen(true);
               }}
             />
@@ -641,19 +654,33 @@ export default function GroupActions({
         onOpenChange={(value) => {
           if (transferring) return;
           setTransferOpen(value);
-          if (!value) setTransferMember(null);
+          if (!value) {
+            setTransferMember(null);
+            setTransferSearch("");
+          }
         }}
       >
-        <DialogContent>
+        <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden">
           <DialogHeader>
             <DialogTitle>Transfer ownership</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             Choose a group member to become the new owner.
           </p>
-          {groupMembers
-            .filter((m) => !isSamePerson(m, currentUser))
-            .map((member) => (
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <input
+              type="search"
+              value={transferSearch}
+              onChange={(event) => setTransferSearch(event.target.value)}
+              placeholder="Search group members"
+              aria-label="Search group members"
+              className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              disabled={transferring}
+            />
+          </label>
+          <div className="min-h-0 flex-1 space-y-2 overflow-y-auto">
+            {filteredTransferMembers.map((member) => (
               <button
                 type="button"
                 key={memberId(member)}
@@ -678,6 +705,14 @@ export default function GroupActions({
                 )}
               </button>
             ))}
+            {filteredTransferMembers.length === 0 && (
+              <p className="py-6 text-center text-sm text-muted-foreground">
+                {transferSearch.trim()
+                  ? "No members match your search."
+                  : "There are no other members to transfer ownership to."}
+              </p>
+            )}
+          </div>
           <DialogFooter>
             <Button
               variant="ghost"
