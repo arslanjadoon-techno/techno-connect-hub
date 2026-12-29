@@ -943,6 +943,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
                 <div className="mt-2 text-2xl font-bold font-display">
                   {formatCurrency(
                     currentSelectedUserRow?.final_Commission_After_Deduction ??
+                      ((currentSelectedUserRow as Record<string, unknown> | null)
+                        ?.final_Commission as number | undefined) ??
                       currentSelectedUserRow?.commission ??
                       0,
                   )}
@@ -1247,33 +1249,48 @@ function UserCommissionDashboard({
     { label: "Box Commission", value: formatCurrency(row.box_Commission), icon: Wallet },
   ];
 
+  const record = row as Record<string, unknown>;
+  const getNumber = (key: string, fallbackKey?: string): number => {
+    const raw = record[key] ?? (fallbackKey ? record[fallbackKey] : undefined) ?? 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
   const dailyHidden = ["Activation / Retention (Bridge)", "Contest Earnings", "Write-ups / Chargebacks"];
-  const writeUpsValue =
-    row.write_Ups_Chargebacks ??
-    ((row as Record<string, unknown>).write_Ups as number | undefined) ??
-    0;
+  const writeUpsValue = getNumber("write_Ups", "write_Ups_Chargebacks");
+  const finalCommissionValue =
+    row.final_Commission_After_Deduction ??
+    (record.final_Commission as number | undefined) ??
+    row.commission;
+
+  const uploadDateRaw = typeof record.upload_Date === "string" ? record.upload_Date.trim() : "";
+  const formattedUploadDate = uploadDateRaw ? uploadDateRaw.slice(0, 10) : "";
 
   const breakdown = [
-    { label: isDaily ? "Acc Sales" : "Acc Sales Units", value: isDaily ? formatCurrency(row.acc_Sales) : String(row.acc_Sales ?? 0), isCurrency: isDaily },
+    { label: "Acc Sales", value: formatCurrency(row.acc_Sales), isCurrency: true },
     { label: "Acc Sales Commission", value: formatCurrency(row.acc_Commission ?? row.acc_Sales), isCurrency: true },
     {
       label: "Activation / Retention (Bridge)",
       value: formatCurrency(row.activation_Retention_Commission),
       isCurrency: true,
     },
+    { label: "95 Day Retention", value: String(getNumber("retention_95")), isCurrency: false },
+    { label: "Activation Bridge", value: formatCurrency(getNumber("activation_Bridge")), isCurrency: true },
     { label: "VAS Commission", value: formatCurrency(row.vaS_Commission), isCurrency: true },
-    { label: "HSI Units", value: String(row.hsi ?? 0), isCurrency: false },
+    { label: "HSI Units", value: String(getNumber("hsi")), isCurrency: false },
     { label: "HSI Commission", value: formatCurrency(row.hsI_Commission), isCurrency: true },
-    ...(row.affirm_Count !== undefined
-      ? [
-          { label: "Affirm Count", value: row.affirm_Count === null ? "—" : String(row.affirm_Count), isCurrency: false },
-          {
-            label: "Affirm Commission",
-            value: row.affirm_Commission === null || row.affirm_Commission === undefined ? "—" : formatCurrency(row.affirm_Commission),
-            isCurrency: true,
-          },
-        ]
-      : []),
+    { label: "PROMO10 Commission", value: formatCurrency(getNumber("promo10_Commission")), isCurrency: true },
+    { label: "Other Spiff", value: formatCurrency(getNumber("other_Spiff")), isCurrency: true },
+    {
+      label: "Affirm Count",
+      value: row.affirm_Count === null || row.affirm_Count === undefined ? "0" : String(row.affirm_Count),
+      isCurrency: false,
+    },
+    {
+      label: "Affirm Commission",
+      value: formatCurrency(getNumber("affirm_Commission")),
+      isCurrency: true,
+    },
     { label: "Contest Earnings", value: formatCurrency(row.contest), isCurrency: true },
     {
       label: "Write-ups / Chargebacks",
@@ -1283,29 +1300,20 @@ function UserCommissionDashboard({
     },
   ].filter((b) => !isDaily || !dailyHidden.includes(b.label));
 
-  const mrc = MRC_KEYS.map((k) => {
-    const raw =
-      (row as Record<string, unknown>)[`mrc_${k}`] ??
-      (row as Record<string, unknown>)[`_${k}_MRC`] ??
-      0;
-    const parsed = Number(raw);
-    return {
-      label: `${k} MRC`,
-      value: Number.isFinite(parsed) ? parsed : 0,
-    };
-  });
+  const mrc = MRC_KEYS.map((k) => ({
+    label: `${k} MRC`,
+    value: getNumber(`mrc_${k}`, `_${k}_MRC`),
+  }));
 
-  const web = WEB_KEYS.map((w) => {
-    const raw =
-      (row as Record<string, unknown>)[w.k] ??
-      (row as Record<string, unknown>)[w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`] ??
-      0;
-    const parsed = Number(raw);
-    return {
-      label: w.label,
-      value: Number.isFinite(parsed) ? parsed : 0,
-    };
-  });
+  const web = WEB_KEYS.map((w) => ({
+    label: w.label,
+    value: getNumber(w.k, w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`),
+  }));
+
+  const promoAndWebFlags = [
+    { label: "PROMO10", value: getNumber("promo10") },
+    { label: "40L1WEB", value: getNumber("web_40L1") },
+  ];
 
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
 
@@ -1340,6 +1348,14 @@ function UserCommissionDashboard({
                 <span>
                   Date: <strong className="font-mono">{formattedRecordDate}</strong>
                 </span>
+                {formattedUploadDate && (
+                  <>
+                    <span>•</span>
+                    <span>
+                      Upload Date: <strong className="font-mono">{formattedUploadDate}</strong>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -1348,7 +1364,7 @@ function UserCommissionDashboard({
             <div className="text-right">
               <span className="text-xs text-muted-foreground block">Day Net Earnings</span>
               <span className="text-2xl font-black font-display text-primary">
-                {formatCurrency(row.final_Commission_After_Deduction ?? row.commission)}
+                {formatCurrency(finalCommissionValue)}
               </span>
             </div>
           </div>
@@ -1468,6 +1484,29 @@ function UserCommissionDashboard({
                     }
                   >
                     {w.label}: <strong>{w.value}</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-2 border-t">
+              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+                <span>Promo & Web Units</span>
+                <span className="text-[11px] font-normal">
+                  {promoAndWebFlags.reduce((acc, item) => acc + item.value, 0)} total
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {promoAndWebFlags.map((item) => (
+                  <span
+                    key={item.label}
+                    className={
+                      item.value > 0
+                        ? "rounded-lg border bg-muted px-3 py-1 text-xs font-mono font-medium text-foreground"
+                        : "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground"
+                    }
+                  >
+                    {item.label}: <strong>{item.value}</strong>
                   </span>
                 ))}
               </div>
