@@ -1283,23 +1283,29 @@ function UserCommissionDashboard({
     },
   ].filter((b) => !isDaily || !dailyHidden.includes(b.label));
 
-  const mrc = MRC_KEYS.map((k) => ({
-    label: `${k} MRC`,
-    value: Number(
+  const mrc = MRC_KEYS.map((k) => {
+    const raw =
       (row as Record<string, unknown>)[`mrc_${k}`] ??
-        (row as Record<string, unknown>)[`_${k}_MRC`] ??
-        0,
-    ),
-  })).filter((x) => x.value > 0);
+      (row as Record<string, unknown>)[`_${k}_MRC`] ??
+      0;
+    const parsed = Number(raw);
+    return {
+      label: `${k} MRC`,
+      value: Number.isFinite(parsed) ? parsed : 0,
+    };
+  });
 
-  const web = WEB_KEYS.map((w) => ({
-    label: w.label,
-    value: Number(
+  const web = WEB_KEYS.map((w) => {
+    const raw =
       (row as Record<string, unknown>)[w.k] ??
-        (row as Record<string, unknown>)[w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`] ??
-        0,
-    ),
-  })).filter((x) => x.value > 0);
+      (row as Record<string, unknown>)[w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`] ??
+      0;
+    const parsed = Number(raw);
+    return {
+      label: w.label,
+      value: Number.isFinite(parsed) ? parsed : 0,
+    };
+  });
 
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
 
@@ -1417,7 +1423,7 @@ function UserCommissionDashboard({
               <Layers className="w-4 h-4 text-primary" />
               <span>MRC & Web Sales Mix</span>
             </h2>
-            <span className="text-xs text-muted-foreground">Non-zero tiers</span>
+            <span className="text-xs text-muted-foreground">All tiers</span>
           </div>
 
           <div className="space-y-4 pt-1">
@@ -1429,20 +1435,18 @@ function UserCommissionDashboard({
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {mrc.length === 0 ? (
-                  <span className="text-xs text-muted-foreground italic py-1">
-                    No MRC bucket sales for this date
+                {mrc.map((m) => (
+                  <span
+                    key={m.label}
+                    className={
+                      m.value > 0
+                        ? "rounded-lg border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-mono font-medium text-primary shadow-xs"
+                        : "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground"
+                    }
+                  >
+                    {m.label}: <strong>{m.value}</strong>
                   </span>
-                ) : (
-                  mrc.map((m) => (
-                    <span
-                      key={m.label}
-                      className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-mono font-medium text-primary shadow-xs"
-                    >
-                      {m.label}: <strong>{m.value}</strong>
-                    </span>
-                  ))
-                )}
+                ))}
               </div>
             </div>
 
@@ -1454,20 +1458,18 @@ function UserCommissionDashboard({
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {web.length === 0 ? (
-                  <span className="text-xs text-muted-foreground italic py-1">
-                    No Web tier sales for this date
+                {web.map((w) => (
+                  <span
+                    key={w.label}
+                    className={
+                      w.value > 0
+                        ? "rounded-lg border bg-muted px-3 py-1 text-xs font-mono font-medium text-foreground"
+                        : "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground"
+                    }
+                  >
+                    {w.label}: <strong>{w.value}</strong>
                   </span>
-                ) : (
-                  web.map((w) => (
-                    <span
-                      key={w.label}
-                      className="rounded-lg border bg-muted px-3 py-1 text-xs font-mono font-medium text-foreground"
-                    >
-                      {w.label}: <strong>{w.value}</strong>
-                    </span>
-                  ))
-                )}
+                ))}
               </div>
             </div>
           </div>
