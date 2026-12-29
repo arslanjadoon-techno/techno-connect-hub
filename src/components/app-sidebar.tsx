@@ -52,7 +52,9 @@ import {
   Scale,
   Link2,
   Share2,
+  Users,
 } from "lucide-react";
+import { getSchedulingScope } from "@/services/portals/scheduling/types";
 import { canAccessAddDevices } from "@/lib/device-access";
 
 import {
@@ -302,7 +304,11 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
   scheduling: {
     title: "Scheduling",
     icon: CalendarDays,
-    items: [{ title: "Dashboard", url: "/scheduling/dashboard", icon: BarChart3 }],
+    items: [
+      { title: "My Schedule", url: "/scheduling/my-schedule", icon: CalendarDays },
+      { title: "Team Schedule", url: "/scheduling/team", icon: Users },
+      { title: "Upload Schedule", url: "/scheduling/upload", icon: Upload },
+    ],
   },
   reporting: {
     title: "Reporting",
@@ -819,6 +825,21 @@ export function AppSidebar() {
         items: isManager
           ? master.items.filter((i) => i.url === "/leave/approve")
           : master.items.filter((i) => i.url === "/leave/request"),
+      };
+    }
+
+    // Scheduling Portal: everyone gets My Schedule; MM/DM also Team Schedule;
+    // back office/admin also Upload. The API enforces the same scope server-side.
+    if (key === "scheduling") {
+      const scope = getSchedulingScope(getPortalRole("scheduling") || user.roleName || user.role);
+      return {
+        ...master,
+        items: master.items.filter(
+          (i) =>
+            i.url === "/scheduling/my-schedule" ||
+            (i.url === "/scheduling/team" && scope !== "self") ||
+            (i.url === "/scheduling/upload" && scope === "all"),
+        ),
       };
     }
 
