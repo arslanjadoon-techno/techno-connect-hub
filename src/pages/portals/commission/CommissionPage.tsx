@@ -352,12 +352,13 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         return;
       }
 
-      const res = await commissionService.getAllEmployeeCommissionMarketWiseWithPagination({
+      const res = await commissionService.getDailyCommission({
         fromDate: selectedDate,
         toDate: selectedDate,
         page: fetchPage,
         pageSize: fetchPageSize,
         market: selectedMarket !== "all" ? selectedMarket : undefined,
+        search: searchTerm || undefined,
       });
 
       setRows(res.data);

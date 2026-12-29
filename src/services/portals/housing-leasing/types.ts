@@ -65,6 +65,12 @@ export interface HousingLeaseRecord {
   // HousingLandlord
   landLordName?: string | null;
   landLordContactNumber?: string | null;
+  // Property Management (housing_property_management)
+  propertyMgtName?: string | null;
+  propertyMgtPointOfContact?: string | null;
+  propertyMgtPhoneNumber?: string | null;
+  propertyMgtEmail?: string | null;
+  propertyMgtAddress?: string | null;
   landLordEmail?: string | null;
   landLordRemarks?: string | null;
   landLordAddress?: string | null;

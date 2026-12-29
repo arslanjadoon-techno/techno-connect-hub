@@ -724,6 +724,13 @@ export function UserForm({
       ? "placeholder"
       : (initial?.department?.name ?? initial?.department ?? "placeholder"),
   );
+  // Departments on top of the primary one (e.g. "Central Office"). Saved to
+  // user_departments together with the primary department.
+  const [additionalDeptIds, setAdditionalDeptIds] = useState<string[]>(
+    (initial?.additionalDepartments || [])
+      .map((d: any) => (d?.id != null ? String(d.id) : ""))
+      .filter(Boolean),
+  );
   const initialManagerId = initial?.managerId ?? initial?.manager?.id ?? null;
   const [managerSelection, setManagerSelection] = useState<string>(
     initialManagerId == null ? "none" : String(initialManagerId),
@@ -1257,6 +1264,18 @@ export function UserForm({
         email: email.trim(),
         phone: phone.trim() || null,
         department: selectedDeptObj ? { id: selectedDeptObj.id, name: selectedDeptObj.name } : null,
+        // Omitted (undefined) if the department list failed to load, so the
+        // backend keeps the user's current extra departments untouched.
+        additionalDepartments:
+          dbDepts.length === 0
+            ? undefined
+            : dbDepts
+                .filter(
+                  (d) =>
+                    additionalDeptIds.includes(String(d.id)) &&
+                    String(d.id) !== String(selectedDeptObj?.id ?? ""),
+                )
+                .map((d) => ({ id: d.id, name: d.name })),
         managerId: selectedManagerId,
         removeManager,
         allowedUserManagement,
@@ -1450,6 +1469,28 @@ export function UserForm({
             </p>
           )}
         </div>
+      </div>
+
+      {/* Additional departments - a user can belong to more than one */}
+      <div className="space-y-1.5">
+        <Label htmlFor="user-additional-departments">
+          Additional Departments{" "}
+          <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
+        </Label>
+        <MultiSelect
+          options={dbDepts
+            .filter((d) => d.name !== department)
+            .map((d) => ({ value: String(d.id), label: d.name }))}
+          value={additionalDeptIds.filter((id) => {
+            const primary = dbDepts.find((d) => d.name === department);
+            return !primary || String(primary.id) !== id;
+          })}
+          onChange={setAdditionalDeptIds}
+          placeholder={
+            loadingInitialModalData ? "Loading departments..." : "Select additional departments..."
+          }
+          disabled={loadingInitialModalData}
+        />
       </div>
 
       {/* Reporting manager */}
