@@ -268,9 +268,49 @@ export function installAuthFetchInterceptor(): () => void {
     return response;
   };
 
-  window.fetch = interceptedFetch;
+  let originalDescriptor: PropertyDescriptor | undefined;
+  let installedViaDefine = false;
+
+  try {
+    originalDescriptor = Object.getOwnPropertyDescriptor(window, "fetch");
+    const canAssignDirectly = Boolean(originalDescriptor?.writable || originalDescriptor?.set);
+    const canRedefine = !originalDescriptor || originalDescriptor.configurable;
+
+    if (canAssignDirectly) {
+      window.fetch = interceptedFetch;
+    } else if (canRedefine) {
+      // Some runtimes expose fetch as a getter-only property; redefine it on window when allowed.
+      Object.defineProperty(window, "fetch", {
+        value: interceptedFetch,
+        writable: true,
+        configurable: true,
+        enumerable: originalDescriptor?.enumerable ?? true,
+      });
+      installedViaDefine = true;
+    } else {
+      console.warn("Auth fetch interceptor skipped because window.fetch is read-only.");
+      return () => undefined;
+    }
+  } catch (error) {
+    console.warn("Auth fetch interceptor could not be installed.", error);
+    return () => undefined;
+  }
+
   return () => {
-    if (window.fetch === interceptedFetch) window.fetch = originalFetch;
+    if (window.fetch !== interceptedFetch) return;
+    try {
+      if (installedViaDefine) {
+        if (originalDescriptor) {
+          Object.defineProperty(window, "fetch", originalDescriptor);
+        } else {
+          delete (window as { fetch?: typeof window.fetch }).fetch;
+        }
+      } else {
+        window.fetch = originalFetch;
+      }
+    } catch {
+      // Ignore restore errors in restricted runtime environments.
+    }
   };
 }
 

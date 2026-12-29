@@ -265,7 +265,7 @@ export class CommissionService {
 
   /**
    * Fetch paginated commission records from dailyCommission.final_commission_summary.
-   * Endpoint: /api/DailyCommission/GetDailyCommission?fromDate=...&toDate=...&page=...&size=...&market=... (page is 0-based)
+   * Endpoint: /api/DailyCommission/GetDailyCommission?fromDate=...&toDate=...&page=...&size=...&state=...&market=...&district=... (page is 0-based)
    */
   async getDailyCommission(params: CommissionPaginationParams): Promise<CommissionPaginationResponse> {
     const page = params.page ?? 1;
@@ -275,7 +275,9 @@ export class CommissionService {
       toDate: params.toDate,
       page: page - 1,
       size: pageSize,
-      market: params.market && params.market !== "all" ? params.market : undefined,
+      state: params.state?.trim() || undefined,
+      market: params.market && params.market !== "all" ? params.market.trim() : undefined,
+      district: params.district?.trim() || undefined,
       search: params.search?.trim() || undefined,
     });
 

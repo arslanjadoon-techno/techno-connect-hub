@@ -146,12 +146,29 @@ function SortableHeader({
   );
 }
 
-const getTodayDate = (): string => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+const extractHierarchyName = (list: unknown, singular: unknown, fallback?: unknown): string => {
+  if (Array.isArray(list) && list.length > 0) {
+    const first = list[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+    if (
+      first &&
+      typeof first === "object" &&
+      typeof (first as { name?: unknown }).name === "string"
+    ) {
+      const name = (first as { name: string }).name.trim();
+      if (name) return name;
+    }
+  }
+  if (
+    singular &&
+    typeof singular === "object" &&
+    typeof (singular as { name?: unknown }).name === "string"
+  ) {
+    const name = (singular as { name: string }).name.trim();
+    if (name) return name;
+  }
+  if (typeof fallback === "string" && fallback.trim()) return fallback.trim();
+  return "";
 };
 
 // Daily Commission dates: the page always works with the business (sales) date in Houston time.
@@ -164,7 +181,7 @@ const toSalesDateRow = (row: Row): Row => {
   return { ...row, year, month, day };
 };
 
-// "legacy" = old commission API, "daily" = dailyCommission (view based) API
+// "legacy" = My Commission page, "daily" = Daily Commission page (both use GetDailyCommission)
 type CommissionSource = "legacy" | "daily";
 
 // Daily summary shows only eligible employees: Eligible is "Yes" / "YES" / "No" from v_final_summary.
@@ -221,11 +238,16 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           .toLowerCase()
           .replace(/[\s_-]/g, "");
 
-        const isManagerOrAdmin =
-          rawRole.includes("admin") ||
-          rawRole.includes("manager") ||
-          rawRole.includes("supervisor") ||
-          rawRole.includes("director");
+        const isAdmin = rawRole.includes("admin");
+        const isStateManager = rawRole.includes("statemanager");
+        const isMarketManager = rawRole.includes("marketmanager");
+        const isDistrictManager = rawRole.includes("districtmanager");
+
+        const isManagerOrAdmin = isAdmin || isStateManager || isMarketManager || isDistrictManager;
+
+        const stateName = extractHierarchyName(u?.states, u?.state, u?.stateName);
+        const marketName = extractHierarchyName(u?.markets, u?.market, u?.marketName);
+        const districtName = extractHierarchyName(u?.districts, u?.district, u?.districtName);
 
         // Accurately extract NTID: Check u.ntid, or if u.email contains it (e.g., "IVQ44285" or "IVQ44285@domain.com"), or u.username
         let ntid = (u?.ntid || u?.empCode || "").trim();
@@ -239,13 +261,33 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         }
 
         const fullName = (u?.fullName || `${u?.firstName || ""} ${u?.lastName || ""}`).trim();
-        return { isManagerOrAdmin, roleName: rawRole, ntid, fullName, rawUser: u };
+        return {
+          isManagerOrAdmin,
+          isAdmin,
+          isStateManager,
+          isMarketManager,
+          isDistrictManager,
+          stateName,
+          marketName,
+          districtName,
+          roleName: rawRole,
+          ntid,
+          fullName,
+          rawUser: u,
+        };
       }
     } catch (e) {
       console.error("Error reading user auth in CommissionPage:", e);
     }
     return {
       isManagerOrAdmin: false,
+      isAdmin: false,
+      isStateManager: false,
+      isMarketManager: false,
+      isDistrictManager: false,
+      stateName: "",
+      marketName: "",
+      districtName: "",
       roleName: "user",
       ntid: "",
       fullName: "",
@@ -254,6 +296,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   }, []);
 
   const isManagerOrAdmin = userAuthInfo.isManagerOrAdmin;
+  const showMarketFilter = userAuthInfo.isAdmin || userAuthInfo.isStateManager;
 
   // Manager/Admin state
   const [rows, setRows] = useState<Row[]>([]);
@@ -265,14 +308,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const [userRows, setUserRows] = useState<Row[]>([]);
   const [userLoading, setUserLoading] = useState<boolean>(true);
 
-  // Filter states: date & market (defaults to today's date)
-  // Views that read Daily Commission snapshots: the daily manager summary and My Commission (which always reads
-  // the daily API). They open on the latest business date (yesterday in Houston); the legacy manager page keeps today.
-  const usesDailyData = isDaily || !userAuthInfo.isManagerOrAdmin;
-  const DEFAULT_DATE = useMemo(
-    () => (usesDailyData ? latestBusinessDate() : getTodayDate()),
-    [usesDailyData],
-  );
+  // All views now read Daily Commission snapshots and open on the latest business date in Houston time.
+  const DEFAULT_DATE = useMemo(() => latestBusinessDate(), []);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DATE);
   const [selectedMarket, setSelectedMarket] = useState<string>("all");
 
@@ -302,9 +339,9 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   // Selected employee for detail modal breakdown (in Manager/Admin view)
   const [selectedEmployee, setSelectedEmployee] = useState<Row | null>(null);
 
-  // Load markets for Manager/Admin view
+  // Load markets only for roles that can see the market filter (admin & state manager)
   useEffect(() => {
-    if (!isManagerOrAdmin) return;
+    if (!showMarketFilter) return;
     let active = true;
     const fetchMarkets = async () => {
       try {
@@ -323,7 +360,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     return () => {
       active = false;
     };
-  }, [isManagerOrAdmin]);
+  }, [showMarketFilter]);
 
   // Daily loads the whole day once and pages on the client, so page / size changes do not refetch it
   const fetchPage = isDaily ? 1 : page;
@@ -352,15 +389,64 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         return;
       }
 
-      const res = await commissionService.getAllEmployeeCommissionMarketWiseWithPagination({
-        fromDate: selectedDate,
-        toDate: selectedDate,
+      const storedDate = snapshotDateFor(selectedDate);
+      let stateFilter: string | undefined;
+      let marketFilter: string | undefined;
+      let districtFilter: string | undefined;
+
+      if (userAuthInfo.isAdmin) {
+        // Admin receives unrestricted results unless a market is explicitly chosen from the filter.
+        marketFilter = selectedMarket !== "all" ? selectedMarket : undefined;
+      } else if (userAuthInfo.isStateManager) {
+        if (!userAuthInfo.stateName) {
+          setRows([]);
+          setPaginationInfo({
+            totalRecords: 0,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          });
+          return;
+        }
+        stateFilter = userAuthInfo.stateName;
+        marketFilter = selectedMarket !== "all" ? selectedMarket : undefined;
+      } else if (userAuthInfo.isMarketManager) {
+        if (!userAuthInfo.marketName) {
+          setRows([]);
+          setPaginationInfo({
+            totalRecords: 0,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          });
+          return;
+        }
+        marketFilter = userAuthInfo.marketName;
+      } else if (userAuthInfo.isDistrictManager) {
+        if (!userAuthInfo.districtName) {
+          setRows([]);
+          setPaginationInfo({
+            totalRecords: 0,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          });
+          return;
+        }
+        districtFilter = userAuthInfo.districtName;
+      }
+
+      const res = await commissionService.getDailyCommission({
+        fromDate: storedDate,
+        toDate: storedDate,
         page: fetchPage,
         pageSize: fetchPageSize,
-        market: selectedMarket !== "all" ? selectedMarket : undefined,
+        state: stateFilter,
+        market: marketFilter,
+        district: districtFilter,
       });
 
-      setRows(res.data);
+      setRows((res.data as Row[]).map(toSalesDateRow));
       setPaginationInfo({
         totalRecords: res.totalRecords,
         totalPages: res.totalPages,
@@ -381,7 +467,22 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     }
     // pageSize is read only for the daily page count, which the table recomputes itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, selectedMarket, fetchPage, fetchPageSize, searchTerm, isManagerOrAdmin, isDaily]);
+  }, [
+    selectedDate,
+    selectedMarket,
+    fetchPage,
+    fetchPageSize,
+    searchTerm,
+    isManagerOrAdmin,
+    isDaily,
+    userAuthInfo.isAdmin,
+    userAuthInfo.isStateManager,
+    userAuthInfo.isMarketManager,
+    userAuthInfo.isDistrictManager,
+    userAuthInfo.stateName,
+    userAuthInfo.marketName,
+    userAuthInfo.districtName,
+  ]);
 
   // Fetch single employee commission data for standard User by their NTID (without OTP)
   const fetchUserCommissionData = useCallback(async () => {
@@ -582,7 +683,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
     { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
-    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(isDaily ? r.acc_Commission : r.acc_Sales) },
+    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(r.acc_Commission ?? r.acc_Sales) },
     { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
     ...(isDaily
       ? [
@@ -633,7 +734,10 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     ...MRC_KEYS.map((k) => ({
       key: `mrc${k}`,
       header: `${k} MRC`,
-      accessor: (r: Row) => ((r as Record<string, unknown>)[`_${k}_MRC`] as number) ?? 0,
+      accessor: (r: Row) =>
+        ((r as Record<string, unknown>)[`mrc_${k}`] as number | undefined) ??
+        ((r as Record<string, unknown>)[`_${k}_MRC`] as number | undefined) ??
+        0,
     })),
     { key: "flex50", header: "FLEX 50", accessor: (r) => num(r, "flex_50") },
     { key: "flex60", header: "FLEX 60", accessor: (r) => num(r, "flex_60") },
@@ -665,7 +769,15 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "accS", header: "ACC SALES", accessor: (r) => num(r, "acc_Sales") },
     { key: "csat", header: "CSAT", accessor: (r) => num(r, "csat") },
     { key: "accComm", header: "ACC COMMISSION", accessor: (r) => money(r, "acc_Commission") },
-    { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r) => formatCurrency(r.write_Ups_Chargebacks) },
+    {
+      key: "wuc",
+      header: "WRITE-UPS CHARGEBACKS",
+      accessor: (r) =>
+        formatCurrency(
+          ((r as Record<string, unknown>).write_Ups as number | undefined) ??
+            r.write_Ups_Chargebacks,
+        ),
+    },
     { key: "contest", header: "CONTEST PAYOUT", accessor: (r) => formatCurrency(r.contest) },
     { key: "affirm", header: "AFFIRM PAYOUT", accessor: (r) => money(r, "affirm_Payout") },
     { key: "promo10", header: "PROMO10", accessor: (r) => num(r, "promo10") },
@@ -701,8 +813,19 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "eligible", header: "ELIGIBLE", accessor: (r) => text(r, "eligible") },
   ];
 
+  const visibleMarkets = useMemo(() => {
+    if (userAuthInfo.isStateManager && userAuthInfo.stateName) {
+      const targetState = userAuthInfo.stateName.toLowerCase();
+      const filtered = marketsList.filter(
+        (m) => m.state?.name?.trim().toLowerCase() === targetState,
+      );
+      return filtered.length > 0 ? filtered : marketsList;
+    }
+    return marketsList;
+  }, [marketsList, userAuthInfo.isStateManager, userAuthInfo.stateName]);
+
   const filtersActive =
-    selectedDate !== DEFAULT_DATE || (isManagerOrAdmin && selectedMarket !== "all");
+    selectedDate !== DEFAULT_DATE || (showMarketFilter && selectedMarket !== "all");
 
   const resetFilters = () => {
     setSelectedDate(DEFAULT_DATE);
@@ -920,23 +1043,25 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         />
       </div>
 
-      {/* Markets Dropdown Filter (Visible for Managers & Admins) */}
-      <div className="flex flex-col">
-        <span className="text-xs font-medium text-muted-foreground mb-1">Market</span>
-        <Select value={selectedMarket} onValueChange={handleMarketChange} disabled={marketsLoading}>
-          <SelectTrigger className="w-[190px] h-9">
-            <SelectValue placeholder={marketsLoading ? "Loading markets..." : "All Markets"} />
-          </SelectTrigger>
-          <SelectContent className="max-h-72">
-            <SelectItem value="all">All Markets</SelectItem>
-            {marketsList.map((m) => (
-              <SelectItem key={m.id} value={m.name}>
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {/* Markets Dropdown Filter (Visible only for Admins & State Managers) */}
+      {showMarketFilter && (
+        <div className="flex flex-col">
+          <span className="text-xs font-medium text-muted-foreground mb-1">Market</span>
+          <Select value={selectedMarket} onValueChange={handleMarketChange} disabled={marketsLoading}>
+            <SelectTrigger className="w-[190px] h-9">
+              <SelectValue placeholder={marketsLoading ? "Loading markets..." : "All Markets"} />
+            </SelectTrigger>
+            <SelectContent className="max-h-72">
+              <SelectItem value="all">All Markets</SelectItem>
+              {visibleMarkets.map((m) => (
+                <SelectItem key={m.id} value={m.name}>
+                  {m.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       <FilterReset active={filtersActive} onReset={resetFilters} />
     </div>
@@ -1123,9 +1248,14 @@ function UserCommissionDashboard({
   ];
 
   const dailyHidden = ["Activation / Retention (Bridge)", "Contest Earnings", "Write-ups / Chargebacks"];
+  const writeUpsValue =
+    row.write_Ups_Chargebacks ??
+    ((row as Record<string, unknown>).write_Ups as number | undefined) ??
+    0;
+
   const breakdown = [
     { label: isDaily ? "Acc Sales" : "Acc Sales Units", value: isDaily ? formatCurrency(row.acc_Sales) : String(row.acc_Sales ?? 0), isCurrency: isDaily },
-    { label: "Acc Sales Commission", value: formatCurrency(isDaily ? row.acc_Commission : row.acc_Sales), isCurrency: true },
+    { label: "Acc Sales Commission", value: formatCurrency(row.acc_Commission ?? row.acc_Sales), isCurrency: true },
     {
       label: "Activation / Retention (Bridge)",
       value: formatCurrency(row.activation_Retention_Commission),
@@ -1147,20 +1277,28 @@ function UserCommissionDashboard({
     { label: "Contest Earnings", value: formatCurrency(row.contest), isCurrency: true },
     {
       label: "Write-ups / Chargebacks",
-      value: formatCurrency(row.write_Ups_Chargebacks),
+      value: formatCurrency(writeUpsValue),
       isCurrency: true,
-      negative: (row.write_Ups_Chargebacks ?? 0) > 0,
+      negative: writeUpsValue > 0,
     },
   ].filter((b) => !isDaily || !dailyHidden.includes(b.label));
 
   const mrc = MRC_KEYS.map((k) => ({
     label: `${k} MRC`,
-    value: Number((row as Record<string, unknown>)[`_${k}_MRC`] ?? 0),
+    value: Number(
+      (row as Record<string, unknown>)[`mrc_${k}`] ??
+        (row as Record<string, unknown>)[`_${k}_MRC`] ??
+        0,
+    ),
   })).filter((x) => x.value > 0);
 
   const web = WEB_KEYS.map((w) => ({
     label: w.label,
-    value: Number((row as Record<string, unknown>)[w.k] ?? 0),
+    value: Number(
+      (row as Record<string, unknown>)[w.k] ??
+        (row as Record<string, unknown>)[w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`] ??
+        0,
+    ),
   })).filter((x) => x.value > 0);
 
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
