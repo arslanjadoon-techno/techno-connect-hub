@@ -76,7 +76,13 @@ const WEB_KEYS: Array<{ k: string; label: string }> = [
   { k: "e75", label: "75" },
 ];
 
-function useSortable(rows: Row[]) {
+// Daily: the COMMISSION column shows Final Commission After Deduction (Commission + Contest - Write-Ups)
+function shownCommission(r: Row, isDaily: boolean): number | null | undefined {
+  if (!isDaily) return r.commission;
+  return ((r as Record<string, unknown>).final_Commission as number | undefined) ?? r.commission;
+}
+
+function useSortable(rows: Row[], isDaily = false) {
   const [sortKey, setSortKey] = useState<"employee_Name" | "commission" | null>(null);
   const [dir, setDir] = useState<SortDir>(null);
 
@@ -102,14 +108,14 @@ function useSortable(rows: Row[]) {
     if (!sortKey || !dir) return rows;
     const copy = [...rows];
     copy.sort((a, b) => {
-      const av: any = a[sortKey] ?? 0;
-      const bv: any = b[sortKey] ?? 0;
+      const av: any = (sortKey === "commission" ? shownCommission(a, isDaily) : a[sortKey]) ?? 0;
+      const bv: any = (sortKey === "commission" ? shownCommission(b, isDaily) : b[sortKey]) ?? 0;
       if (av < bv) return dir === "asc" ? -1 : 1;
       if (av > bv) return dir === "asc" ? 1 : -1;
       return 0;
     });
     return copy;
-  }, [rows, sortKey, dir]);
+  }, [rows, sortKey, dir, isDaily]);
 
   const indicator = (k: "employee_Name" | "commission") => {
     if (sortKey !== k) return <ArrowUpDown className="inline h-3 w-3 opacity-50" />;
@@ -491,8 +497,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     () => (isDaily && !searchTerm ? rows.slice((page - 1) * pageSize, page * pageSize) : rows),
     [isDaily, searchTerm, rows, page, pageSize],
   );
-  const summary = useSortable(pageRows);
-  const detail = useSortable(pageRows);
+  const summary = useSortable(pageRows, isDaily);
+  const detail = useSortable(pageRows, isDaily);
 
   const formatCurrency = (val: number | null | undefined): string => {
     return `$${(val ?? 0).toFixed(2)}`;
@@ -573,7 +579,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           indicator={summary.indicator("commission")}
         />
       ),
-      accessor: (r) => formatCurrency(r.commission),
+      accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
     { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
     { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(isDaily ? r.acc_Commission : r.acc_Sales) },
@@ -620,7 +626,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           indicator={detail.indicator("commission")}
         />
       ),
-      accessor: (r) => formatCurrency(r.commission),
+      accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
     { key: "boxC", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
     { key: "plan0", header: "0$ PLAN", accessor: (r) => num(r, "_0_Plan") },
