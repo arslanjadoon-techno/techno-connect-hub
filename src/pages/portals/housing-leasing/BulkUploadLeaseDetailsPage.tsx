@@ -40,6 +40,7 @@ const SECTION_COLUMNS: Record<string, string[]> = {
     "Commencement Date Rent",
     "Lease Type",
     "Lease Signed By",
+    "Registered Email",
     "Lease Status",
     "Status Date",
   ],

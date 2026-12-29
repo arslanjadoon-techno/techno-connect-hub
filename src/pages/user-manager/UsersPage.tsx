@@ -67,6 +67,7 @@ function mapBackendToFrontendUser(bu: any): any {
     fullName: bu.fullName || "",
     email: bu.email || "",
     phone: bu.phone || "—",
+    personalEmail: bu.personalEmail || "",
     department:
       bu.department && typeof bu.department === "object"
         ? bu.department.name
@@ -682,6 +683,7 @@ export function UserForm({
   const [fullName, setFullName] = useState(initial?.fullName ?? "");
   const [email, setEmail] = useState(initial?.email ?? "");
   const [phone, setPhone] = useState(initial?.phone === "—" ? "" : (initial?.phone ?? ""));
+  const [personalEmail, setPersonalEmail] = useState(initial?.personalEmail ?? "");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [resetPasswordEnabled, setResetPasswordEnabled] = useState(false);
@@ -1263,6 +1265,8 @@ export function UserForm({
         fullName: fullName.trim(),
         email: email.trim(),
         phone: phone.trim() || null,
+        // Empty string clears it on update (the backend treats null as "leave unchanged").
+        personalEmail: personalEmail.trim(),
         department: selectedDeptObj ? { id: selectedDeptObj.id, name: selectedDeptObj.name } : null,
         // Omitted (undefined) if the department list failed to load, so the
         // backend keeps the user's current extra departments untouched.
@@ -1400,6 +1404,23 @@ export function UserForm({
               {emailError}
             </p>
           )}
+        </div>
+      </div>
+
+      {/* Personal (non-work) email - optional, shown on Housing Occupants. */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="user-personal-email">
+            Personal Email{" "}
+            <span className="text-xs text-muted-foreground font-normal">(Optional)</span>
+          </Label>
+          <Input
+            id="user-personal-email"
+            type="email"
+            placeholder="john.doe@gmail.com"
+            value={personalEmail}
+            onChange={(e) => setPersonalEmail(e.target.value)}
+          />
         </div>
       </div>
 

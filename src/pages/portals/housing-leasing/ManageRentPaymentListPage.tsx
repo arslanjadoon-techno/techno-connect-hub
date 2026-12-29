@@ -45,6 +45,7 @@ const RENT_PAYMENT_COLUMNS = [
   "code",
   "address",
   "base_rent",
+  "utilities",
   "difference",
   "total_accounting_figure",
   "status",
@@ -59,6 +60,7 @@ const RENT_PAYMENT_HEADER_MAP: Record<string, string> = {
   code: "Code",
   address: "House Address",
   base_rent: "Base Rent",
+  utilities: "Utilities",
   difference: "Difference",
   total_accounting_figure: "Total Payment",
   status: "Rent Status",
@@ -221,6 +223,7 @@ export default function ManageRentPaymentListPage() {
       adjustment: num(g.adjustment),
       cam_charges: num(g.cam_charges),
       other_charges: num(g.other_charges),
+      utilities: num(g.utilities),
       cam_Reconciliation_Charges: num(g.cam_Reconciliation_Charges),
       security_deposit_assignmentfee: num(g.security_deposit_assignmentfee),
       credit_available: num(g.credit_available),
@@ -368,6 +371,7 @@ export default function ManageRentPaymentListPage() {
                   "Code",
                   "House Address",
                   "Base Rent",
+                  "Utilities",
                   "Difference",
                   "Total Payment",
                   "Rent Status",
@@ -389,14 +393,14 @@ export default function ManageRentPaymentListPage() {
             <tbody className="divide-y">
               {loading ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center">
+                  <td colSpan={13} className="py-12 text-center">
                     <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" />
                     <p className="mt-2 text-xs text-muted-foreground">Loading rent data...</p>
                   </td>
                 </tr>
               ) : filteredGroups.length === 0 ? (
                 <tr>
-                  <td colSpan={12} className="py-12 text-center text-sm text-muted-foreground">
+                  <td colSpan={13} className="py-12 text-center text-sm text-muted-foreground">
                     No records found.
                   </td>
                 </tr>
@@ -412,6 +416,9 @@ export default function ManageRentPaymentListPage() {
                     </td>
                     <td className="px-3 py-2">{g.address ?? g.unitName ?? "—"}</td>
                     <td className="px-3 py-2">{money(g.base_rent)}</td>
+                    <td className="px-3 py-2">
+                      {g.utilities != null ? money(g.utilities) : "—"}
+                    </td>
                     <td
                       className={`px-3 py-2 font-medium ${g.difference.toFixed(2) !== "0.00" ? "text-destructive" : ""}`}
                     >
@@ -511,6 +518,7 @@ export default function ManageRentPaymentListPage() {
             {(
               [
                 ["base_rent", "Base Rent"],
+                ["utilities", "Utilities"],
                 ["adjustment", "Adjustment"],
                 ["cam_charges", "CAM Charges"],
                 ["other_charges", "Other Charges"],

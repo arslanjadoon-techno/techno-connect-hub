@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -899,6 +899,12 @@ export default function HousingLeasingDetailedPage() {
                 value={f.leaseSignedBy ?? ""}
                 editing={isEditing && canWriteGeneralInfo}
                 onChange={(v) => set("leaseSignedBy", v)}
+              />
+              <EditableField
+                label="Registered Email"
+                value={f.registeredEmail ?? ""}
+                editing={isEditing && canWriteGeneralInfo}
+                onChange={(v) => set("registeredEmail", v)}
               />
               <div>
                 <div className="mb-1 text-xs font-semibold text-muted-foreground">Market</div>
@@ -1864,6 +1870,7 @@ export default function HousingLeasingDetailedPage() {
                   <th className="px-3 py-2">Name</th>
                   <th className="px-3 py-2">Emp ID</th>
                   <th className="px-3 py-2">Phone Number</th>
+                  <th className="px-3 py-2">Personal Email</th>
                   <th className="px-3 py-2">POC</th>
                   <th className="px-3 py-2">Move In</th>
                   <th className="px-3 py-2">Move Out</th>
@@ -1882,11 +1889,11 @@ export default function HousingLeasingDetailedPage() {
                     <Fragment key={o.id}>
                       <tr className="border-b last:border-0">
                         <td className="px-3 py-2">
-                          <div>{o.employeeName ?? `User #${o.userId}`}</div>
-                          <div className="text-xs text-muted-foreground">{o.employeeEmail}</div>
+                          {o.employeeName ?? `User #${o.userId}`}
                         </td>
                         <td className="px-3 py-2">{o.userId}</td>
-                        <td className="px-3 py-2">{o.employeePhone ?? "—"}</td>
+                        <td className="px-3 py-2">{o.employeePhone?.trim() || "—"}</td>
+                        <td className="px-3 py-2">{o.employeePersonalEmail?.trim() || "—"}</td>
                         <td className="px-3 py-2">
                           {canWriteOccupants ? (
                             <Select
@@ -1955,7 +1962,7 @@ export default function HousingLeasingDetailedPage() {
                       </tr>
                       {shiftingOccupantId === o.id && (
                         <tr>
-                          <td colSpan={canWriteOccupants ? 9 : 8} className="pb-3">
+                          <td colSpan={canWriteOccupants ? 10 : 9} className="pb-3">
                             <div className="flex flex-wrap items-end gap-3 rounded-md border p-3">
                               <div className="min-w-[200px]">
                                 <div className="mb-1 text-xs font-semibold text-muted-foreground">
