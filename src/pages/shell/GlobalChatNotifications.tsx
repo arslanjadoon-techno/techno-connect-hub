@@ -428,9 +428,10 @@ export default function GlobalChatNotifications() {
         : undefined;
       const senderIcon = getImageUrl(sender) || getImageUrl(cachedSender);
       const senderName =
-        [getBuddyName(sender), sender?.email || sender?.email_id].find(
-          (name) => name && !/^(chat\s*user|chatuser)$/i.test(String(name).trim()),
-        ) || "New message";
+        [getBuddyName(sender), sender?.email, sender?.email_id]
+          .filter((name): name is string => typeof name === "string")
+          .find((name) => name.trim() && !/^(chat\s*user|chatuser)$/i.test(name.trim()))
+          ?.trim() || "New message";
       const body = getMessageText(message) || "You received a new chat message.";
       const link = getChatRoute(chatId);
 

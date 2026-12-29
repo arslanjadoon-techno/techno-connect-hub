@@ -86,7 +86,7 @@ export const getLastMessagePreview = (item: ChatItem, isChannel: boolean): strin
 };
 
 export const getDeliveryState = (item: ChatItem): string => {
-  const last = item.lastMessage ?? item.last_message;
+  const last = item?.lastMessage ?? item?.last_message;
   if (!last || last.direction === "inbound") return "";
   return String(last.deliveryStatus || last.delivery_status || last.sendState ||
     last.send_state || last.status || (last.direction === "outbound" ? "sent" : "")).toLowerCase();

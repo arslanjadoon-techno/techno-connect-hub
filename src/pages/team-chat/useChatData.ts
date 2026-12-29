@@ -106,6 +106,10 @@ export function useChatData({
   const userSearchRequestRef = useRef(0);
   messagesByChatRef.current = messagesByChat;
 
+  useEffect(() => () => {
+    conversationRefreshRef.current += 1;
+  }, [currentUserId]);
+
   useEffect(() => {
     const isCurrentUser = (record: ChatRecord | null | undefined, profile: ChatRecord) => {
       if (!record) return false;
@@ -433,67 +437,104 @@ export function useChatData({
     setLoadError("");
 
     try {
-      const [buddyResult, channelResult, statusResult, settingsResult] = await Promise.allSettled([
+      const isCurrentRefresh = () => refreshId === conversationRefreshRef.current;
+      // Presence and preferences enrich the screen independently of its chat lists.
+      void getChatSettingsService().then((settingsResponse) => {
+        if (!isCurrentRefresh() || !settingsResponse) return;
+        const persistedSettings = unwrapEnvelope<Record<string, any>>(settingsResponse);
+
+        // desktopNotifications is owned by this hook now, not ChatSidebar.
+        if (typeof persistedSettings.desktopNotifications === "boolean") {
+          setDesktopNotifications(persistedSettings.desktopNotifications);
+          setChatNotificationsEnabled(persistedSettings.desktopNotifications);
+        }
+
+        if (typeof persistedSettings.mentionNotifications === "boolean") {
+          setMentionNotifications(persistedSettings.mentionNotifications);
+          localStorage.setItem(
+            "chat_mention_notifications",
+            String(persistedSettings.mentionNotifications),
+          );
+        }
+
+        if (Array.isArray(persistedSettings.mutedChatIds)) {
+          setMutedChatIds(persistedSettings.mutedChatIds.map(String));
+        }
+
+        const blockedUsers = Array.isArray(persistedSettings.blockedUsers)
+          ? persistedSettings.blockedUsers
+          : [];
+        const blockedIdsFromUsers = blockedUsers
+          .map((user: ChatRecord) => String(getBuddySendId(user) || user?.id || "").trim())
+          .filter(Boolean);
+        if (blockedIdsFromUsers.length > 0 || Array.isArray(persistedSettings.blockedUserIds)) {
+          setBlockedUserIds(
+            blockedIdsFromUsers.length > 0
+              ? blockedIdsFromUsers
+              : persistedSettings.blockedUserIds.map(String),
+          );
+        }
+      }).catch((error) => {
+        if (isCurrentRefresh()) console.warn("[chat] settings load failed", error);
+      });
+      void getChatStatusService().then((statusResponse) => {
+        if (!isCurrentRefresh() || !statusResponse) return;
+        const statusPayload = unwrapEnvelope<Record<string, any>>(statusResponse);
+        const backendUser = statusPayload.user || statusPayload;
+
+        const serverPresence = normalizePresence(backendUser?.presence || backendUser?.status);
+        const serverPreference = normalizePresence(
+          backendUser?.preferredStatus || backendUser?.preferred_status || serverPresence,
+        );
+        // The server owns the persisted preference. While the socket is offline,
+        // show that preference; once connected, show the actual live presence.
+        const restoredPresence = serverPresence === "offline" ? serverPreference : serverPresence;
+
+        setCurrentStatus(restoredPresence);
+        // Keep the root MIS notification listener on the same presence policy
+        // when the user leaves the Chat page. The chat page still owns the
+        // authoritative API update; this value is only the local policy cache.
+        localStorage.setItem("chat_presence", restoredPresence);
+
+        if (backendUser) {
+          setProfileUser((prev: ChatRecord | null) => {
+            const backendImage = getImageUrl(backendUser);
+            const previousImage = getImageUrl(prev);
+            const storedImage = getImageUrl(getStoredUser() as ChatRecord | null);
+            // User Management is authoritative. If the chat identity has not been
+            // refreshed yet, do not overwrite a valid persisted profile with null.
+            const resolvedImage = backendImage || previousImage || storedImage;
+            const nextUser = {
+              ...(getStoredUser() || {}),
+              ...(prev || {}),
+              ...backendUser,
+              profileImage: resolvedImage || null,
+              imageUrl: resolvedImage,
+            };
+            localStorage.setItem("user", JSON.stringify(nextUser));
+            return nextUser;
+          });
+        } else {
+          const tokenUser = getStoredUser();
+          if (tokenUser) {
+            localStorage.setItem("user", JSON.stringify(tokenUser));
+            setProfileUser(tokenUser);
+          }
+        }
+      }).catch((error) => {
+        if (isCurrentRefresh()) console.warn("[chat] status load failed", error);
+      });
+
+      const [buddyResult, channelResult] = await Promise.allSettled([
         getChatUsersService({ excludeSelf: true }),
         getChatConversationsService(),
-        getChatStatusService().catch((err) => {
-          console.warn("[chat] status load failed", err);
-          return null;
-        }),
-        getChatSettingsService().catch((err) => {
-          console.warn("[chat] settings load failed", err);
-          return null;
-        }),
       ]);
-
-      if (refreshId !== conversationRefreshRef.current) return;
+      if (!isCurrentRefresh()) return;
       if (channelResult.status === "rejected") throw channelResult.reason;
-
       const buddyResponse = buddyResult.status === "fulfilled" ? buddyResult.value : null;
       const channelResponse = channelResult.value;
-      const statusResponse = statusResult.status === "fulfilled" ? statusResult.value : null;
-      const settingsResponse =
-        settingsResult.status === "fulfilled" ? settingsResult.value : null;
-
       if (buddyResult.status === "rejected") {
-        // User Management is a separate database from ChatDb. Existing
-        // conversations can still be rendered from the conversation response
-        // when the directory database is temporarily unavailable.
         console.warn("[chat] user directory load failed; continuing with conversations", buddyResult.reason);
-      }
-
-      const persistedSettings = unwrapEnvelope<Record<string, any>>(settingsResponse);
-
-      // desktopNotifications is owned by this hook now, not ChatSidebar.
-      if (typeof persistedSettings.desktopNotifications === "boolean") {
-        setDesktopNotifications(persistedSettings.desktopNotifications);
-        setChatNotificationsEnabled(persistedSettings.desktopNotifications);
-      }
-
-      if (typeof persistedSettings.mentionNotifications === "boolean") {
-        setMentionNotifications(persistedSettings.mentionNotifications);
-        localStorage.setItem(
-          "chat_mention_notifications",
-          String(persistedSettings.mentionNotifications),
-        );
-      }
-
-      if (Array.isArray(persistedSettings.mutedChatIds)) {
-        setMutedChatIds(persistedSettings.mutedChatIds.map(String));
-      }
-
-      const blockedUsers = Array.isArray(persistedSettings.blockedUsers)
-        ? persistedSettings.blockedUsers
-        : [];
-      const blockedIdsFromUsers = blockedUsers
-        .map((user: ChatRecord) => String(getBuddySendId(user) || user?.id || "").trim())
-        .filter(Boolean);
-      if (blockedIdsFromUsers.length > 0 || Array.isArray(persistedSettings.blockedUserIds)) {
-        setBlockedUserIds(
-          blockedIdsFromUsers.length > 0
-            ? blockedIdsFromUsers
-            : persistedSettings.blockedUserIds.map(String),
-        );
       }
 
       const chatConversations: ChatRecord[] = dedupeConversationRecords(channelResponse.data);
@@ -538,49 +579,6 @@ export function useChatData({
           return hydratedConversation;
         });
       });
-
-      const statusPayload = unwrapEnvelope<Record<string, any>>(statusResponse);
-      const backendUser = statusPayload.user || statusPayload;
-
-      const serverPresence = normalizePresence(backendUser?.presence || backendUser?.status);
-      const serverPreference = normalizePresence(
-        backendUser?.preferredStatus || backendUser?.preferred_status || serverPresence,
-      );
-      // The server owns the persisted preference. While the socket is offline,
-      // show that preference; once connected, show the actual live presence.
-      const restoredPresence = serverPresence === "offline" ? serverPreference : serverPresence;
-
-      setCurrentStatus(restoredPresence);
-      // Keep the root MIS notification listener on the same presence policy
-      // when the user leaves the Chat page. The chat page still owns the
-      // authoritative API update; this value is only the local policy cache.
-      localStorage.setItem("chat_presence", restoredPresence);
-
-      if (backendUser) {
-        setProfileUser((prev: ChatRecord | null) => {
-          const backendImage = getImageUrl(backendUser);
-          const previousImage = getImageUrl(prev);
-          const storedImage = getImageUrl(getStoredUser() as ChatRecord | null);
-          // User Management is authoritative. If the chat identity has not been
-          // refreshed yet, do not overwrite a valid persisted profile with null.
-          const resolvedImage = backendImage || previousImage || storedImage;
-          const nextUser = {
-            ...(getStoredUser() || {}),
-            ...(prev || {}),
-            ...backendUser,
-            profileImage: resolvedImage || null,
-            imageUrl: resolvedImage,
-          };
-          localStorage.setItem("user", JSON.stringify(nextUser));
-          return nextUser;
-        });
-      } else {
-        const tokenUser = getStoredUser();
-        if (tokenUser) {
-          localStorage.setItem("user", JSON.stringify(tokenUser));
-          setProfileUser(tokenUser);
-        }
-      }
 
       if (id) {
         const decodedId = decodeURIComponent(id);
