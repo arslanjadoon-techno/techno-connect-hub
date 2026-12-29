@@ -82,6 +82,13 @@ function shownCommission(r: Row, isDaily: boolean): number | null | undefined {
   return ((r as Record<string, unknown>).final_Commission as number | undefined) ?? r.commission;
 }
 
+// Daily: BOX COMMISSION includes HSI Commission, like the team sheet (HSI also keeps its own column)
+function shownBoxCommission(r: Row, isDaily: boolean): number | null | undefined {
+  if (!isDaily) return r.box_Commission;
+  if (r.box_Commission == null && r.hsI_Commission == null) return r.box_Commission;
+  return Math.round(((r.box_Commission ?? 0) + (r.hsI_Commission ?? 0)) * 100) / 100;
+}
+
 function useSortable(rows: Row[], isDaily = false) {
   const [sortKey, setSortKey] = useState<"employee_Name" | "commission" | null>(null);
   const [dir, setDir] = useState<SortDir>(null);
@@ -566,6 +573,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         const row = r as Row & Record<string, unknown>;
         const out: Record<string, unknown> = { date: selectedDate };
         for (const c of columns) out[c.key] = row[c.field] ?? "";
+        out.boxCommission = shownBoxCommission(r, true) ?? "";
         return out;
       });
       exportToExcel(
@@ -682,7 +690,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       ),
       accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
-    { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
+    { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(shownBoxCommission(r, isDaily)) },
     { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(r.acc_Commission ?? r.acc_Sales) },
     { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
     ...(isDaily
@@ -791,7 +799,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const dailyDetailCols: Column<Row>[] = [
     ...detailCols.slice(0, 5),
     { key: "totalBox", header: "TOTAL BOX", accessor: (r) => r.total_Box ?? 0 },
-    { key: "boxC", header: "BOX COMMISSION", accessor: (r) => formatCurrency(r.box_Commission) },
+    { key: "boxC", header: "BOX COMMISSION", accessor: (r) => formatCurrency(shownBoxCommission(r, true)) },
     { key: "accS", header: "ACC SALES", accessor: (r) => formatCurrency(r.acc_Sales) },
     { key: "accComm", header: "ACC COMMISSION", accessor: (r) => formatCurrency(r.acc_Commission) },
     { key: "ret95", header: "95 DAY RETENTION", accessor: (r) => num(r, "retention_95") || 0 },
