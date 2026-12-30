@@ -23,7 +23,7 @@ import { reconAdminService } from "@/services/portals/recon";
 import type { ReconBankDeposit, ReconManualVerify } from "@/services/portals/recon/types";
 import { ReconDateFilter } from "./components/ReconDateFilter";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Ban, CheckCircle2, ChevronsUpDown, Download, FileSpreadsheet, Loader2, Pencil, RefreshCw, Trash2, Undo2 } from "lucide-react";
+import { Ban, CheckCircle2, ChevronsUpDown, Download, FileSpreadsheet, Loader2, Pencil, RefreshCw, Trash2, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 import { useReconDateRange } from "./useReconDateRange";
@@ -480,7 +480,7 @@ export default function ReconDataPage() {
   };
 
   const columns: Column<Record<string, unknown>>[] = [
-    ...(access.edit ? [{ key: "select", header: "", className: "w-8", accessor: (r: Record<string, unknown>) => <Checkbox checked={selectedKeys.includes(editKeyOf(r))} onCheckedChange={(c) => setSelectedKeys((p) => (c ? [...p, editKeyOf(r)] : p.filter((x) => x !== editKeyOf(r))))} /> }] : []),
+    ...(access.edit || access.remove ? [{ key: "select", header: "", className: "w-8", accessor: (r: Record<string, unknown>) => <Checkbox checked={selectedKeys.includes(editKeyOf(r))} onCheckedChange={(c) => setSelectedKeys((p) => (c ? [...p, editKeyOf(r)] : p.filter((x) => x !== editKeyOf(r))))} /> }] : []),
     ...config.columns.map((c) => ({
       key: c.key,
       header: c.header,
@@ -513,25 +513,20 @@ export default function ReconDataPage() {
   const deleteFrom = dateRange?.from ? formatApiDate(dateRange.from) : "";
   const deleteTo = dateRange?.from ? formatApiDate(dateRange.to ?? dateRange.from) : "";
 
-  const handleCheckDelete = async () => {
-    if (!deleteFrom) return;
-    try {
-      setDeleting(true);
-      const count = await reconAdminService.countFileData(FILE_TYPE_IDS[vendorKey], deleteFrom, deleteTo);
-      if (count === 0) toast.info(`No ${config.title} data from ${deleteFrom} to ${deleteTo}.`);
-      else setDeleteCount(count);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to check data.");
-    } finally {
-      setDeleting(false);
-    }
+  const deleteKeys = selectedKeys.length ? selectedKeys : filteredRows.map(editKeyOf);
+  const deleteFilters = selectedKeys.length ? [["Selected", `${selectedKeys.length} row(s) picked in the table`]] : [["Date", `${deleteFrom} to ${deleteTo}`], ["Market", marketFilter.join(", ")], ["Status", statusFilter === "all" ? "" : statusFilter], ["Store", storeFilter.join(", ")], ["Account", accountFilter.join(", ")], ["Search", search.trim()]].filter(([, value]) => value);
+
+  const handleCheckDelete = () => {
+    if (deleteKeys.length === 0) toast.info(`No ${config.title} rows match the current filters.`);
+    else setDeleteCount(deleteKeys.length);
   };
 
   const handleDelete = async () => {
     try {
       setDeleting(true);
-      toast.success(await reconAdminService.deleteFileData(FILE_TYPE_IDS[vendorKey], deleteFrom, deleteTo));
+      toast.success(await reconAdminService.deleteFileData(FILE_TYPE_IDS[vendorKey], deleteKeys));
       setDeleteCount(null);
+      setSelectedKeys([]);
       await loadRecords();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to delete data.");
@@ -566,8 +561,9 @@ export default function ReconDataPage() {
           </Button>
           {access.edit && vendorKey === "bank" && selectedKeys.length > 0 && <Button variant="outline" size="sm" disabled={disregarding} onClick={() => void disregardRows(selectedKeys)}>Disregard selected ({selectedKeys.length})</Button>}
           {access.edit && selectedKeys.length > 0 && <Button variant="outline" size="sm" onClick={() => openEdit(rows.filter((r) => selectedKeys.includes(editKeyOf(r))))}>Edit selected ({selectedKeys.length})</Button>}
+          {selectedKeys.length > 0 && <Button variant="outline" size="sm" onClick={() => setSelectedKeys([])}><X className="mr-1.5 h-4 w-4" /> Clear ({selectedKeys.length})</Button>}
           {access.remove && <Button variant="destructive" size="sm" onClick={() => void handleCheckDelete()} disabled={!deleteFrom || deleting}>
-            {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} Delete
+            {deleting ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />} {selectedKeys.length ? `Delete selected (${selectedKeys.length})` : "Delete"}
           </Button>}
         </div>
       </div>
@@ -619,7 +615,8 @@ export default function ReconDataPage() {
             stickyHeader
             pageSize={15}
             rowKey={(row, index) => String(row.id ?? index)}
-            rowClassName={(row) => (row.verifyStatus === "Disregarded" ? "bg-rose-50 text-muted-foreground hover:bg-rose-100/70 dark:bg-rose-950/30" : undefined)}
+            onRowClick={access.edit || access.remove ? (row) => setSelectedKeys((p) => (p.includes(editKeyOf(row)) ? p.filter((x) => x !== editKeyOf(row)) : [...p, editKeyOf(row)])) : undefined}
+            rowClassName={(row) => (row.verifyStatus === "Disregarded" ? "bg-rose-50 text-muted-foreground hover:bg-rose-100/70 dark:bg-rose-950/30" : selectedKeys.includes(editKeyOf(row)) ? "bg-primary/10 hover:bg-primary/15" : undefined)}
             emptyMessage="No records match the selected filters."
           />
         )}
@@ -731,7 +728,8 @@ export default function ReconDataPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete {config.title} data?</AlertDialogTitle>
             <AlertDialogDescription>
-              {deleteCount} row(s) from {deleteFrom} to {deleteTo} will be permanently deleted. This cannot be undone.
+              <span className="font-bold text-foreground">{deleteCount} row(s)</span> {selectedKeys.length ? "" : " matching these filters"} will be permanently deleted. This cannot be undone.
+              <span className="mt-2 block space-y-0.5">{deleteFilters.map(([label, value]) => <span key={label} className="block"><span className="font-medium text-foreground">{label}:</span> {value}</span>)}</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
