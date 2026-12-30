@@ -385,6 +385,7 @@ export default function SettingsPage() {
   };
 
   const saveProfile = async () => {
+    if (!canEditPersonalDetails) return;
     if (!fullName.trim() || !email.trim()) {
       toast.error("Full name and email are required");
       return;
@@ -638,6 +639,93 @@ export default function SettingsPage() {
     return isManagerOrAdminRole(topRole);
   })();
 
+  const EDITABLE_PERSONAL_DETAIL_ROLES = new Set([
+    "manager",
+    "statemanager",
+    "districtmanager",
+    "marketmanager",
+    "admin",
+  ]);
+
+  // Allow editing personal details if the user holds manager, state manager,
+  // district manager, market manager, or admin in at least one assigned portal.
+  const canEditPersonalDetails = (() => {
+    const normalizeRole = (r?: string | null): string =>
+      String(r ?? "")
+        .toLowerCase()
+        .trim()
+        .replace(/[\s_-]/g, "");
+
+    const portalAccess: Array<{ portalName?: string; roleName?: string }> =
+      Array.isArray(storedUser?.portalAccess) && storedUser.portalAccess.length > 0
+        ? storedUser.portalAccess
+        : Array.isArray(user?.portalAccess) && user.portalAccess.length > 0
+          ? user.portalAccess
+          : [];
+
+    if (portalAccess.length > 0) {
+      return portalAccess.some((p) =>
+        EDITABLE_PERSONAL_DETAIL_ROLES.has(normalizeRole(p?.roleName)),
+      );
+    }
+
+    const topRole =
+      storedUser?.roleName ||
+      storedUser?.role?.name ||
+      (typeof storedUser?.role === "string" ? storedUser.role : "") ||
+      user?.roleName ||
+      user?.rawRoleName ||
+      "";
+
+    return EDITABLE_PERSONAL_DETAIL_ROLES.has(normalizeRole(topRole));
+  })();
+
+  const departmentDisplay = (() => {
+    if (selectedDeptId && selectedDeptId !== "placeholder" && selectedDeptId !== "none") {
+      const found = departments.find((d) => String(d.id) === selectedDeptId);
+      if (found?.name) return found.name;
+    }
+    return storedUser?.department?.name || storedUser?.departmentName || "—";
+  })();
+
+  const stateDisplay = (() => {
+    if (selectedStateId && selectedStateId !== "placeholder" && selectedStateId !== "none") {
+      const found = states.find((s) => String(s.id) === selectedStateId);
+      if (found?.name) return found.name;
+    }
+    return storedUser?.stateName || storedUser?.state?.name || storedUser?.states?.[0]?.name || "—";
+  })();
+
+  const marketDisplay = (() => {
+    if (selectedMarketId && selectedMarketId !== "placeholder" && selectedMarketId !== "none") {
+      const found = markets.find((m) => String(m.id) === selectedMarketId);
+      if (found?.name) return found.name;
+    }
+    return (
+      storedUser?.marketName || storedUser?.market?.name || storedUser?.markets?.[0]?.name || "—"
+    );
+  })();
+
+  const districtDisplay = (() => {
+    if (
+      selectedDistrictId &&
+      selectedDistrictId !== "placeholder" &&
+      selectedDistrictId !== "none"
+    ) {
+      const found = districts.find((d) => String(d.id) === selectedDistrictId);
+      if (found?.name) return found.name;
+    }
+    return (
+      storedUser?.districtName ||
+      storedUser?.district?.name ||
+      storedUser?.districts?.[0]?.name ||
+      "—"
+    );
+  })();
+
+  const readOnlyInputClass =
+    "bg-muted/50 text-foreground cursor-default focus-visible:ring-0 focus-visible:ring-offset-0";
+
   return (
     <div className="mx-auto max-w-3xl space-y-5 animate-fade-in">
       <header>
@@ -661,29 +749,35 @@ export default function SettingsPage() {
             >
               {!profileImageUrl && initials}
             </div>
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border bg-background shadow transition hover:scale-110 hover:bg-accent"
-              title="Change photo"
-            >
-              <Camera className="h-4 w-4" />
-            </button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) onPickImage(f);
-              }}
-            />
+            {canEditPersonalDetails && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border bg-background shadow transition hover:scale-110 hover:bg-accent"
+                  title="Change photo"
+                >
+                  <Camera className="h-4 w-4" />
+                </button>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) onPickImage(f);
+                  }}
+                />
+              </>
+            )}
           </div>
           <div className="flex-1 space-y-1">
             <div className="font-display text-lg font-semibold">{fullName || "Unnamed user"}</div>
             <div className="text-sm text-muted-foreground">{email}</div>
-            <p className="text-xs text-muted-foreground">JPG or PNG. Max 2MB.</p>
+            {canEditPersonalDetails && (
+              <p className="text-xs text-muted-foreground">JPG or PNG. Max 2MB.</p>
+            )}
           </div>
         </div>
 
@@ -691,26 +785,45 @@ export default function SettingsPage() {
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Full name</Label>
             <Input
-              value={fullName}
+              value={canEditPersonalDetails ? fullName : fullName || "—"}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. John Doe"
+              readOnly={!canEditPersonalDetails}
+              className={!canEditPersonalDetails ? readOnlyInputClass : undefined}
             />
           </div>
           <div className="space-y-1.5">
             <Label>Email / NTID</Label>
-            <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input
+              type={canEditPersonalDetails ? "email" : "text"}
+              value={canEditPersonalDetails ? email : email || "—"}
+              onChange={(e) => setEmail(e.target.value)}
+              readOnly={!canEditPersonalDetails}
+              className={!canEditPersonalDetails ? readOnlyInputClass : undefined}
+            />
           </div>
           <div className="space-y-1.5">
             <Label>Phone</Label>
             <Input
-              value={phone ?? ""}
+              value={canEditPersonalDetails ? (phone ?? "") : phone || "—"}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+1 (123) 456-7890"
+              readOnly={!canEditPersonalDetails}
+              className={!canEditPersonalDetails ? readOnlyInputClass : undefined}
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label>Department</Label>
-            {loadingDepts ? (
+            {!canEditPersonalDetails ? (
+              loadingDepts && departmentDisplay === "—" ? (
+                <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-muted/50 px-3 py-2 text-sm text-muted-foreground shadow-sm">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>Loading department...</span>
+                </div>
+              ) : (
+                <Input value={departmentDisplay} readOnly className={readOnlyInputClass} />
+              )
+            ) : loadingDepts ? (
               <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 <span>Loading departments...</span>
@@ -738,7 +851,16 @@ export default function SettingsPage() {
           {/* State Dropdown */}
           <div className="space-y-1.5">
             <Label>State</Label>
-            {loadingStates ? (
+            {!canEditPersonalDetails ? (
+              loadingStates && stateDisplay === "—" ? (
+                <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-muted/50 px-3 py-2 text-sm text-muted-foreground shadow-sm">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>Loading state...</span>
+                </div>
+              ) : (
+                <Input value={stateDisplay} readOnly className={readOnlyInputClass} />
+              )
+            ) : loadingStates ? (
               <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 <span>Loading states...</span>
@@ -766,7 +888,16 @@ export default function SettingsPage() {
           {/* Market Dropdown */}
           <div className="space-y-1.5">
             <Label>Market</Label>
-            {loadingMarkets ? (
+            {!canEditPersonalDetails ? (
+              loadingMarkets && marketDisplay === "—" ? (
+                <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-muted/50 px-3 py-2 text-sm text-muted-foreground shadow-sm">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>Loading market...</span>
+                </div>
+              ) : (
+                <Input value={marketDisplay} readOnly className={readOnlyInputClass} />
+              )
+            ) : loadingMarkets ? (
               <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 <span>Loading markets...</span>
@@ -794,7 +925,16 @@ export default function SettingsPage() {
           {/* District Dropdown */}
           <div className="space-y-1.5 sm:col-span-2">
             <Label>District</Label>
-            {loadingDistricts ? (
+            {!canEditPersonalDetails ? (
+              loadingDistricts && districtDisplay === "—" ? (
+                <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-muted/50 px-3 py-2 text-sm text-muted-foreground shadow-sm">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  <span>Loading district...</span>
+                </div>
+              ) : (
+                <Input value={districtDisplay} readOnly className={readOnlyInputClass} />
+              )
+            ) : loadingDistricts ? (
               <div className="flex h-9 w-full items-center gap-2 rounded-md border border-input bg-transparent px-3 py-2 text-sm text-muted-foreground shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 <span>Loading districts...</span>
@@ -823,12 +963,14 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        <div className="mt-6 flex justify-end">
-          <Button onClick={saveProfile} disabled={savingProfile} className="hover-lift">
-            {savingProfile && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-            Save changes
-          </Button>
-        </div>
+        {canEditPersonalDetails && (
+          <div className="mt-6 flex justify-end">
+            <Button onClick={saveProfile} disabled={savingProfile} className="hover-lift">
+              {savingProfile && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Save changes
+            </Button>
+          </div>
+        )}
       </Card>
 
       {/* Chat */}
