@@ -4,7 +4,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -642,6 +645,52 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     return match || null;
   }, [userRows, selectedDate]);
 
+  // Group available dates by month (newest month and newest date first) for the dropdown
+  const availableDatesByMonth = useMemo(() => {
+    if (!userRows.length) return [];
+    const monthFormatter = new Intl.DateTimeFormat("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    const seenDates = new Set<string>();
+    const groups = new Map<
+      string,
+      { monthKey: string; label: string; items: Array<{ date: string; commission: number }> }
+    >();
+
+    for (const r of userRows) {
+      if (!r.year || !r.month || !r.day) continue;
+      const monthKey = `${r.year}-${String(r.month).padStart(2, "0")}`;
+      const dateStr = `${monthKey}-${String(r.day).padStart(2, "0")}`;
+      if (seenDates.has(dateStr)) continue;
+      seenDates.add(dateStr);
+
+      let group = groups.get(monthKey);
+      if (!group) {
+        const label = monthFormatter.format(new Date(Date.UTC(r.year, r.month - 1, 1)));
+        group = { monthKey, label, items: [] };
+        groups.set(monthKey, group);
+      }
+      group.items.push({ date: dateStr, commission: r.commission ?? 0 });
+    }
+
+    return Array.from(groups.values())
+      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+      .map((group) => ({
+        ...group,
+        items: group.items.sort((a, b) => b.date.localeCompare(a.date)),
+      }));
+  }, [userRows]);
+
+  const availableDateSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const group of availableDatesByMonth) {
+      for (const item of group.items) set.add(item.date);
+    }
+    return set;
+  }, [availableDatesByMonth]);
+
   // Aggregated MTD Stats for single User
   const userMtdStats = useMemo(() => {
     if (!userRows.length) {
@@ -906,49 +955,59 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           <>
             {/* Selected Date Summary Metric Cards (Shows exact selected date values or $0.00 / 0 if no record) */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-emerald-200/80 bg-emerald-50/90 dark:border-emerald-800/60 dark:bg-emerald-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-emerald-800/80 dark:text-emerald-200/80 flex items-center justify-between">
                   <span>Total Commission</span>
-                  <DollarSign className="w-4 h-4 text-emerald-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
+                    <DollarSign className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display text-emerald-600 dark:text-emerald-400">
+                <div className="mt-2 text-2xl font-bold font-display text-emerald-700 dark:text-emerald-300">
                   {formatCurrency(currentSelectedUserRow?.commission ?? 0)}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70 mt-1">
                   {currentSelectedUserRow ? `For ${selectedDate}` : "No sales on this date"}
                 </p>
               </Card>
 
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-sky-200/80 bg-sky-50/90 dark:border-sky-800/60 dark:bg-sky-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-sky-800/80 dark:text-sky-200/80 flex items-center justify-between">
                   <span>Boxes Sold</span>
-                  <Boxes className="w-4 h-4 text-blue-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300">
+                    <Boxes className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display">
+                <div className="mt-2 text-2xl font-bold font-display text-sky-700 dark:text-sky-300">
                   {currentSelectedUserRow?.total_Box ?? 0}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-[11px] text-sky-800/70 dark:text-sky-200/70 mt-1">
                   Box Comm: {formatCurrency(currentSelectedUserRow?.box_Commission ?? 0)}
                 </p>
               </Card>
 
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-violet-200/80 bg-violet-50/90 dark:border-violet-800/60 dark:bg-violet-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-violet-800/80 dark:text-violet-200/80 flex items-center justify-between">
                   <span>Box Commission</span>
-                  <Wallet className="w-4 h-4 text-violet-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300">
+                    <Wallet className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display">
+                <div className="mt-2 text-2xl font-bold font-display text-violet-700 dark:text-violet-300">
                   {formatCurrency(currentSelectedUserRow?.box_Commission ?? 0)}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Base box payout</p>
+                <p className="text-[11px] text-violet-800/70 dark:text-violet-200/70 mt-1">
+                  Base box payout
+                </p>
               </Card>
 
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-amber-200/80 bg-amber-50/90 dark:border-amber-800/60 dark:bg-amber-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-amber-800/80 dark:text-amber-200/80 flex items-center justify-between">
                   <span>Final After Deduction</span>
-                  <TrendingUp className="w-4 h-4 text-amber-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300">
+                    <TrendingUp className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display">
+                <div className="mt-2 text-2xl font-bold font-display text-amber-700 dark:text-amber-300">
                   {formatCurrency(
                     currentSelectedUserRow?.final_Commission_After_Deduction ??
                       ((currentSelectedUserRow as Record<string, unknown> | null)
@@ -957,36 +1016,52 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
                       0,
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Net day earnings</p>
+                <p className="text-[11px] text-amber-800/70 dark:text-amber-200/70 mt-1">
+                  Net day earnings
+                </p>
               </Card>
             </div>
 
-            {/* Quick Available Dates Switcher Strip */}
-            {userRows.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                  Available Dates:
-                </span>
-                <div className="flex gap-1.5 flex-nowrap">
-                  {userRows.map((r, idx) => {
-                    const rDate = `${r.year}-${String(r.month).padStart(2, "0")}-${String(r.day).padStart(2, "0")}`;
-                    const isSelected = rDate === selectedDate;
-                    return (
-                      <button
-                        key={`${rDate}-${idx}`}
-                        type="button"
-                        onClick={() => setSelectedDate(rDate)}
-                        className={`px-3 py-1 rounded-full text-xs font-mono transition-all whitespace-nowrap border ${
-                          isSelected
-                            ? "bg-primary text-primary-foreground border-primary font-semibold shadow-xs"
-                            : "bg-background hover:bg-muted text-muted-foreground border-border"
-                        }`}
-                      >
-                        {rDate} ({formatCurrency(r.commission)})
-                      </button>
-                    );
-                  })}
+            {/* Available Dates Grouped Month-Wise Dropdown */}
+            {availableDatesByMonth.length > 0 && (
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card/60 px-3.5 py-2 shadow-xs">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground whitespace-nowrap">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  <span>Available Dates:</span>
                 </div>
+                <Select
+                  value={availableDateSet.has(selectedDate) ? selectedDate : ""}
+                  onValueChange={(value) => {
+                    if (value) setSelectedDate(value);
+                  }}
+                >
+                  <SelectTrigger className="w-[270px] h-9 bg-background text-xs font-mono">
+                    <SelectValue placeholder="Select an available date" />
+                  </SelectTrigger>
+                  <SelectContent className="max-h-80">
+                    {availableDatesByMonth.map((group, groupIndex) => (
+                      <SelectGroup key={group.monthKey}>
+                        {groupIndex > 0 && <SelectSeparator />}
+                        <SelectLabel className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-2 py-1.5">
+                          <span>{group.label}</span>
+                          <span className="font-normal normal-case">
+                            {group.items.length} {group.items.length === 1 ? "day" : "days"}
+                          </span>
+                        </SelectLabel>
+                        {group.items.map((item) => (
+                          <SelectItem key={item.date} value={item.date} className="text-xs font-mono">
+                            <span className="inline-flex items-center gap-2">
+                              <span className="font-medium text-foreground">{item.date}</span>
+                              <span className="text-muted-foreground">
+                                ({formatCurrency(item.commission)})
+                              </span>
+                            </span>
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
@@ -1325,6 +1400,11 @@ function UserCommissionDashboard({
 
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
 
+  const nonZeroTierBadgeClass =
+    "rounded-lg border border-teal-300/90 bg-teal-500/10 px-3 py-1 text-xs font-mono font-semibold text-teal-700 shadow-xs dark:border-teal-700/70 dark:bg-teal-500/15 dark:text-teal-300";
+  const zeroTierBadgeClass =
+    "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground";
+
   return (
     <div className="space-y-5">
       {/* Identity Banner */}
@@ -1411,8 +1491,8 @@ function UserCommissionDashboard({
         </div>
       )}
 
-      {/* Two Columns: Commission Breakdown & MRC/Web Mix */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      {/* Two Columns: Commission Breakdown & Split Sales Mix Sections */}
+      <div className="grid gap-5 lg:grid-cols-2 items-start">
         {/* Left Column: Earnings Breakdown */}
         <Card className="p-5 border">
           <div className="flex items-center justify-between mb-3">
@@ -1439,45 +1519,40 @@ function UserCommissionDashboard({
           </div>
         </Card>
 
-        {/* Right Column: MRC & Web Mix */}
+        {/* Right Column: Three Separate Sections (MRC, Upgrade Sales, Promos) */}
         {!isDaily && (
-        <Card className="p-5 border space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold flex items-center gap-2">
-              <Layers className="w-4 h-4 text-primary" />
-              <span>Monthly Recurring Charge (MRC)</span>
-            </h2>
-            <span className="text-xs text-muted-foreground">All tiers</span>
-          </div>
-
-          <div className="space-y-4 pt-1">
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span></span>
-                <span className="text-[11px] font-normal">
-                  {mrc.reduce((acc, m) => acc + m.value, 0)} total
-                </span>
+          <div className="space-y-4">
+            <Card className="p-5 border space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Monthly Recurring Charge (MRC)</span>
+                </h2>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap">
+                  <span>{mrc.reduce((acc, m) => acc + m.value, 0)} total</span>
+                  <span>•</span>
+                  <span>All tiers</span>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {mrc.map((m) => (
                   <span
                     key={m.label}
-                    className={
-                      m.value > 0
-                        ? "rounded-lg border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-mono font-medium text-primary shadow-xs"
-                        : "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground"
-                    }
+                    className={m.value > 0 ? nonZeroTierBadgeClass : zeroTierBadgeClass}
                   >
                     {m.label}: <strong>{m.value}</strong>
                   </span>
                 ))}
               </div>
-            </div>
+            </Card>
 
-            <div className="pt-2 border-t">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Upgrade Sales</span>
-                <span className="text-[11px] font-normal">
+            <Card className="p-5 border space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Upgrade Sales</span>
+                </h2>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
                   {web.reduce((acc, w) => acc + w.value, 0)} total
                 </span>
               </div>
@@ -1485,22 +1560,21 @@ function UserCommissionDashboard({
                 {web.map((w) => (
                   <span
                     key={w.label}
-                    className={
-                      w.value > 0
-                        ? "rounded-lg border bg-muted px-3 py-1 text-xs font-mono font-medium text-foreground"
-                        : "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground"
-                    }
+                    className={w.value > 0 ? nonZeroTierBadgeClass : zeroTierBadgeClass}
                   >
                     {w.label}: <strong>{w.value}</strong>
                   </span>
                 ))}
               </div>
-            </div>
+            </Card>
 
-            <div className="pt-2 border-t">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Promos</span>
-                <span className="text-[11px] font-normal">
+            <Card className="p-5 border space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Promos</span>
+                </h2>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
                   {promoAndWebFlags.reduce((acc, item) => acc + item.value, 0)} total
                 </span>
               </div>
@@ -1508,19 +1582,14 @@ function UserCommissionDashboard({
                 {promoAndWebFlags.map((item) => (
                   <span
                     key={item.label}
-                    className={
-                      item.value > 0
-                        ? "rounded-lg border bg-muted px-3 py-1 text-xs font-mono font-medium text-foreground"
-                        : "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground"
-                    }
+                    className={item.value > 0 ? nonZeroTierBadgeClass : zeroTierBadgeClass}
                   >
                     {item.label}: <strong>{item.value}</strong>
                   </span>
                 ))}
               </div>
-            </div>
+            </Card>
           </div>
-        </Card>
         )}
       </div>
     </div>
