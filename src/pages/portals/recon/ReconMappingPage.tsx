@@ -40,6 +40,7 @@ import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMe
 import { ChevronDown, Copy, Download, FileSpreadsheet, Link2, Loader2, MoreHorizontal, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { storesService } from "@/services/user-manager/stores.service";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 
 const MAPPING_KEY_LABELS: Record<string, string> = {
@@ -90,7 +91,7 @@ export default function ReconMappingPage() {
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ReconMapping | null>(null);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
-  const [deleteAllText, setDeleteAllText] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [deletingAll, setDeletingAll] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,6 +117,7 @@ export default function ReconMappingPage() {
     if (!mappingTypeId) return;
     try {
       setLoading(true);
+      setSelectedIds([]);
       setMappings(await reconAdminService.getMappings(Number(mappingTypeId)));
     } catch (error) {
       setMappings([]);
@@ -263,11 +265,14 @@ export default function ReconMappingPage() {
     }
   };
 
+  const deleteRows = selectedIds.length ? filteredMappings.filter((m) => selectedIds.includes(m.id)) : filteredMappings;
+  const deleteFilters = selectedIds.length ? [["Selected", `${selectedIds.length} row(s) picked in the table`]] : [["Type", selectedType?.name ?? ""], ["Market", marketFilter.join(", ")], ["Search", search.trim()], ["Duplicates", dupColumns.length ? "Only duplicate rows" : ""]].filter(([, value]) => value);
+
   const handleDeleteAll = async () => {
     setDeletingAll(true);
     try {
-      await reconAdminService.deleteMappings(filteredMappings.map((r) => r.id));
-      toast.success(`${filteredMappings.length} mappings deleted.`);
+      await reconAdminService.deleteMappings(deleteRows.map((r) => r.id));
+      toast.success(`${deleteRows.length} mappings deleted.`);
       setDeleteAllOpen(false);
       setDupColumns([]);
       await loadMappings();
@@ -279,6 +284,7 @@ export default function ReconMappingPage() {
   };
 
   const columns = useMemo(() => ([
+    ...(access.removeAll ? [{ key: "select", header: "", className: "w-8", accessor: (r: ReconMapping) => <Checkbox checked={selectedIds.includes(r.id)} onCheckedChange={(c) => setSelectedIds((p) => (c ? [...p, r.id] : p.filter((x) => x !== r.id)))} /> }] : []),
     { key: "mappingKey", header: keyLabel, className: "whitespace-nowrap", accessor: (r) => <span className="font-mono text-xs">{r.mappingKey}</span> },
     { key: "market", header: "Market", className: "whitespace-nowrap", accessor: (r) => r.market || "—" },
     { key: "storeCode", header: "Store Code", className: "whitespace-nowrap", accessor: (r) => r.storeCode || "—" },
@@ -302,11 +308,13 @@ export default function ReconMappingPage() {
         </div>
       ),
     },
-  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove]);
+  ] as Column<ReconMapping>[]).filter((column) => !hiddenFields.includes(column.key) && (column.key !== "actions" || access.edit || access.remove)), [keyLabel, storeNameLabel, selectedType?.name, access.edit, access.remove, access.removeAll, selectedIds]);
 
   const mappingTable = useMemo(() => (
     <DataTable<ReconMapping>
       rows={filteredMappings}
+      onRowClick={access.removeAll ? (row) => setSelectedIds((p) => (p.includes(row.id) ? p.filter((x) => x !== row.id) : [...p, row.id])) : undefined}
+      rowClassName={(row) => (selectedIds.includes(row.id) ? "bg-primary/10 hover:bg-primary/15" : undefined)}
       columns={columns}
       hideSearch
       stickyHeader
@@ -314,7 +322,7 @@ export default function ReconMappingPage() {
       rowKey={(row) => String(row.id)}
       emptyMessage="No mappings found."
     />
-  ), [filteredMappings, columns]);
+  ), [filteredMappings, columns, access.removeAll, selectedIds]);
 
   const storeSuggestions = useMemo(() => { const map = new Map<string, string>(); umStores.forEach((s) => s.techId && map.set(s.techId.trim().toUpperCase(), [s.marketName, s.address || s.name].filter(Boolean).join(" · "))); mappings.forEach((m) => { const code = (m.storeCode ?? "").trim().toUpperCase(); if (code && !map.has(code)) map.set(code, [m.market, m.storeName].filter(Boolean).join(" · ")); }); return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true })); }, [umStores, mappings]);
   const marketSuggestions = useMemo(() => [...new Set([...umStores.map((s) => (s.marketName ?? "").trim().toUpperCase()), ...marketOptions].filter(Boolean))].sort(), [umStores, marketOptions]);
@@ -363,8 +371,9 @@ export default function ReconMappingPage() {
               </DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
-          {access.removeAll && <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredMappings.length === 0}>
-            <Trash2 className="mr-1.5 h-4 w-4" /> Delete All ({filteredMappings.length})
+          {selectedIds.length > 0 && <Button variant="outline" size="sm" onClick={() => setSelectedIds([])}><X className="mr-1.5 h-4 w-4" /> Clear ({selectedIds.length})</Button>}
+          {access.removeAll && <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteAllOpen(true); }} disabled={deleteRows.length === 0}>
+            <Trash2 className="mr-1.5 h-4 w-4" /> {selectedIds.length ? `Delete selected (${deleteRows.length})` : `Delete All (${deleteRows.length})`}
           </Button>}
           {access.add && <Button size="sm" onClick={openAdd} disabled={!mappingTypeId}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Mapping
@@ -484,20 +493,17 @@ export default function ReconMappingPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="h-5 w-5" /> Delete {filteredMappings.length} {selectedType?.name} mappings?
+              <Trash2 className="h-5 w-5" /> Delete {deleteRows.length} {selectedType?.name} mappings?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {filteredMappings.length === mappings.length ? `All ${selectedType?.name} mappings will be removed.` : `Only the ${filteredMappings.length} rows shown by the current filter will be removed.`} This cannot be undone. Export Excel first if you need a backup.
+              <span className="font-bold text-foreground">{deleteRows.length} row(s)</span>{selectedIds.length ? "" : " matching these filters"} will be permanently deleted. This cannot be undone.
+              <span className="mt-2 block space-y-0.5">{deleteFilters.map(([label, value]) => <span key={label} className="block"><span className="font-medium text-foreground">{label}:</span> {value}</span>)}</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="space-y-1.5">
-            <p className="text-sm">Type <span className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold">DELETE</span> to confirm</p>
-            <Input value={deleteAllText} onChange={(e) => setDeleteAllText(e.target.value)} placeholder="DELETE" className="h-9" autoFocus />
-          </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deletingAll}>Cancel</AlertDialogCancel>
-            <Button variant="destructive" onClick={() => void handleDeleteAll()} disabled={deleteAllText !== "DELETE" || deletingAll}>
-              {deletingAll && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete {filteredMappings.length}
+            <Button variant="destructive" onClick={() => void handleDeleteAll()} disabled={deletingAll}>
+              {deletingAll && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete {deleteRows.length}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
