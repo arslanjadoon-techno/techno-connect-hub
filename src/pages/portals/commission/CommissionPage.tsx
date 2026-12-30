@@ -1445,7 +1445,7 @@ function UserCommissionDashboard({
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-semibold flex items-center gap-2">
               <Layers className="w-4 h-4 text-primary" />
-              <span>MRC & Web Sales Mix</span>
+              <span>Monthly Recurring Charge (MRC)</span>
             </h2>
             <span className="text-xs text-muted-foreground">All tiers</span>
           </div>
@@ -1453,7 +1453,7 @@ function UserCommissionDashboard({
           <div className="space-y-4 pt-1">
             <div>
               <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Monthly Recurring Charge (MRC)</span>
+                <span></span>
                 <span className="text-[11px] font-normal">
                   {mrc.reduce((acc, m) => acc + m.value, 0)} total
                 </span>
@@ -1476,7 +1476,7 @@ function UserCommissionDashboard({
 
             <div className="pt-2 border-t">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Web Sales Tiers</span>
+                <span>Upgrade Sales</span>
                 <span className="text-[11px] font-normal">
                   {web.reduce((acc, w) => acc + w.value, 0)} total
                 </span>
@@ -1499,7 +1499,7 @@ function UserCommissionDashboard({
 
             <div className="pt-2 border-t">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Promo & Web Units</span>
+                <span>Promos</span>
                 <span className="text-[11px] font-normal">
                   {promoAndWebFlags.reduce((acc, item) => acc + item.value, 0)} total
                 </span>
