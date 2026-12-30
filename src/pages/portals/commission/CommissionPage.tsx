@@ -1399,11 +1399,11 @@ function UserCommissionDashboard({
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
 
   const sectionCardClass =
-    "p-5 border border-slate-200/80 bg-slate-50/90 shadow-xs dark:border-slate-800/80 dark:bg-slate-900/50";
+    "p-5 border border-slate-300/90 bg-slate-200/75 shadow-xs dark:border-slate-700/80 dark:bg-slate-800/70";
   const nonZeroTierBadgeClass =
-    "rounded-lg border border-teal-300/90 bg-teal-500/10 px-3 py-1 text-xs font-mono font-semibold text-teal-700 shadow-xs dark:border-teal-700/70 dark:bg-teal-500/15 dark:text-teal-300";
+    "rounded-lg border border-teal-400/80 bg-teal-100/90 px-3 py-1 text-xs font-mono font-semibold text-teal-800 shadow-xs dark:border-teal-500/60 dark:bg-teal-500/20 dark:text-teal-200";
   const zeroTierBadgeClass =
-    "rounded-lg border border-slate-200/90 bg-white/80 px-3 py-1 text-xs font-mono font-medium text-slate-500 dark:border-slate-700/70 dark:bg-slate-800/60 dark:text-slate-400";
+    "rounded-lg border border-slate-300/90 bg-white px-3 py-1 text-xs font-mono font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300";
 
   return (
     <div className="space-y-5">
@@ -1503,7 +1503,7 @@ function UserCommissionDashboard({
             <span className="text-xs text-muted-foreground font-mono">Day Breakdown</span>
           </div>
 
-          <div className="divide-y divide-border/60">
+          <div className="divide-y divide-slate-300/70 dark:divide-slate-700/70">
             {breakdown.map((b) => (
               <div key={b.label} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-muted-foreground">{b.label}</span>
