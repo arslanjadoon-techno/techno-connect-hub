@@ -4,10 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
   SelectContent,
-  SelectGroup,
   SelectItem,
-  SelectLabel,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -683,14 +680,6 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       }));
   }, [userRows]);
 
-  const availableDateSet = useMemo(() => {
-    const set = new Set<string>();
-    for (const group of availableDatesByMonth) {
-      for (const item of group.items) set.add(item.date);
-    }
-    return set;
-  }, [availableDatesByMonth]);
-
   // Aggregated MTD Stats for single User
   const userMtdStats = useMemo(() => {
     if (!userRows.length) {
@@ -1022,46 +1011,55 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
               </Card>
             </div>
 
-            {/* Available Dates Grouped Month-Wise Dropdown */}
+            {/* Month-wise separate dropdowns (latest month first) */}
             {availableDatesByMonth.length > 0 && (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card/60 px-3.5 py-2 shadow-xs">
-                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground whitespace-nowrap">
+              <div className="flex flex-wrap items-center gap-2.5 rounded-lg border bg-card/60 px-3.5 py-2.5 shadow-xs">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground whitespace-nowrap mr-1">
                   <Calendar className="w-4 h-4 text-primary" />
-                  <span>Available Dates:</span>
+                  <span>Month wise available Dates:</span>
                 </div>
-                <Select
-                  value={availableDateSet.has(selectedDate) ? selectedDate : ""}
-                  onValueChange={(value) => {
-                    if (value) setSelectedDate(value);
-                  }}
-                >
-                  <SelectTrigger className="w-[270px] h-9 bg-background text-xs font-mono">
-                    <SelectValue placeholder="Select an available date" />
-                  </SelectTrigger>
-                  <SelectContent className="max-h-80">
-                    {availableDatesByMonth.map((group, groupIndex) => (
-                      <SelectGroup key={group.monthKey}>
-                        {groupIndex > 0 && <SelectSeparator />}
-                        <SelectLabel className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-muted-foreground px-2 py-1.5">
-                          <span>{group.label}</span>
-                          <span className="font-normal normal-case">
-                            {group.items.length} {group.items.length === 1 ? "day" : "days"}
-                          </span>
-                        </SelectLabel>
-                        {group.items.map((item) => (
-                          <SelectItem key={item.date} value={item.date} className="text-xs font-mono">
-                            <span className="inline-flex items-center gap-2">
-                              <span className="font-medium text-foreground">{item.date}</span>
-                              <span className="text-muted-foreground">
-                                ({formatCurrency(item.commission)})
-                              </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {availableDatesByMonth.map((group) => {
+                    const isActiveMonth = group.items.some((item) => item.date === selectedDate);
+                    return (
+                      <Select
+                        key={group.monthKey}
+                        value={isActiveMonth ? selectedDate : ""}
+                        onValueChange={(value) => {
+                          if (value) setSelectedDate(value);
+                        }}
+                      >
+                        <SelectTrigger
+                          className={`h-9 min-w-[185px] w-auto gap-2 bg-background text-xs font-medium transition-colors ${
+                            isActiveMonth
+                              ? "border-primary/60 ring-1 ring-primary/20 text-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <SelectValue placeholder={`${group.label} (${group.items.length})`} />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72">
+                          <div className="flex items-center justify-between px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b mb-1">
+                            <span>{group.label}</span>
+                            <span className="font-normal normal-case">
+                              {group.items.length} {group.items.length === 1 ? "day" : "days"}
                             </span>
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    ))}
-                  </SelectContent>
-                </Select>
+                          </div>
+                          {group.items.map((item) => (
+                            <SelectItem key={item.date} value={item.date} className="text-xs font-mono">
+                              <span className="inline-flex items-center gap-2">
+                                <span className="font-medium text-foreground">{item.date}</span>
+                                <span className="text-muted-foreground">
+                                  ({formatCurrency(item.commission)})
+                                </span>
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -1400,10 +1398,12 @@ function UserCommissionDashboard({
 
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
 
+  const sectionCardClass =
+    "p-5 border border-slate-200/80 bg-slate-50/90 shadow-xs dark:border-slate-800/80 dark:bg-slate-900/50";
   const nonZeroTierBadgeClass =
     "rounded-lg border border-teal-300/90 bg-teal-500/10 px-3 py-1 text-xs font-mono font-semibold text-teal-700 shadow-xs dark:border-teal-700/70 dark:bg-teal-500/15 dark:text-teal-300";
   const zeroTierBadgeClass =
-    "rounded-lg border border-border/60 bg-muted/40 px-3 py-1 text-xs font-mono font-medium text-muted-foreground";
+    "rounded-lg border border-slate-200/90 bg-white/80 px-3 py-1 text-xs font-mono font-medium text-slate-500 dark:border-slate-700/70 dark:bg-slate-800/60 dark:text-slate-400";
 
   return (
     <div className="space-y-5">
@@ -1494,7 +1494,7 @@ function UserCommissionDashboard({
       {/* Two Columns: Commission Breakdown & Split Sales Mix Sections */}
       <div className="grid gap-5 lg:grid-cols-2 items-start">
         {/* Left Column: Earnings Breakdown */}
-        <Card className="p-5 border">
+        <Card className={sectionCardClass}>
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-display text-base font-semibold flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-primary" />
@@ -1522,7 +1522,7 @@ function UserCommissionDashboard({
         {/* Right Column: Three Separate Sections (MRC, Upgrade Sales, Promos) */}
         {!isDaily && (
           <div className="space-y-4">
-            <Card className="p-5 border space-y-3">
+            <Card className={`${sectionCardClass} space-y-3`}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-base font-semibold flex items-center gap-2">
                   <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -1546,7 +1546,7 @@ function UserCommissionDashboard({
               </div>
             </Card>
 
-            <Card className="p-5 border space-y-3">
+            <Card className={`${sectionCardClass} space-y-3`}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-base font-semibold flex items-center gap-2">
                   <TrendingUp className="w-4 h-4 text-teal-600 dark:text-teal-400" />
@@ -1568,7 +1568,7 @@ function UserCommissionDashboard({
               </div>
             </Card>
 
-            <Card className="p-5 border space-y-3">
+            <Card className={`${sectionCardClass} space-y-3`}>
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-base font-semibold flex items-center gap-2">
                   <ShoppingBag className="w-4 h-4 text-teal-600 dark:text-teal-400" />
