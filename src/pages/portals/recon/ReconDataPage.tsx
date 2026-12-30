@@ -497,14 +497,14 @@ export default function ReconDataPage() {
       header: "Action",
       className: "whitespace-nowrap",
       accessor: (r: Record<string, unknown>) => (
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           {!verifyFields ? null : r.verifyStatus === "Unverified" ? (
-            <Button variant="outline" size="sm" className="h-7 w-20 gap-1 border-emerald-300 px-2 text-xs text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300" onClick={() => void openVerify(r)}><CheckCircle2 className="size-3.5" />Verify</Button>
+            <Button variant="ghost" size="icon" className="size-7 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 dark:hover:bg-emerald-950" title="Verify" onClick={() => void openVerify(r)}><CheckCircle2 className="size-3.5" /></Button>
           ) : r.isManualVerify ? (
             <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" title="Undo" disabled={verifySaving} onClick={() => void handleUndoVerify(r)}><Undo2 className="size-3.5" /></Button>
-          ) : null}
+          ) : <span className="size-7" />}
           {access.edit && <Button variant="ghost" size="icon" className="size-7" title="Edit" onClick={() => openEdit([r])}><Pencil className="size-3.5" /></Button>}
-          {access.edit && vendorKey === "bank" && (r.verifyStatus !== "Disregarded" ? <Button variant="ghost" size="icon" className="size-7 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950" title="Disregard" disabled={disregarding} onClick={() => void disregardRows([editKeyOf(r)])}><Ban className="size-3.5" /></Button> : null)}
+          {access.edit && vendorKey === "bank" && (r.verifyStatus !== "Disregarded" ? <Button variant="ghost" size="icon" className="size-7 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-950" title="Disregard" disabled={disregarding} onClick={() => void disregardRows([editKeyOf(r)])}><Ban className="size-3.5" /></Button> : <span className="size-7" />)}
         </div>
       ),
     }] : []),
