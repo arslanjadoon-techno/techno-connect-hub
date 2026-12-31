@@ -384,14 +384,14 @@ export default function ReconDataPage() {
   const verifyFields = VERIFY_FIELDS[vendorKey];
   const recordKeyOf = (r: Record<string, unknown>) => String(r[verifyFields?.recordKey ?? "id"] ?? "");
 
-  const loadVerifyMatches = async (r: Record<string, unknown>, days: number) => {
+  const loadVerifyMatches = async (r: Record<string, unknown>, days: number, sourceId?: number) => {
     try {
       setVerifyLoading(true);
       setVerifyPicked([]);
-      const matches = await reconAdminService.getReconManualVerifyMatch(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), days);
+      const matches = await reconAdminService.getReconManualVerifyMatch(FILE_TYPE_IDS[vendorKey], recordKeyOf(r), days, sourceId);
       const bankAmount = Number(r[verifyFields?.amount ?? ""] ?? 0);
       setVerifyMatches([...matches].sort((a, b) => Number(Math.abs((b.amount ?? 0) - bankAmount) < 0.01) - Number(Math.abs((a.amount ?? 0) - bankAmount) < 0.01)));
-      setManualLink((m) => ({ ...m, sourceId: m.sourceId || matches[0]?.sourceId || 14 }));
+      setManualLink((m) => ({ ...m, sourceId: sourceId || m.sourceId || matches[0]?.sourceId || 17 }));
       setPickedBankIds([]);
       if (vendorKey !== "bank") {
         const rawAmount = matches[0]?.amount ?? 0;
@@ -657,9 +657,15 @@ export default function ReconDataPage() {
             {(
               <div className="flex items-center gap-2 text-sm">
                 <span className="text-muted-foreground">{isBankVerify ? "Days back" : "Days ahead"}</span>
-                <select value={verifyDays} className="h-8 rounded-md border bg-background px-2" onChange={(e) => { const days = Number(e.target.value); setVerifyDays(days); if (verifyRow) void loadVerifyMatches(verifyRow, days); }}>
+                <select value={verifyDays} className="h-8 rounded-md border bg-background px-2" onChange={(e) => { const days = Number(e.target.value); setVerifyDays(days); if (verifyRow) void loadVerifyMatches(verifyRow, days, isBankVerify ? manualLink.sourceId || undefined : undefined); }}>
                   {[7, 15, 30, 60, 90].map((d) => <option key={d} value={d}>{d}</option>)}
                 </select>
+                {isBankVerify && (<>
+                  <span className="ml-2 text-muted-foreground">Report</span>
+                  <select value={manualLink.sourceId} className="h-8 rounded-md border bg-background px-2" onChange={(e) => { const sourceId = Number(e.target.value); setManualLink((m) => ({ ...m, sourceId })); if (verifyRow) void loadVerifyMatches(verifyRow, verifyDays, sourceId); }}>
+                    {[17, 15, 14].map((id) => <option key={id} value={id}>{BANK_SOURCE_LABELS[id]}</option>)}
+                  </select>
+                </>)}
               </div>
             )}
             {verifyLoading ? (
@@ -677,9 +683,6 @@ export default function ReconDataPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground">Manual</span>
-                  <select value={manualLink.sourceId} className="h-8 rounded-md border bg-background px-1" onChange={(e) => setManualLink((m) => ({ ...m, sourceId: Number(e.target.value) }))}>
-                    {Object.entries(BANK_SOURCE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-                  </select>
                   <Input type="date" value={manualLink.date} className="h-8 flex-1" onChange={(e) => setManualLink((m) => ({ ...m, date: e.target.value }))} />
                   <Input type="number" min={0} placeholder="Amount" value={manualLink.amount} className="h-8 flex-1" onChange={(e) => setManualLink((m) => ({ ...m, amount: e.target.value }))} />
                 </div>
