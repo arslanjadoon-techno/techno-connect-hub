@@ -148,6 +148,7 @@ export const COMMISSION_API_PATHS = {
     "/GetAllEmployeeCommissionMarketWiseWithPagination",
   getDailyCommission: "/api/DailyCommission/GetDailyCommission",
   getDashboard: "/GetDashboard",
+  getDailyCommissionDashboard: "/api/DailyCommission/GetDashboard",
 } as const;
 
 export const DAILY_COMMISSION_FILTER_API_PATHS = {
