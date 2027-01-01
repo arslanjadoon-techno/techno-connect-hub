@@ -417,7 +417,7 @@ export default function DailyCommissionFilterPage() {
           {saving && (
             <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/80 backdrop-blur-sm">
               <Loader2 className="h-12 w-12 animate-spin text-primary" />
-              <div className="text-lg font-semibold">Saving and calculating commission...</div>
+              <div className="text-lg font-semibold">Saving and calculating sales points...</div>
               <div className="text-sm text-muted-foreground">
                 This can take up to a minute. Please wait.
               </div>

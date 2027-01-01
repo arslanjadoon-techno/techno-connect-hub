@@ -35,6 +35,14 @@ const colors = [
 const money = { format: formatMoney };
 const shortMoney = money;
 
+function formatCategoryLabel(label: string): string {
+  return label
+    .replace(/\bCharge[- ]?[Bb]acks?\b/g, "Retractors")
+    .replace(/\bcharge[- ]?backs?\b/g, "retractors")
+    .replace(/\bCommissions?\b/g, "Sales Points")
+    .replace(/\bcommissions?\b/g, "sales points");
+}
+
 const initialFilters: Filters = {
   ...getLastTenDays(),
   postedStart: "2026-09-01",
@@ -224,7 +232,7 @@ export default function ProfitabilityReport({
                       <th className="px-2 py-2 text-left">Store</th>
                       {reportCategories.map((c) => (
                         <th key={c} className="px-2 py-2 font-medium">
-                          {c}
+                          {formatCategoryLabel(c)}
                         </th>
                       ))}
                     </tr>
@@ -286,7 +294,7 @@ export default function ProfitabilityReport({
                       }}
                     />
                     <span className="mt-3 text-center text-[9px] text-[#5b3a68]">
-                      {reportCategories[index]}
+                      {formatCategoryLabel(reportCategories[index])}
                     </span>
                   </div>
                 ))}
@@ -311,7 +319,7 @@ export default function ProfitabilityReport({
                         className="mr-1 inline-block h-2 w-2 rounded-full"
                         style={{ background: colors[i] }}
                       />
-                      {c}
+                      {formatCategoryLabel(c)}
                     </span>
                   ))}
                 </div>
@@ -339,7 +347,7 @@ export default function ProfitabilityReport({
                             {item.values.map((v, i) => (
                               <div
                                 key={reportCategories[i]}
-                                title={`${reportCategories[i]} ${v.toFixed(1)}%`}
+                                title={`${formatCategoryLabel(reportCategories[i])} ${v.toFixed(1)}%`}
                                 className="flex items-center justify-center overflow-hidden text-[8px] font-bold text-white"
                                 style={{
                                   height: `${total ? Math.max((Math.abs(v) / total) * 100, 1.5) : 0}%`,

@@ -157,6 +157,13 @@ const REPORT_COLUMNS = [
   "Write-Ups Chargebacks",
 ];
 
+const formatReportGroupLabel = (label: string) =>
+  label
+    .replace(/\bCharge[- ]?backs?\b/g, "Retractors")
+    .replace(/\bcharge[- ]?backs?\b/g, "retractors")
+    .replace(/\bCommissions?\b/g, "Sales Points")
+    .replace(/\bcommissions?\b/g, "sales points");
+
 const METRIC_UPLOADS = ["FEATURE_RETENTION", "RETENTION_95"];
 const AMOUNT_UPLOADS = ["CONTEST", "OTHER_SPIFF", "WRITEUP"];
 
@@ -298,7 +305,7 @@ export default function CommissionEnginePage() {
   };
 
   const onRun = () =>
-    withBusy("Calculating commission...", async () => {
+    withBusy("Calculating sales points...", async () => {
       if (planId == null) return;
       const result = await commissionEngineService.run(planId, tillDate || null);
       setRun(result);
@@ -319,9 +326,9 @@ export default function CommissionEnginePage() {
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-semibold">Commission Engine</h1>
+          <h1 className="font-display text-2xl font-semibold">Sales Points Engine</h1>
           <p className="text-sm text-muted-foreground">
-            Month rules, uploads and the final commission in one place.
+            Month rules, uploads and the final sales points in one place.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -369,7 +376,7 @@ export default function CommissionEnginePage() {
         <Tabs defaultValue="results" className="space-y-4">
           <TabsList>
             <TabsTrigger value="results">Results</TabsTrigger>
-            <TabsTrigger value="types">Commission types</TabsTrigger>
+            <TabsTrigger value="types">Sales Points types</TabsTrigger>
             <TabsTrigger value="rules">Rules</TabsTrigger>
             <TabsTrigger value="upload">Upload</TabsTrigger>
           </TabsList>
@@ -474,10 +481,13 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
       ).toLocaleString(),
     },
     { label: "Acc Sales", value: dollars(sum((e) => e.bases["SDR"] ?? 0)) },
-    ...run.groups.map((g) => ({ label: g, value: dollars(sum((e) => e.groups[g] ?? 0)) })),
-    { label: "Commission", value: dollars(sum((e) => e.gross)), strong: true },
+    ...run.groups.map((g) => ({
+      label: formatReportGroupLabel(g),
+      value: dollars(sum((e) => e.groups[g] ?? 0)),
+    })),
+    { label: "Sales Points", value: dollars(sum((e) => e.gross)), strong: true },
     {
-      label: "Final Commission After Deduction",
+      label: "Final Sales Points After Deduction",
       value: dollars(sum((e) => e.final)),
       strong: true,
     },
@@ -520,14 +530,14 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
       eligible: "Eligible",
       retention: "95 Day Retention",
       totalBox: "Total BOX",
-      gross: "Commission",
-      final: "Final Commission After Deduction",
+      gross: "Sales Points",
+      final: "Final Sales Points After Deduction",
     };
-    run.groups.forEach((g) => (headers[`g_${g}`] = g));
+    run.groups.forEach((g) => (headers[`g_${g}`] = formatReportGroupLabel(g)));
     run.categories.forEach((c) => (headers[`c_${c}`] = c));
     exportToExcel(data, columns, headers, {
-      sheetName: "Commission",
-      fileName: `Commission_${planName.replace(" ", "_")}`,
+      sheetName: "Sales Points",
+      fileName: `Sales_Points_${planName.replace(" ", "_")}`,
     });
   };
 
@@ -618,10 +628,10 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
                 <TableHead className="text-right">Total BOX</TableHead>
                 {run.groups.map((g) => (
                   <TableHead key={g} className="whitespace-nowrap text-right">
-                    {g}
+                    {formatReportGroupLabel(g)}
                   </TableHead>
                 ))}
-                <TableHead className="text-right">Commission</TableHead>
+                <TableHead className="text-right">Sales Points</TableHead>
                 <TableHead className="text-right">Final</TableHead>
               </TableRow>
             </TableHeader>
@@ -1419,11 +1429,11 @@ function TypesTab({
   const num = (v: string) => (v.trim() === "" ? null : Number(v));
   const reportOptions = uniqueOptions(
     items.map((t) => t.reportGroup),
-    REPORT_COLUMNS.map((c) => ({ value: c, label: c })),
-  );
+    REPORT_COLUMNS.map((c) => ({ value: c, label: formatReportGroupLabel(c) })),
+  ).map((o) => ({ ...o, label: formatReportGroupLabel(o.label) }));
 
   const onSave = () =>
-    withBusy("Saving commission types...", async () => {
+    withBusy("Saving sales points types...", async () => {
       if (items.some((t) => !t.name.trim() || !t.reportGroup || !t.categories)) {
         toast.error("Every type needs a name, a report column and what it pays.");
         return;
@@ -1431,13 +1441,13 @@ function TypesTab({
       const payload = items.map(({ key: _key, ...t }) => t);
       await commissionEngineService.saveTypes(plan.id, payload);
       onSaved(await commissionEngineService.getPlan(plan.id));
-      toast.success("Commission types saved");
+      toast.success("Sales points types saved");
     });
 
   return (
     <div className="space-y-3">
       <Card className="p-3 text-xs text-muted-foreground">
-        Each box is one commission from the comp plan. Pick <b>Commission on</b> (what is paid) and{" "}
+        Each box is one sales points rule from the comp plan. Pick <b>Sales Points on</b> (what is paid) and{" "}
         <b>Rate depends on</b>, then fill the rates. <b>$ per line</b> pays a fixed amount for every
         line, <b>% of MRC</b> pays a percent of the line MRC (Sales for accessories).
       </Card>
@@ -1503,7 +1513,7 @@ function TypesTab({
                           onChange={(v) => update(t.key, { source: v, categories: "" })}
                         />
                       </Field>
-                      <Field label={t.source === "UPLOAD" ? "Uploaded file type" : "Commission on"}>
+                      <Field label={t.source === "UPLOAD" ? "Uploaded file type" : "Sales Points on"}>
                         <PickList
                           options={categoryOptions(t.source)}
                           value={picks}
@@ -1629,7 +1639,7 @@ function TypesTab({
                           checked={t.inGross}
                           onCheckedChange={(v) => update(t.key, { inGross: v })}
                         />
-                        Add to Commission
+                        Add to Sales Points
                       </label>
                       <label className="flex items-center gap-2">
                         <Switch
@@ -1724,7 +1734,7 @@ function UploadTab({ planId, withBusy }: { planId: number; withBusy: WithBusy })
       { value: "RETENTION_95", label: "RETENTION_95 (95 day retention per NTID)" },
       { value: "CONTEST", label: "CONTEST (amount per NTID)" },
       { value: "OTHER_SPIFF", label: "OTHER_SPIFF (amount per NTID)" },
-      { value: "WRITEUP", label: "WRITEUP (chargeback amount per NTID)" },
+      { value: "WRITEUP", label: "WRITEUP (retractors amount per NTID)" },
     ],
   );
 
@@ -1869,7 +1879,7 @@ function NewMonthDialog({
           </Field>
           {copyFrom && (
             <div className="col-span-2 text-xs text-muted-foreground">
-              Commission types, rows and rules are copied from {copyFrom.name}. Change them after
+              Sales Points types, rows and rules are copied from {copyFrom.name}. Change them after
               creating.
             </div>
           )}

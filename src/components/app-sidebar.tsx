@@ -135,13 +135,13 @@ const PORTAL_ORDER = [
 
 const MASTER_PORTAL_GROUPS: Record<string, Group> = {
   commission: {
-    title: "Commission",
+    title: "Sales Points",
     icon: DollarSign,
     items: [
       { title: "Dashboard", url: "/commission/dashboard", icon: BarChart3 },
-      { title: "Commission", url: "/commission/my-commission", icon: DollarSign },
-      { title: "Daily Commission", url: "/commission/daily-commission", icon: CalendarDays },
-      { title: "Commission Filters", url: "/commission/structure", icon: FileSpreadsheet },
+      { title: "Sales Points", url: "/commission/my-commission", icon: DollarSign },
+      { title: "Daily Sales Points", url: "/commission/daily-commission", icon: CalendarDays },
+      { title: "Sales Points Filters", url: "/commission/structure", icon: FileSpreadsheet },
       { title: "Privacy", url: "/commission/privacy", icon: LockKeyhole },
       { title: "Support", url: "/commission/support", icon: Contact },
       { title: "Houses", url: "/commission/houses", icon: Home },

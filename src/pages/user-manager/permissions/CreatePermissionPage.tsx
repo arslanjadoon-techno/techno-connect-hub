@@ -42,9 +42,10 @@ import {
 } from "@/services/user-manager/permissions.service";
 import { portalsService, type PortalItem } from "@/services/portals/portals.service";
 
-// Helper to format portal names cleanly (e.g. "ranker" -> "Ranker", "ticketing" -> "Ticketing", "commission" -> "Commission")
+// Helper to format portal names cleanly (e.g. "ranker" -> "Ranker", "ticketing" -> "Ticketing", "commission" -> "Sales Points")
 function formatPortalName(name?: string): string {
   if (!name) return "";
+  if (name.trim().toLowerCase() === "commission") return "Sales Points";
   return name
     .split(/[\s_-]+/)
     .map((word) => (word ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : ""))

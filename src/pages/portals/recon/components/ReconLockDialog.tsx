@@ -22,7 +22,7 @@ const LOCK_FIELDS: [number, string, string][] = [
   [22, "Bank", "Uploader"],
   [24, "Other Sales", "Sales Recon"],
   [6, "Envelope", "Sales Recon"],
-  [7, "Chargeback", "Sales Recon"],
+  [7, "Retractors", "Sales Recon"],
   [8, "Expense", "Sales Recon"],
   [9, "Short", "Sales Recon"],
   [10, "Over", "Sales Recon"],

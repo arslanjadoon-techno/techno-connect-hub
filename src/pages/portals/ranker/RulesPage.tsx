@@ -60,7 +60,7 @@ export default function RulesPage() {
                     <ShieldCheck className="h-6 w-6 text-amber-500" />
                   </div>
                   <h2 className="font-display text-base sm:text-lg font-extrabold uppercase tracking-tight text-amber-600 dark:text-amber-400 leading-snug">
-                    COMMISSIONABLE DATA ONLY (DCS)
+                    SALES POINTS DATA ONLY (DCS)
                   </h2>
                 </div>
               </CardHeader>
@@ -69,14 +69,14 @@ export default function RulesPage() {
                 <div className="flex items-start gap-3">
                   <Zap className="h-4 w-4 text-amber-500 shrink-0 mt-1" />
                   <p className="text-xs sm:text-sm text-foreground/90 font-medium leading-relaxed">
-                    All activation performance will be measured using DCS (commissionable data).
+                    All activation performance will be measured using DCS (sales points data).
                   </p>
                 </div>
 
                 <div className="flex items-start gap-3">
                   <Zap className="h-4 w-4 text-amber-500 shrink-0 mt-1" />
                   <p className="text-xs sm:text-sm text-foreground/90 font-medium leading-relaxed">
-                    Only commissionable activations will count toward rankings.
+                    Only sales points activations will count toward rankings.
                   </p>
                 </div>
               </CardContent>

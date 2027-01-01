@@ -80,6 +80,7 @@ function normalizeAccessLevel(val: unknown): PermissionAccessLevel {
 
 function formatPortalName(name?: string): string {
   if (!name) return "";
+  if (name.trim().toLowerCase() === "commission") return "Sales Points";
   return name
     .split(/[\s_-]+/)
     .map((word) => (word ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : ""))
@@ -877,7 +878,7 @@ export default function AssignPermissionsPage() {
                                       variant="outline"
                                       className={`text-[9px] px-1.5 py-0 h-4 ${getPortalBadgeClass(p.portalName)}`}
                                     >
-                                      {p.portalName}
+                                      {formatPortalName(p.portalName)}
                                     </Badge>
                                     {isAlreadyAssigned && (
                                       <Badge

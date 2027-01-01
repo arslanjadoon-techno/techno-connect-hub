@@ -42,31 +42,31 @@ const UPLOADS: { type: CommissionUploadType; title: string; accept: string; shee
   },
   {
     type: "writeups",
-    title: "Write-Ups Chargebacks",
+    title: "Write-Ups Retractors",
     accept: ".xlsx",
     sheet:
-      "'Write-Ups Chargebacks' sheet: Date, NTID, Employee Name, Market, Amount. Enter each chargeback as a positive amount; it is deducted from Final Commission. Matched by NTID, Market may be blank. Replaces all old Write-Ups data",
+      "'Write-Ups Chargebacks' sheet: Date, NTID, Employee Name, Market, Amount. Enter each retractor as a positive amount; it is deducted from Final Sales Points. Matched by NTID, Market may be blank. Replaces all old Write-Ups data",
   },
   {
     type: "other_spiff",
     title: "Other Spiff",
     accept: ".xlsx",
     sheet:
-      "'Other Spiff' sheet: Date, NTID, Employee Name, Market, Total OTHER SPIFF. Added to Commission. Matched by NTID, Market may be blank. Replaces all old Other Spiff data",
+      "'Other Spiff' sheet: Date, NTID, Employee Name, Market, Total OTHER SPIFF. Added to Sales Points. Matched by NTID, Market may be blank. Replaces all old Other Spiff data",
   },
   {
     type: "contest",
     title: "Contest",
     accept: ".xlsx",
     sheet:
-      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. Shown in its own column and added to Final Commission After Deduction (not to Commission). Counted once per NTID, Market may be blank. Replaces all old Contest data",
+      "'Contest' sheet: Date, NTID, Employee Name, Market, Contest Payout. Shown in its own column and added to Final Sales Points After Deduction (not to Sales Points). Counted once per NTID, Market may be blank. Replaces all old Contest data",
   },
   {
     type: "affirm",
     title: "Affirm",
     accept: ".xlsx",
     sheet:
-      "Affirm export, one sheet: Market, StoreID, Store Name, Emp ID, Invoice #, Invoice Date, Application No, Finance Company, Invoice Amount, Approved Amount, Financed Amount, Non-Financed Amount. Each positive Financed Amount pays $3 to its NTID + Market; a negative cancels the earliest positive of the same NTID and amount. Added to Commission. Replaces all old Affirm data",
+      "Affirm export, one sheet: Market, StoreID, Store Name, Emp ID, Invoice #, Invoice Date, Application No, Finance Company, Invoice Amount, Approved Amount, Financed Amount, Non-Financed Amount. Each positive Financed Amount pays $3 to its NTID + Market; a negative cancels the earliest positive of the same NTID and amount. Added to Sales Points. Replaces all old Affirm data",
   },
 ];
 
@@ -438,7 +438,7 @@ const TEMPLATES: Record<
     ],
   },
   writeups: {
-    file: "Write-Ups-Chargebacks_template.xlsx",
+    file: "Write-Ups-Retractors_template.xlsx",
     sheet: "Write-Ups Chargebacks",
     rows: [
       ["Date", "NTID", "Employee Name", "Market", "Amount"],
@@ -562,11 +562,11 @@ export default function DailyCommissionUploadPanel() {
       const result = await dailyCommissionFilterService.dailyCommissionUpload(type, file);
       if (type === "affirm") {
         toast.success(
-          `${affirmSummary(result)}. Old Affirm data replaced. Click Recalculate Commission to apply it.`,
+          `${affirmSummary(result)}. Old Affirm data replaced. Click Recalculate Sales Points to apply it.`,
         );
       } else if (isAdjustmentType(type)) {
         toast.success(
-          `${adjustmentSummary(result)}. Old ${type.replace("_", " ")} data replaced. Click Recalculate Commission to apply it.`,
+          `${adjustmentSummary(result)}. Old ${type.replace("_", " ")} data replaced. Click Recalculate Sales Points to apply it.`,
         );
       } else if (result.fromDate) {
         toast.success(
@@ -589,7 +589,7 @@ export default function DailyCommissionUploadPanel() {
     setRefreshing(true);
     try {
       await dailyCommissionFilterService.refreshDailyCommissionSummary();
-      toast.success("Today's commission calculated");
+      toast.success("Today's sales points calculated");
     } catch (e) {
       toast.error((e as Error).message || "Could not calculate");
     } finally {
@@ -601,12 +601,12 @@ export default function DailyCommissionUploadPanel() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-xl font-semibold">Commission Uploads</h1>
+          <h1 className="text-xl font-semibold">Sales Points Uploads</h1>
           <p className="text-sm text-muted-foreground">
             ADR / SDR uploads replace the old rows of the days in the file. Retention, Eligibility,
             Write-Ups, Other Spiff, Contest and Affirm uploads replace all old data of that type. Uploads do not
-            change commission by themselves: click Recalculate Commission to apply them to today's
-            commission.
+            change sales points by themselves: click Recalculate Sales Points to apply them to today's
+            sales points.
           </p>
         </div>
         <Button variant="outline" onClick={onRefresh} disabled={refreshing || uploading !== null}>
@@ -615,7 +615,7 @@ export default function DailyCommissionUploadPanel() {
           ) : (
             <RefreshCw className="mr-2 h-4 w-4" />
           )}
-          Recalculate Commission
+          Recalculate Sales Points
         </Button>
       </div>
 

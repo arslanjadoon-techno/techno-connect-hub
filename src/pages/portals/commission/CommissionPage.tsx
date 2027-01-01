@@ -543,14 +543,14 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         { key: "ntid", header: "NTID", field: "ntid" },
         { key: "name", header: "Employee Name", field: "employee_Name" },
         { key: "eligible", header: "Eligible", field: "eligible" },
-        { key: "commission", header: "Commission", field: "commission" },
+        { key: "commission", header: "Sales Points", field: "commission" },
         { key: "totalBox", header: "Total Box", field: "total_Box" },
-        { key: "boxCommission", header: "Box Commission", field: "box_Commission" },
+        { key: "boxCommission", header: "Box Sales Points", field: "box_Commission" },
         { key: "accSales", header: "Acc Sales", field: "acc_Sales" },
-        { key: "accCommission", header: "Acc Commission", field: "acc_Commission" },
+        { key: "accCommission", header: "Acc Sales Points", field: "acc_Commission" },
         { key: "retention95", header: "95 Day Retention", field: "retention_95" },
         { key: "bridge", header: "Activation Retention Bridge", field: "activation_Bridge" },
-        { key: "vasCommission", header: "VAS Commission", field: "vaS_Commission" },
+        { key: "vasCommission", header: "VAS Sales Points", field: "vaS_Commission" },
         ...MRC_KEYS.map((k) => ({ key: `mrc${k}`, header: `${k} MRC`, field: `mrc_${k}` })),
         { key: "promo10", header: "PROMO10", field: "promo10" },
         { key: "web40", header: "40L1WEB", field: "web_40L1" },
@@ -560,14 +560,14 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           field: w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`,
         })),
         { key: "hsi", header: "HSI", field: "hsi" },
-        { key: "hsiCommission", header: "HSI Commission", field: "hsI_Commission" },
-        { key: "promo10Commission", header: "PROMO10 Commission", field: "promo10_Commission" },
-        { key: "writeUps", header: "Write-Ups Chargebacks", field: "write_Ups" },
+        { key: "hsiCommission", header: "HSI Sales Points", field: "hsI_Commission" },
+        { key: "promo10Commission", header: "PROMO10 Sales Points", field: "promo10_Commission" },
+        { key: "writeUps", header: "Write-Ups Retractors", field: "write_Ups" },
         { key: "otherSpiff", header: "Other Spiff", field: "other_Spiff" },
         { key: "contest", header: "Contest", field: "contest" },
         { key: "affirmCount", header: "Affirm Count", field: "affirm_Count" },
-        { key: "affirmCommission", header: "Affirm Commission", field: "affirm_Commission" },
-        { key: "finalCommission", header: "Final Commission After Deduction", field: "final_Commission" },
+        { key: "affirmCommission", header: "Affirm Sales Points", field: "affirm_Commission" },
+        { key: "finalCommission", header: "Final Sales Points After Deduction", field: "final_Commission" },
       ];
       const data = eligibleRows.map((r) => {
         const row = r as Row & Record<string, unknown>;
@@ -580,10 +580,10 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         data,
         ["date", ...columns.map((c) => c.key)],
         { date: "Date", ...Object.fromEntries(columns.map((c) => [c.key, c.header])) },
-        { sheetName: "Commission", fileName: `Commission_${selectedDate}` },
+        { sheetName: "Sales Points", fileName: `Sales_Points_${selectedDate}` },
       );
     } catch (error) {
-      console.error("Error exporting commission:", error);
+      console.error("Error exporting sales points:", error);
     } finally {
       setExporting(false);
     }
@@ -721,20 +721,20 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       key: "comm",
       header: (
         <SortableHeader
-          label="COMMISSION"
+          label="SALES POINTS"
           onClick={() => summary.cycle("commission")}
           indicator={summary.indicator("commission")}
         />
       ),
       accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
-    { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(shownBoxCommission(r, isDaily)) },
-    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(r.acc_Commission ?? r.acc_Sales) },
-    { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
+    { key: "box", header: "BOX SALES POINTS", accessor: (r) => formatCurrency(shownBoxCommission(r, isDaily)) },
+    { key: "acc", header: "ACC SALES POINTS", accessor: (r) => formatCurrency(r.acc_Commission ?? r.acc_Sales) },
+    { key: "vas", header: "VAS SALES POINTS", accessor: (r) => formatCurrency(r.vaS_Commission) },
     ...(isDaily
       ? [
           // Daily API sends write_Ups (the legacy API used write_Ups_Chargebacks)
-          { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r: Row) => money(r, "write_Ups") || "$0.00" },
+          { key: "wuc", header: "WRITE-UPS RETRACTORS", accessor: (r: Row) => money(r, "write_Ups") || "$0.00" },
           { key: "spiff", header: "OTHER SPIFF", accessor: (r: Row) => formatCurrency(r.other_Spiff) },
           // "-" on snapshots saved before Affirm was added
           { key: "affirm", header: "AFFIRM", accessor: (r: Row) => money(r, "affirm_Commission") || "-" },
@@ -768,14 +768,14 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       key: "comm",
       header: (
         <SortableHeader
-          label="COMMISSION"
+          label="SALES POINTS"
           onClick={() => detail.cycle("commission")}
           indicator={detail.indicator("commission")}
         />
       ),
       accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
-    { key: "boxC", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
+    { key: "boxC", header: "BOX SALES POINTS", accessor: (r) => formatCurrency(r.box_Commission) },
     { key: "plan0", header: "0$ PLAN", accessor: (r) => num(r, "_0_Plan") },
     ...MRC_KEYS.map((k) => ({
       key: `mrc${k}`,
@@ -797,27 +797,27 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "tab25", header: "TAB 25", accessor: (r) => num(r, "tab_25") },
     { key: "tab30", header: "TAB 30", accessor: (r) => num(r, "tab_30") },
     { key: "totAct", header: "TOTAL ACTIVATION", accessor: (r) => num(r, "total_Activation") },
-    { key: "actComm", header: "ACTIVATION COMMISSION", accessor: (r) => money(r, "activation_Commission") },
+    { key: "actComm", header: "ACTIVATION SALES POINTS", accessor: (r) => money(r, "activation_Commission") },
     { key: "react", header: "REACTIVATION", accessor: (r) => num(r, "reactivation") },
-    { key: "reactComm", header: "REACTIVATION COMMISSION", accessor: (r) => money(r, "reactivation_Commission") },
+    { key: "reactComm", header: "REACTIVATION SALES POINTS", accessor: (r) => money(r, "reactivation_Commission") },
     { key: "actRetPct", header: "95 DAY'S ACTIVATION RETENTION %", accessor: (r) => num(r, "activation_Retention_Percentage") },
     { key: "upgrade", header: "UPGRADE", accessor: (r) => num(r, "upgrade") },
-    { key: "upgradeComm", header: "UPGRADE COMMISSION", accessor: (r) => money(r, "upgrade_Commission") },
+    { key: "upgradeComm", header: "UPGRADE SALES POINTS", accessor: (r) => money(r, "upgrade_Commission") },
     { key: "byod", header: "BYOD UPGRADE", accessor: (r) => num(r, "byoD_Upgrade") },
-    { key: "byodComm", header: "BYOD UPGRADE COMMISSION", accessor: (r) => money(r, "byoD_Upgrade_Commission") },
+    { key: "byodComm", header: "BYOD UPGRADE SALES POINTS", accessor: (r) => money(r, "byoD_Upgrade_Commission") },
     { key: "hint", header: "HINT", accessor: (r) => num(r, "hint") },
-    { key: "hintComm", header: "HINT EXPECTED COMMISSION", accessor: (r) => money(r, "hint_Expected_Commission") },
+    { key: "hintComm", header: "HINT EXPECTED SALES POINTS", accessor: (r) => money(r, "hint_Expected_Commission") },
     { key: "web40", header: "40L1WEB", accessor: (r) => num(r, "_40L1WEB") },
     { key: "web40spiff", header: "40L1WEB SPIFF", accessor: (r) => money(r, "_40L1WEB_Spiff") },
     { key: "vasMrc", header: "VAS MRC", accessor: (r) => num(r, "vaS_MRC") },
-    { key: "vas", header: "VAS COMMISSION", accessor: (r) => formatCurrency(r.vaS_Commission) },
+    { key: "vas", header: "VAS SALES POINTS", accessor: (r) => formatCurrency(r.vaS_Commission) },
     { key: "featRetPct", header: "95 DAY'S FEATURE RETENTION %", accessor: (r) => num(r, "feature_Retention_Percentage") },
     { key: "accS", header: "ACC SALES", accessor: (r) => num(r, "acc_Sales") },
     { key: "csat", header: "CSAT", accessor: (r) => num(r, "csat") },
-    { key: "accComm", header: "ACC COMMISSION", accessor: (r) => money(r, "acc_Commission") },
+    { key: "accComm", header: "ACC SALES POINTS", accessor: (r) => money(r, "acc_Commission") },
     {
       key: "wuc",
-      header: "WRITE-UPS CHARGEBACKS",
+      header: "WRITE-UPS RETRACTORS",
       accessor: (r) =>
         formatCurrency(
           ((r as Record<string, unknown>).write_Ups as number | undefined) ??
@@ -827,35 +827,35 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "contest", header: "CONTEST PAYOUT", accessor: (r) => formatCurrency(r.contest) },
     { key: "affirm", header: "AFFIRM PAYOUT", accessor: (r) => money(r, "affirm_Payout") },
     { key: "promo10", header: "PROMO10", accessor: (r) => num(r, "promo10") },
-    { key: "promo10Comm", header: "PROMO 10 EXPECTED COMMISSION", accessor: (r) => money(r, "promo10_Expected_Commission") },
-    { key: "finalBefore", header: "FINAL COMMISSION BEFORE CHARGEBACKS", accessor: (r) => money(r, "final_Commission_Before_Chargebacks") },
+    { key: "promo10Comm", header: "PROMO 10 EXPECTED SALES POINTS", accessor: (r) => money(r, "promo10_Expected_Commission") },
+    { key: "finalBefore", header: "FINAL SALES POINTS BEFORE RETRACTORS", accessor: (r) => money(r, "final_Commission_Before_Chargebacks") },
     { key: "eligible", header: "ELIGIBILITY", accessor: (r) => num(r, "eligible") },
     { key: "comments", header: "COMMENTS", accessor: (r) => text(r, "comments") },
-    { key: "referral", header: "REFERRAL BONUS (NON-COMMISSIONABLE)", accessor: (r) => money(r, "referral_Bonus_NonCommissionable") },
+    { key: "referral", header: "REFERRAL BONUS (EXCL. SALES POINTS)", accessor: (r) => money(r, "referral_Bonus_NonCommissionable") },
   ];
 
   const dailyDetailCols: Column<Row>[] = [
     ...detailCols.slice(0, 5),
     { key: "totalBox", header: "TOTAL BOX", accessor: (r) => r.total_Box ?? 0 },
-    { key: "boxC", header: "BOX COMMISSION", accessor: (r) => formatCurrency(shownBoxCommission(r, true)) },
+    { key: "boxC", header: "BOX SALES POINTS", accessor: (r) => formatCurrency(shownBoxCommission(r, true)) },
     { key: "accS", header: "ACC SALES", accessor: (r) => formatCurrency(r.acc_Sales) },
-    { key: "accComm", header: "ACC COMMISSION", accessor: (r) => formatCurrency(r.acc_Commission) },
+    { key: "accComm", header: "ACC SALES POINTS", accessor: (r) => formatCurrency(r.acc_Commission) },
     { key: "ret95", header: "95 DAY RETENTION", accessor: (r) => num(r, "retention_95") || 0 },
     { key: "bridge", header: "ACTIVATION RETENTION BRIDGE", accessor: (r) => money(r, "activation_Bridge") || "$0.00" },
-    { key: "vas", header: "VAS COMMISSION", accessor: (r) => formatCurrency(r.vaS_Commission) },
+    { key: "vas", header: "VAS SALES POINTS", accessor: (r) => formatCurrency(r.vaS_Commission) },
     ...MRC_KEYS.map((k) => ({ key: `mrc${k}`, header: `${k} MRC`, accessor: (r: Row) => num(r, `mrc_${k}`) || 0 })),
     { key: "promo10", header: "PROMO10", accessor: (r) => num(r, "promo10") || 0 },
     { key: "web40", header: "40L1WEB", accessor: (r) => num(r, "web_40L1") || 0 },
     ...WEB_KEYS.map((w) => ({ key: `upg${w.k}`, header: `UPG ${w.label}`, accessor: (r: Row) => num(r, w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`) || 0 })),
     { key: "hsi", header: "HSI", accessor: (r) => r.hsi ?? 0 },
-    { key: "hsiComm", header: "HSI COMMISSION", accessor: (r) => formatCurrency(r.hsI_Commission) },
-    { key: "promo10Comm", header: "PROMO10 COMMISSION", accessor: (r) => money(r, "promo10_Commission") || "$0.00" },
-    { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r) => money(r, "write_Ups") || "$0.00" },
+    { key: "hsiComm", header: "HSI SALES POINTS", accessor: (r) => formatCurrency(r.hsI_Commission) },
+    { key: "promo10Comm", header: "PROMO10 SALES POINTS", accessor: (r) => money(r, "promo10_Commission") || "$0.00" },
+    { key: "wuc", header: "WRITE-UPS RETRACTORS", accessor: (r) => money(r, "write_Ups") || "$0.00" },
     { key: "spiff", header: "OTHER SPIFF", accessor: (r) => money(r, "other_Spiff") || "$0.00" },
     { key: "affirmCount", header: "AFFIRM COUNT", accessor: (r) => num(r, "affirm_Count") === "" ? "-" : num(r, "affirm_Count") },
-    { key: "affirmComm", header: "AFFIRM COMMISSION", accessor: (r) => money(r, "affirm_Commission") || "-" },
+    { key: "affirmComm", header: "AFFIRM SALES POINTS", accessor: (r) => money(r, "affirm_Commission") || "-" },
     { key: "contest", header: "CONTEST", accessor: (r) => money(r, "contest") || "$0.00" },
-    { key: "final", header: "FINAL COMMISSION AFTER DEDUCTION", accessor: (r) => money(r, "final_Commission") || "$0.00" },
+    { key: "final", header: "FINAL SALES POINTS AFTER DEDUCTION", accessor: (r) => money(r, "final_Commission") || "$0.00" },
     { key: "eligible", header: "ELIGIBLE", accessor: (r) => text(r, "eligible") },
   ];
 
@@ -889,7 +889,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight flex items-center gap-2">
-              <span>My Commission</span>
+              <span>My Sales Points</span>
               <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
                 Personal Dashboard
               </span>
@@ -937,7 +937,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           <Card className="p-16 flex flex-col items-center justify-center space-y-3">
             <Loader2 className="w-8 h-8 animate-spin text-primary" />
             <p className="text-sm font-medium text-muted-foreground">
-              Loading your commission data...
+              Loading your sales points data...
             </p>
           </Card>
         ) : (
@@ -946,7 +946,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <Card className="p-4 border border-emerald-200/80 bg-emerald-50/90 dark:border-emerald-800/60 dark:bg-emerald-950/35 relative overflow-hidden shadow-xs">
                 <div className="text-xs font-medium uppercase tracking-wider text-emerald-800/80 dark:text-emerald-200/80 flex items-center justify-between">
-                  <span>Total Commission</span>
+                  <span>Total Sales Points</span>
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
                     <DollarSign className="w-4 h-4" />
                   </span>
@@ -970,13 +970,13 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
                   {currentSelectedUserRow?.total_Box ?? 0}
                 </div>
                 <p className="text-[11px] text-sky-800/70 dark:text-sky-200/70 mt-1">
-                  Box Comm: {formatCurrency(currentSelectedUserRow?.box_Commission ?? 0)}
+                  Box Sales Points: {formatCurrency(currentSelectedUserRow?.box_Commission ?? 0)}
                 </p>
               </Card>
 
               <Card className="p-4 border border-violet-200/80 bg-violet-50/90 dark:border-violet-800/60 dark:bg-violet-950/35 relative overflow-hidden shadow-xs">
                 <div className="text-xs font-medium uppercase tracking-wider text-violet-800/80 dark:text-violet-200/80 flex items-center justify-between">
-                  <span>Box Commission</span>
+                  <span>Box Sales Points</span>
                   <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300">
                     <Wallet className="w-4 h-4" />
                   </span>
@@ -1082,7 +1082,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
                 </div>
                 <h3 className="font-semibold text-base">No record found for {selectedDate}</h3>
                 <p className="text-sm text-muted-foreground max-w-sm mx-auto mt-1">
-                  You did not have any recorded sales or commission on this date.
+                  You did not have any recorded sales or sales points on this date.
                 </p>
                 {userRows.length > 0 && (
                   <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -1166,10 +1166,10 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-semibold">
-            {isDaily ? "Daily Commission" : "Commission"}
+            {isDaily ? "Daily Sales Points" : "Sales Points"}
           </h1>
           <p className="text-sm text-muted-foreground">
-            View commission breakdowns per market and employee.
+            View sales points breakdowns per market and employee.
           </p>
         </div>
 
@@ -1265,9 +1265,9 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       >
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Employee Commission Details</DialogTitle>
+            <DialogTitle>Employee Sales Points Details</DialogTitle>
             <DialogDescription>
-              Detailed breakdown of commissions, deductions, and sales mix.
+              Detailed breakdown of sales points, deductions, and sales mix.
             </DialogDescription>
           </DialogHeader>
           {selectedEmployee && (
@@ -1300,7 +1300,7 @@ function UserCommissionDashboard({
     return (
       <Card className="p-10 text-center">
         <p className="text-sm text-muted-foreground">
-          No commission record found for the selected date.
+          No sales points record found for the selected date.
         </p>
       </Card>
     );
@@ -1311,7 +1311,7 @@ function UserCommissionDashboard({
 
   const kpis = [
     {
-      label: "Total Commission",
+      label: "Total Sales Points",
       value: formatCurrency(row.commission),
       icon: DollarSign,
       highlight: true,
@@ -1327,7 +1327,7 @@ function UserCommissionDashboard({
       icon: TrendingUp,
     },
     { label: "Total Boxes Sold", value: String(row.total_Box ?? 0), icon: Boxes },
-    { label: "Box Commission", value: formatCurrency(row.box_Commission), icon: Wallet },
+    { label: "Box Sales Points", value: formatCurrency(row.box_Commission), icon: Wallet },
   ];
 
   const record = row as Record<string, unknown>;
@@ -1337,7 +1337,7 @@ function UserCommissionDashboard({
     return Number.isFinite(parsed) ? parsed : 0;
   };
 
-  const dailyHidden = ["Activation / Retention (Bridge)", "Contest Earnings", "Write-ups / Chargebacks"];
+  const dailyHidden = ["Activation / Retention (Bridge)", "Contest Earnings", "Write-ups / Retractors"];
   const writeUpsValue = getNumber("write_Ups", "write_Ups_Chargebacks");
   const finalCommissionValue =
     row.final_Commission_After_Deduction ??
@@ -1349,7 +1349,7 @@ function UserCommissionDashboard({
 
   const breakdown = [
     { label: "Acc Sales", value: formatCurrency(row.acc_Sales), isCurrency: true },
-    { label: "Acc Sales Commission", value: formatCurrency(row.acc_Commission ?? row.acc_Sales), isCurrency: true },
+    { label: "Acc Sales Points", value: formatCurrency(row.acc_Commission ?? row.acc_Sales), isCurrency: true },
     {
       label: "Activation / Retention (Bridge)",
       value: formatCurrency(row.activation_Retention_Commission),
@@ -1357,10 +1357,10 @@ function UserCommissionDashboard({
     },
     { label: "95 Day Retention", value: String(getNumber("retention_95")), isCurrency: false },
     { label: "Activation Bridge", value: formatCurrency(getNumber("activation_Bridge")), isCurrency: true },
-    { label: "VAS Commission", value: formatCurrency(row.vaS_Commission), isCurrency: true },
+    { label: "VAS Sales Points", value: formatCurrency(row.vaS_Commission), isCurrency: true },
     { label: "HSI Units", value: String(getNumber("hsi")), isCurrency: false },
-    { label: "HSI Commission", value: formatCurrency(row.hsI_Commission), isCurrency: true },
-    { label: "PROMO10 Commission", value: formatCurrency(getNumber("promo10_Commission")), isCurrency: true },
+    { label: "HSI Sales Points", value: formatCurrency(row.hsI_Commission), isCurrency: true },
+    { label: "PROMO10 Sales Points", value: formatCurrency(getNumber("promo10_Commission")), isCurrency: true },
     { label: "Other Spiff", value: formatCurrency(getNumber("other_Spiff")), isCurrency: true },
     {
       label: "Affirm Count",
@@ -1368,13 +1368,13 @@ function UserCommissionDashboard({
       isCurrency: false,
     },
     {
-      label: "Affirm Commission",
+      label: "Affirm Sales Points",
       value: formatCurrency(getNumber("affirm_Commission")),
       isCurrency: true,
     },
     { label: "Contest Earnings", value: formatCurrency(row.contest), isCurrency: true },
     {
-      label: "Write-ups / Chargebacks",
+      label: "Write-ups / Retractors",
       value: formatCurrency(writeUpsValue),
       isCurrency: true,
       negative: writeUpsValue > 0,

@@ -36,7 +36,7 @@ import { useAuth } from "@/lib/auth";
 const misFaqs = [
   {
     q: "How do I request access to an additional portal or feature?",
-    a: "Portal access is governed by enterprise role-based permissions. Contact your department manager or submit a ticket specifying the requested portal (e.g., Commission, Leasing, Scheduling, or Ranker) along with your business justification.",
+    a: "Portal access is governed by enterprise role-based permissions. Contact your department manager or submit a ticket specifying the requested portal (e.g., Sales Points, Leasing, Scheduling, or Ranker) along with your business justification.",
   },
   {
     q: "What should I do if my store, district, or market details are incorrect?",
@@ -52,7 +52,7 @@ const misFaqs = [
   },
   {
     q: "How frequently does MIS synchronize operational metrics and store records?",
-    a: "Core personnel, store catalogs, and organizational hierarchies are synchronized in real time. Operational and performance feeds (e.g., sales activations, commission runs) refresh on automated daily batch cycles.",
+    a: "Core personnel, store catalogs, and organizational hierarchies are synchronized in real time. Operational and performance feeds (e.g., sales activations, sales points runs) refresh on automated daily batch cycles.",
   },
   {
     q: "How do I report an unexpected technical error or system glitch?",

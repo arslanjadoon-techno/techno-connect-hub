@@ -1817,7 +1817,7 @@ export function UserForm({
                         htmlFor={`portal-toggle-${p.name}`}
                         className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer block capitalize"
                       >
-                        {p.name} Portal
+                        {p.name?.trim().toLowerCase() === "commission" ? "Sales Points" : p.name} Portal
                       </label>
                       <span className="text-xs text-muted-foreground block">{p.description}</span>
                     </div>

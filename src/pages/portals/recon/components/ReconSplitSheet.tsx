@@ -405,7 +405,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
 
             {!balanced && <p className="text-sm font-medium text-rose-600">Lines total {money(linesTotal)} must equal {money(cell?.uploaded ?? 0)}</p>}
             {missingTarget && <p className="text-xs text-amber-600">Red Tech ID/Date is not in the loaded data.</p>}
-            {missingEmployee && <p className="text-sm font-medium text-rose-600">{ntidOnly ? "Select an employee (NTID) for every chargeback line." : "Select an employee (NTID) for this type."}</p>}
+            {missingEmployee && <p className="text-sm font-medium text-rose-600">{ntidOnly ? "Select an employee (NTID) for every retractors line." : "Select an employee (NTID) for this type."}</p>}
 
             <div className="overflow-hidden rounded-md border">
               <div className="grid grid-cols-[1.3fr_1.5fr_1.6fr] gap-2 bg-muted px-3 py-2 text-xs font-semibold">

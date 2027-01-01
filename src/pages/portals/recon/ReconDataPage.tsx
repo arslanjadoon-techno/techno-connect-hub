@@ -216,7 +216,7 @@ export const RECON_DATA_PAGES = {
       { key: "merchantId", header: "Merchant Id" },
       { key: "txAmount", header: "TX Amount", kind: "money" },
       { key: "batchDate", header: "Batch Date" },
-      { key: "chargeBack", header: "Charge Back", kind: "money" },
+      { key: "chargeBack", header: "Retractors", kind: "money" },
       { key: "returnAmount", header: "Return", kind: "money" },
       { key: "chargeTransactionDate", header: "Charge Tr Date" },
       { key: "remarks", header: "Remarks" },

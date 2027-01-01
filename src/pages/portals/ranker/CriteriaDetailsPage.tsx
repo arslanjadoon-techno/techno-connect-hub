@@ -222,7 +222,7 @@ export default function CriteriaDetailsPage() {
               </div>
               <div className="mt-4 pt-3 border-t border-border/60 text-xs text-muted-foreground flex items-center gap-1.5">
                 <span className="h-2 w-2 rounded-full bg-sky-500" />
-                Commissionable Data Feed (Real-Time Validated)
+                Sales Points Data Feed (Real-Time Validated)
               </div>
             </CardContent>
           </Card>

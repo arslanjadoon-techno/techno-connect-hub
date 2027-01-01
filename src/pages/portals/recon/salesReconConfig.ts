@@ -31,7 +31,7 @@ export type Mode = keyof typeof MODES;
 export type SalesReconView = "Reconciled" | "Verified";
 export type ManualField = (typeof MANUAL_FIELDS)[number];
 
-export const salesReconManualLabels = (mode: Mode) => [["CHARGEBACK", "chargeback"], ...(MODES[mode].expense ? [["EXPENSE", "expense"]] : []), ["SHORT", "short"], ["OVER", "over"], ...(MODES[mode].accCoverage ? [["ACC COVERAGE", "accCoverage"]] : [])] as [string, ManualField][];
+export const salesReconManualLabels = (mode: Mode) => [["RETRACTORS", "chargeback"], ...(MODES[mode].expense ? [["EXPENSE", "expense"]] : []), ["SHORT", "short"], ["OVER", "over"], ...(MODES[mode].accCoverage ? [["ACC COVERAGE", "accCoverage"]] : [])] as [string, ManualField][];
 
 export function salesReconFields(mode: Mode, view: SalesReconView): [string, string][] {
   const config = MODES[mode];

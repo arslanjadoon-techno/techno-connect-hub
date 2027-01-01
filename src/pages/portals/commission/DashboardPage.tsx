@@ -79,6 +79,14 @@ function formatMarketName(name?: string | null): string {
   return name;
 }
 
+function formatDisplayLabel(text: string): string {
+  return text
+    .replace(/\bCharge[- ]?backs?\b/g, "Retractors")
+    .replace(/\bcharge[- ]?backs?\b/g, "retractors")
+    .replace(/\bCommissions?\b/g, "Sales Points")
+    .replace(/\bcommissions?\b/g, "sales points");
+}
+
 function formatCurrencyCompact(val: number): string {
   if (val >= 1_000_000) {
     return `$${(val / 1_000_000).toFixed(2)}M`;
@@ -126,8 +134,8 @@ export default function CommissionDashboard() {
 
       setData(result);
     } catch (err: unknown) {
-      const msg = (err as Error)?.message || "Failed to load commission dashboard metrics";
-      console.error("Commission dashboard fetch error:", err);
+      const msg = (err as Error)?.message || "Failed to load sales points dashboard metrics";
+      console.error("Sales Points dashboard fetch error:", err);
       setError(msg);
       toast.error(msg);
     } finally {
@@ -196,7 +204,7 @@ export default function CommissionDashboard() {
     },
     {
       id: "total-commission-mtd-kpi",
-      label: "Total Commission (MTD)",
+      label: "Total Sales Points (MTD)",
       value: loading
         ? "$ —"
         : summaryCards?.totalCommissionMtd?.formatted ||
@@ -228,7 +236,7 @@ export default function CommissionDashboard() {
     },
     {
       id: "boxes-commission-kpi",
-      label: "Boxes Commission",
+      label: "Boxes Sales Points",
       value: loading
         ? "$ —"
         : summaryCards?.boxesCommission?.formatted ||
@@ -236,7 +244,7 @@ export default function CommissionDashboard() {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}`,
-      subtext: "Commission earned on box sales",
+      subtext: "Sales points earned on box sales",
       icon: TrendingUp,
       accent: "from-violet-500/20 to-violet-500/5",
       iconFg: "text-violet-600 dark:text-violet-400",
@@ -261,7 +269,7 @@ export default function CommissionDashboard() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
-              Commission Dashboard
+              Sales Points Dashboard
             </h1>
             <Badge
               variant="outline"
@@ -317,7 +325,7 @@ export default function CommissionDashboard() {
             size="sm"
             onClick={() => {
               fetchDashboard();
-              toast.info("Refreshing commission metrics...");
+              toast.info("Refreshing sales points metrics...");
             }}
             disabled={loading}
             className="h-9 px-3 text-xs gap-1.5"
@@ -392,10 +400,12 @@ export default function CommissionDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <CardTitle className="font-display text-base sm:text-lg font-bold text-foreground">
-                  Commission Trend
+                  Sales Points Trend
                 </CardTitle>
                 <CardDescription className="text-xs mt-0.5 text-muted-foreground">
-                  {data?.charts?.commissionTrend?.description || "Total commission over time"}
+                  {data?.charts?.commissionTrend?.description
+                    ? formatDisplayLabel(data.charts.commissionTrend.description)
+                    : "Total sales points over time"}
                 </CardDescription>
               </div>
               {trendData.length > 0 && (
@@ -443,14 +453,14 @@ export default function CommissionDashboard() {
                           minimumFractionDigits: 2,
                           maximumFractionDigits: 2,
                         })}`,
-                        "Commission",
+                        "Sales Points",
                       ]}
                       labelFormatter={(label) => `Month: ${label}`}
                     />
                     <Area
                       type="monotone"
                       dataKey="commission"
-                      name="Commission"
+                      name="Sales Points"
                       stroke="var(--primary)"
                       strokeWidth={2.5}
                       fill="url(#commGrad)"
@@ -474,7 +484,9 @@ export default function CommissionDashboard() {
                     Top 5 Markets
                   </CardTitle>
                   <CardDescription className="text-xs mt-0.5 text-muted-foreground">
-                    {data?.charts?.top5Markets?.description || "Commission share by market"}
+                    {data?.charts?.top5Markets?.description
+                      ? formatDisplayLabel(data.charts.top5Markets.description)
+                      : "Sales points share by market"}
                   </CardDescription>
                 </div>
                 <Building2 className="h-4 w-4 text-muted-foreground" />

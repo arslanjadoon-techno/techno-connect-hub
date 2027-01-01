@@ -73,7 +73,7 @@ const INITIAL_CATEGORIES: SupportCategory[] = [
     categoryName: "Payroll & Compensation Queries",
     departmentName: "Finance",
     departmentEmail: "finance.tickets@company.com",
-    description: "Commissions discrepancies, timecard adjustments, and expense reimbursements.",
+    description: "Sales points discrepancies, timecard adjustments, and expense reimbursements.",
   },
   {
     id: "cat-5",

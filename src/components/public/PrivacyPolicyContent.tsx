@@ -124,7 +124,7 @@ export default function PrivacyPolicyContent() {
             </li>
             <li>
               <strong>Operational & Workflow Records:</strong> Employee attendance records, leave
-              requests and approvals, commission tier performance metrics, store leasing and rent
+              requests and approvals, sales points tier performance metrics, store leasing and rent
               records, internal support tickets, and team chat communications.
             </li>
             <li>
@@ -163,7 +163,7 @@ export default function PrivacyPolicyContent() {
                 <FileText className="h-4 w-4 text-blue-500" /> Operational Workflows
               </div>
               <p className="text-xs text-muted-foreground mt-1">
-                Processing leave approvals, calculating monthly commissions, tracking lease
+                Processing leave approvals, calculating monthly sales points, tracking lease
                 contracts, and routing internal IT support tickets to the appropriate manager.
               </p>
             </div>
@@ -350,7 +350,7 @@ export default function PrivacyPolicyContent() {
             </li>
             <li>
               <strong>Statutory & Regulatory Records:</strong> Certain financial audit, wage
-              compensation, and commission tax records may be retained longer solely where required
+              compensation, and sales points tax records may be retained longer solely where required
               by prevailing labor and fiscal statutes.
             </li>
             <li>

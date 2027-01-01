@@ -10,7 +10,7 @@ interface PortalNode {
 }
 
 const PORTAL_NODES: PortalNode[] = [
-  { id: "commission", name: "Commission", angleDeg: 270, isLive: true, statusLabel: "Active" },
+  { id: "commission", name: "Sales Points", angleDeg: 270, isLive: true, statusLabel: "Active" },
   { id: "leasing", name: "Leasing", angleDeg: 315, isLive: true, statusLabel: "Active" },
   { id: "ranker", name: "Ranker", angleDeg: 0, isLive: true, statusLabel: "Active" },
   { id: "reporting", name: "Reporting", angleDeg: 45, isLive: true, statusLabel: "Active" },

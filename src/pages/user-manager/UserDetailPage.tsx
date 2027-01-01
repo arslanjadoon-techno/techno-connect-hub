@@ -556,7 +556,9 @@ export default function UserDetailPage() {
                             PORTAL
                           </div>
                           <div className="text-sm font-bold text-slate-800 dark:text-slate-100 capitalize">
-                            {pa.portalName}
+                            {pa.portalName?.trim().toLowerCase() === "commission"
+                              ? "Sales Points"
+                              : pa.portalName}
                           </div>
                         </div>
                         <span className="inline-flex items-center px-4 py-1 rounded-full text-xs font-semibold bg-white text-slate-700 dark:bg-slate-900 dark:text-slate-200 shadow-xs border border-slate-100 dark:border-slate-800 capitalize">

@@ -54,7 +54,7 @@ export function AuthHeroCarousel() {
             </h1>
 
             <p className="text-white/85 text-xs sm:text-sm xl:text-base leading-relaxed font-normal">
-              Commission, Leasing, Ranker and more — unified inside a single MIS workspace with
+              Sales Points, Leasing, Ranker and more — unified inside a single MIS workspace with
               role-aware visibility and real-time collaboration.
             </p>
           </motion.div>

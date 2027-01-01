@@ -5,7 +5,7 @@ const sections = [
   {
     icon: Database,
     title: "Information We Collect",
-    body: "We collect information you provide directly, such as your name, work email, NTID, and role, as well as commission and leave data generated through your use of the Commission Portal.",
+    body: "We collect information you provide directly, such as your name, work email, NTID, and role, as well as sales points and leave data generated through your use of the Sales Points Portal.",
     cardBg: "bg-blue-50/80 dark:bg-blue-950/25 border-blue-200/80 dark:border-blue-900/40",
     iconBg: "bg-blue-100 dark:bg-blue-900/60 text-blue-600 dark:text-blue-300",
     titleColor: "text-blue-950 dark:text-blue-100",
@@ -14,7 +14,7 @@ const sections = [
   {
     icon: UserCheck,
     title: "How We Use Your Information",
-    body: "Your information is used to authenticate access, calculate commissions, process leave requests, and provide reporting to your market managers and administrators.",
+    body: "Your information is used to authenticate access, calculate sales points, process leave requests, and provide reporting to your market managers and administrators.",
     cardBg:
       "bg-emerald-50/80 dark:bg-emerald-950/25 border-emerald-200/80 dark:border-emerald-900/40",
     iconBg: "bg-emerald-100 dark:bg-emerald-900/60 text-emerald-600 dark:text-emerald-300",
@@ -71,7 +71,7 @@ export default function Privacy() {
 
       <Card className="border border-border/80 bg-card">
         <CardContent className="pt-6 text-muted-foreground leading-relaxed">
-          This page is maintained by T-Communications LLC to explain how the Commission Portal
+          This page is maintained by T-Communications LLC to explain how the Sales Points Portal
           handles employee information. It applies to all users of the internal portal and should be
           read alongside your employment agreement and company policies. The content below is
           provided for informational purposes and does not constitute legal advice.

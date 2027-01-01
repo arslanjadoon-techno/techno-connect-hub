@@ -15,15 +15,15 @@ import { FormEvent } from "react";
 
 const faqs = [
   {
-    q: "When is commission paid out?",
-    a: "Commissions are calculated at the end of each month and disbursed with your next payroll cycle after review and approval by your market manager.",
+    q: "When are sales points paid out?",
+    a: "Sales points are calculated at the end of each month and disbursed with your next payroll cycle after review and approval by your market manager.",
   },
   {
     q: "Why don't I see my latest sales on the dashboard?",
     a: "Sales sync from the source system once daily. If a recent activation is missing after 24 hours, please contact support with your NTID and activation date.",
   },
   {
-    q: "How do I dispute a chargeback?",
+    q: "How do I dispute retractors?",
     a: "Open a support ticket below with the customer NTID, activation date, and a brief reason. Your manager will review the dispute within 3-5 business days.",
   },
   {

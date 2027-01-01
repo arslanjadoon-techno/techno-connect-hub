@@ -44,8 +44,8 @@ const contactFaqs = [
     a: "If you cannot access your 2FA authenticator app, use the 'Forgot password?' option on the login page or contact the IT Helpdesk at reporting@texasmobilepcs.com or +92 (335) 8914611 with supervisor verification.",
   },
   {
-    q: "Who do I contact regarding payroll, commission calculations, or store disputes?",
-    a: "Commission inquiries should be directed to your market manager or submitted via your internal Commission Portal. For general MIS operational routing questions, email reporting@texasmobilepcs.com.",
+    q: "Who do I contact regarding payroll, sales points calculations, or store disputes?",
+    a: "Sales Points inquiries should be directed to your market manager or submitted via your internal Sales Points Portal. For general MIS operational routing questions, email reporting@texasmobilepcs.com.",
   },
   {
     q: "How do I report technical errors or bugs on the portal?",

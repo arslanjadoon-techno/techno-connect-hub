@@ -30,7 +30,7 @@ const STATUS_TEXT: Record<AffirmTransaction["status"], string> = {
   CANCELLED: "Cancelled by a matching negative",
   NEGATIVE: "Negative, never counted",
   ZERO: "Zero, never counted",
-  UNMATCHED: "No commission row to add it to",
+  UNMATCHED: "No sales points row to add it to",
 };
 
 const money = (v: number | null | undefined) =>
@@ -105,7 +105,7 @@ export default function AffirmTransactionsDialog({
       ["status", "Status"],
       ["unmatchedReason", "Unmatched Reason"],
       ["pairRowNum", "Pair Row"],
-      ["affirmCommission", "Affirm Commission"],
+      ["affirmCommission", "Affirm Sales Points"],
     ];
     exportToExcel(
       shown.map((r) => Object.fromEntries(columns.map(([k]) => [k, r[k] ?? ""]))),
@@ -126,7 +126,7 @@ export default function AffirmTransactionsDialog({
           <DialogDescription>
             Current Affirm upload. A negative cancels the earliest positive of the same NTID and
             Financed Amount; each remaining positive pays $3 to the NTID + Market row. Unmatched
-            transactions (blank Market, or no commission row for that NTID + Market) get nothing.
+            transactions (blank Market, or no sales points row for that NTID + Market) get nothing.
           </DialogDescription>
         </DialogHeader>
 
@@ -138,7 +138,7 @@ export default function AffirmTransactionsDialog({
             </span>
           ))}
           <span className="rounded bg-primary/10 px-2 py-1 font-medium text-primary">
-            Affirm commission {money(commission)}
+            Affirm sales points {money(commission)}
           </span>
         </div>
 
@@ -179,7 +179,7 @@ export default function AffirmTransactionsDialog({
             <div className="flex items-center justify-center gap-2 p-6 text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin" />
               {/* Matching uses the live commission summary, which takes as long as Recalculate */}
-              Checking every transaction against the commission summary, this takes about a
+              Checking every transaction against the sales points summary, this takes about a
               minute...
             </div>
           ) : (

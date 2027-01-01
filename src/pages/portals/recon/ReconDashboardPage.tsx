@@ -17,10 +17,10 @@ type View = "owner" | "store" | "items";
 
 const ALL = "all";
 const dashboardCache = new Map<string, ReconDashboard>();
-const TYPE_LABELS: Record<string, string> = { envelope: "Envelope", short: "Short", chargeback: "Chargeback", expense: "Expense", over: "Over", accCoverage: "Acc Coverage", otherAdjustment: "Other Adjustment", smallBalance: "Small balance" };
+const TYPE_LABELS: Record<string, string> = { envelope: "Envelope", short: "Short", chargeback: "Retractors", expense: "Expense", over: "Over", accCoverage: "Acc Coverage", otherAdjustment: "Other Adjustment", smallBalance: "Small balance" };
 const BAR_COLORS = ["#d9534f", "#e8a33d", "#2b6cc4", "#17a2a2", "#7b5cf0", "#8a93a3", "#2f9e5b", "#c05621"];
 const CHANNELS: Record<Mode, [string, string][]> = { Cash: [["loomis", "Loomis"], ["twg", "TWG"], ["brinks", "Brinks"], ["superior", "Tidel/Superior"], ["envelope", "Envelope"]], Card: [["cardPoint", "CardPoint"], ["pioneer", "Pioneer"], ["clover", "Clover"]] };
-const STORE_COLUMNS: Record<Mode, [string, string][]> = { Cash: [["loomis", "Loomis"], ["twg", "TWG"], ["brinks", "Brinks"], ["superior", "Tidel / Superior"], ["envelope", "Envelope"], ["smallBalance", "Small Balance"], ["chargeback", "Chargeback"], ["expense", "Expense"], ["short", "Short"], ["over", "Over"]], Card: [["cardPoint", "CardPoint"], ["pioneer", "Pioneer"], ["clover", "Clover"], ["smallBalance", "Small Balance"], ["chargeback", "Chargeback"], ["expense", "Expense"], ["short", "Short"], ["over", "Over"]] };
+const STORE_COLUMNS: Record<Mode, [string, string][]> = { Cash: [["loomis", "Loomis"], ["twg", "TWG"], ["brinks", "Brinks"], ["superior", "Tidel / Superior"], ["envelope", "Envelope"], ["smallBalance", "Small Balance"], ["chargeback", "Retractors"], ["expense", "Expense"], ["short", "Short"], ["over", "Over"]], Card: [["cardPoint", "CardPoint"], ["pioneer", "Pioneer"], ["clover", "Clover"], ["smallBalance", "Small Balance"], ["chargeback", "Retractors"], ["expense", "Expense"], ["short", "Short"], ["over", "Over"]] };
 const BUCKETS: [string, number, number, string][] = [["0–7 days", 0, 7, "#2f9e5b"], ["8–30 days", 8, 30, "#e8a33d"], ["31–60 days", 31, 60, "#d9534f"], ["Over 60 days", 61, Infinity, "#9b2c2c"]];
 
 const apiDate = (date: Date) => `${date.getFullYear()}/${String(date.getMonth() + 1).padStart(2, "0")}/${String(date.getDate()).padStart(2, "0")}`;
