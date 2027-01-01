@@ -100,7 +100,7 @@ type Item = { title: string; url: string; icon: any; children?: SubItem[] };
 type Group = { title: string; icon: any; items: Item[] };
 
 const topItems: Item[] = [
-  // { title: "AI Chat", url: "/ai-chat", icon: Sparkles }, Disabled for now, as the AI Chat portal is not yet implemented.
+  { title: "AI Chat", url: "/ai-chat", icon: Sparkles },
   { title: "Team Chat", url: "/chat", icon: MessagesSquare },
 ];
 
