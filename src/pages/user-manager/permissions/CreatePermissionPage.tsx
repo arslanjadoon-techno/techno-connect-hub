@@ -20,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { PermissionCatalogSkeleton } from "../UserManagerSkeletons";
 import {
   Select,
   SelectContent,
@@ -274,10 +275,7 @@ export default function CreatePermissionPage() {
           <CardContent className="p-0">
             <div className="divide-y divide-border/60 max-h-[640px] overflow-y-auto">
               {loadingPermissions ? (
-                <div className="p-12 text-center text-xs text-muted-foreground space-y-2">
-                  <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
-                  <p>Loading permissions from server...</p>
-                </div>
+                <PermissionCatalogSkeleton rows={6} />
               ) : filteredPermissions.length === 0 ? (
                 <div className="p-10 text-center space-y-3">
                   <AlertCircle className="h-8 w-8 mx-auto text-muted-foreground/50" />

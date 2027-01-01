@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import { Loader2, Search, XCircle, Eye } from "lucide-react";
 import { storesService, statesService, marketsService, districtsService } from "@/services";
+import { UserManagerListSkeleton } from "./UserManagerSkeletons";
 
 interface Store {
   id: number;
@@ -482,12 +483,7 @@ export default function StoresPage() {
   }, [districtsForFilter, mainDistrictSearch]);
 
   if (loading && stores.length === 0 && !debouncedSearch) {
-    return (
-      <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading Stores Management Portal...</p>
-      </div>
-    );
+    return <UserManagerListSkeleton filterCount={3} columnsCount={7} showViewAction />;
   }
 
   return (

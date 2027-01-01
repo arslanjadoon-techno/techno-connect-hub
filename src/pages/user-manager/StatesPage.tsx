@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { Loader2, Search, X } from "lucide-react";
 import { statesService, usersService } from "@/services";
+import { UserManagerListSkeleton } from "./UserManagerSkeletons";
 
 interface StateAssignedUser {
   id: number;
@@ -216,12 +217,7 @@ export default function StatesPage() {
   };
 
   if (loading && states.length === 0 && !debouncedSearch) {
-    return (
-      <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading States...</p>
-      </div>
-    );
+    return <UserManagerListSkeleton filterCount={0} columnsCount={4} />;
   }
 
   return (

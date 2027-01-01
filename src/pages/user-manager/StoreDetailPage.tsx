@@ -14,7 +14,6 @@ import {
   ExternalLink,
   Globe,
   KeyRound,
-  Loader2,
   Mail,
   MapPin,
   Navigation,
@@ -25,6 +24,7 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { StoreDetailSkeleton } from "./UserManagerSkeletons";
 
 export default function StoreDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -84,12 +84,7 @@ export default function StoreDetailPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-[60vh] w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2 className="h-9 w-9 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading Store Details...</p>
-      </div>
-    );
+    return <StoreDetailSkeleton />;
   }
 
   if (!store) {

@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Search, ChevronLeft, ChevronRight, Loader2, X } from "lucide-react";
 
 export interface Column<T> {
@@ -375,17 +376,27 @@ export function DataTable<T>({
           </TableHeader>
           <TableBody>
             {isLoading && rows.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={Math.max(1, columns.length)}
-                  className="h-32 text-center text-muted-foreground"
-                >
-                  <div className="flex items-center justify-center gap-2">
-                    <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                    <span>Loading data...</span>
-                  </div>
-                </TableCell>
-              </TableRow>
+              Array.from({ length: Math.min(pageSize || 6, 6) }).map((_, rowIdx) => (
+                <TableRow key={`skeleton-row-${rowIdx}`} className="hover:bg-transparent">
+                  {columns.map((c, colIdx) => (
+                    <TableCell key={c.key} className={c.className}>
+                      <Skeleton
+                        className={cn(
+                          "h-4",
+                          colIdx === 0
+                            ? "w-28"
+                            : colIdx === columns.length - 1
+                              ? "w-16 ml-auto"
+                              : colIdx % 2 === 0
+                                ? "w-24"
+                                : "w-32",
+                          "max-w-full",
+                        )}
+                      />
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
             ) : tableDataSlice.length === 0 ? (
               <TableRow>
                 <TableCell

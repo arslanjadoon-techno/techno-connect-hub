@@ -13,7 +13,6 @@ import {
   CheckCircle2,
   Clock,
   Globe,
-  Loader2,
   Mail,
   MapPin,
   Phone,
@@ -22,6 +21,7 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { DistrictDetailSkeleton } from "./UserManagerSkeletons";
 
 export default function DistrictDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -74,12 +74,7 @@ export default function DistrictDetailPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-[60vh] w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2 className="h-9 w-9 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading District Details...</p>
-      </div>
-    );
+    return <DistrictDetailSkeleton />;
   }
 
   if (!district) {

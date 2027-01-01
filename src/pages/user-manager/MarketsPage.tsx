@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Eye, Loader2, Search, X, XCircle } from "lucide-react";
 import { marketsService, statesService, usersService } from "@/services";
 import type { Market } from "@/lib/api/client";
+import { UserManagerListSkeleton } from "./UserManagerSkeletons";
 
 interface State {
   id: number;
@@ -254,12 +255,7 @@ export default function MarketsPage() {
   }, [states, mainStateSearch]);
 
   if (loading && markets.length === 0) {
-    return (
-      <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading Markets Management Portal...</p>
-      </div>
-    );
+    return <UserManagerListSkeleton filterCount={1} columnsCount={4} showViewAction />;
   }
 
   return (

@@ -21,6 +21,11 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
+  AssignPermissionsListSkeleton,
+  PermissionDropdownSkeleton,
+  UserDropdownSkeleton,
+} from "../UserManagerSkeletons";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -709,10 +714,7 @@ export default function AssignPermissionsPage() {
                   </div>
 
                   {isSearchingUsers && filteredUsers.length === 0 ? (
-                    <div className="p-4 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
-                      Searching employees across database...
-                    </div>
+                    <UserDropdownSkeleton rows={4} />
                   ) : filteredUsers.length === 0 ? (
                     <div className="p-4 text-center text-xs text-muted-foreground">
                       No matching users found for &quot;{userSearchQuery}&quot;
@@ -830,10 +832,7 @@ export default function AssignPermissionsPage() {
                     {isAssignPermDropdownOpen && (
                       <div className="absolute z-50 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-border bg-popover text-popover-foreground shadow-lg text-xs divide-y divide-border/50">
                         {loadingAvailablePermissions ? (
-                          <div className="p-4 text-center text-muted-foreground flex items-center justify-center gap-2">
-                            <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                            <span>Loading system permissions...</span>
-                          </div>
+                          <PermissionDropdownSkeleton rows={4} />
                         ) : filteredAvailablePermissions.length === 0 ? (
                           <div className="p-3 text-center text-muted-foreground">
                             No permissions match &quot;{assignPermSearch}&quot;
@@ -1049,10 +1048,7 @@ export default function AssignPermissionsPage() {
             <CardContent className="p-0">
               <div className="divide-y divide-border/60">
                 {loadingUserPerms ? (
-                  <div className="p-12 text-center text-xs text-muted-foreground space-y-2">
-                    <Loader2 className="h-6 w-6 animate-spin mx-auto text-primary" />
-                    <p>Loading permissions for {selectedUser.fullName}...</p>
-                  </div>
+                  <AssignPermissionsListSkeleton rows={6} />
                 ) : filteredPermissions.length === 0 ? (
                   <div className="p-10 text-center space-y-2">
                     <Shield className="h-8 w-8 mx-auto text-muted-foreground/50" />

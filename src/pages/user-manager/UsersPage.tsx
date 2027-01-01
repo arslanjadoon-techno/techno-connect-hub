@@ -42,6 +42,7 @@ import {
   Download,
 } from "lucide-react";
 import { getUserAvatarColor } from "./user-colors";
+import { PortalPermissionsSkeleton, UserManagerListSkeleton } from "./UserManagerSkeletons";
 
 // ==========================================
 // HELPERS
@@ -372,10 +373,13 @@ function UsersPage() {
 
   if (loading && users.length === 0) {
     return (
-      <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading Identity & Access Portal...</p>
-      </div>
+      <UserManagerListSkeleton
+        filterCount={1}
+        columnsCount={5}
+        showExportButton
+        showAvatarColumn
+        showSwitchColumn
+      />
     );
   }
 
@@ -1775,10 +1779,7 @@ export function UserForm({
 
         <div className="p-3 bg-white dark:bg-zinc-950 divide-y divide-zinc-100 dark:divide-zinc-900">
           {loadingInitialModalData && portalsMasterList.length === 0 ? (
-            <div className="py-6 flex items-center justify-center gap-2 text-xs text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin text-primary" /> Loading portal
-              permissions...
-            </div>
+            <PortalPermissionsSkeleton rows={4} />
           ) : (
             portalsMasterList.map((p) => {
               const isEnabled = portalConfig[p.name]?.enabled ?? false;

@@ -12,7 +12,6 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Loader2,
   Mail,
   MapPin,
   Phone,
@@ -21,6 +20,7 @@ import {
   User,
   Users,
 } from "lucide-react";
+import { MarketDetailSkeleton } from "./UserManagerSkeletons";
 
 interface StoreItem {
   id: number;
@@ -97,12 +97,7 @@ export default function MarketDetailPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-[60vh] w-full flex-col items-center justify-center gap-3 text-muted-foreground">
-        <Loader2 className="h-9 w-9 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading Market Details...</p>
-      </div>
-    );
+    return <MarketDetailSkeleton />;
   }
 
   if (!market) {

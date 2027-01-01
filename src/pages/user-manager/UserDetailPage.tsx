@@ -40,6 +40,7 @@ import {
   UserCog,
 } from "lucide-react";
 import { getUserAvatarColor } from "./user-colors";
+import { UserDetailSkeleton, UserEditorSkeleton } from "./UserManagerSkeletons";
 import { UserForm } from "./UsersPage";
 
 function Section({ icon: Icon, title, children, empty }: any) {
@@ -226,12 +227,7 @@ export default function UserDetailPage() {
   };
 
   if (loading) {
-    return (
-      <div className="flex h-[60vh] flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm">Loading user details...</p>
-      </div>
-    );
+    return <UserDetailSkeleton />;
   }
   if (!user) {
     return <div className="py-20 text-center text-muted-foreground">User not found.</div>;
@@ -378,9 +374,7 @@ export default function UserDetailPage() {
           </CardHeader>
           <CardContent>
             {portalsMasterList.length === 0 ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="h-4 w-4 animate-spin" /> Loading editor...
-              </div>
+              <UserEditorSkeleton />
             ) : (
               <UserForm
                 initial={formInitial}

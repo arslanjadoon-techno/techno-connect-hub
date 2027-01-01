@@ -13,6 +13,7 @@ import {
 import { toast } from "sonner";
 import { Loader2, Search, XCircle } from "lucide-react";
 import { ExternalTeamApi, MarketsApi } from "@/lib/api/client";
+import { UserManagerListSkeleton } from "@/pages/user-manager/UserManagerSkeletons";
 
 interface ExternalVendor {
   id: number;
@@ -200,12 +201,7 @@ export default function ExternalPage() {
   }, [markets, mainMarketSearch]);
 
   if (loading && vendors.length === 0) {
-    return (
-      <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading External Vendor Network...</p>
-      </div>
-    );
+    return <UserManagerListSkeleton filterCount={1} columnsCount={5} />;
   }
 
   return (

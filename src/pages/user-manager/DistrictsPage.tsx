@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { Eye, Loader2, Search, X, XCircle } from "lucide-react";
 import type { District, Market } from "@/lib/api/client";
 import { districtsService, statesService, marketsService, usersService } from "@/services";
+import { UserManagerListSkeleton } from "./UserManagerSkeletons";
 
 interface State {
   id: number;
@@ -309,12 +310,7 @@ export default function DistrictsPage() {
   }, [markets, marketFilterSearch]);
 
   if (loading && districts.length === 0) {
-    return (
-      <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-2 text-muted-foreground">
-        <Loader2 className="h-8 w-8 animate-spin text-primary" />
-        <p className="text-sm font-medium">Loading Districts...</p>
-      </div>
-    );
+    return <UserManagerListSkeleton filterCount={2} columnsCount={5} showViewAction />;
   }
 
   return (
