@@ -100,7 +100,7 @@ type Item = { title: string; url: string; icon: any; children?: SubItem[] };
 type Group = { title: string; icon: any; items: Item[] };
 
 const topItems: Item[] = [
-  { title: "AI Chat", url: "/ai-chat", icon: Sparkles },
+  // { title: "AI Chat", url: "/ai-chat", icon: Sparkles }, Disabled for now, as the AI Chat portal is not yet implemented.
   { title: "Team Chat", url: "/chat", icon: MessagesSquare },
 ];
 
@@ -1108,11 +1108,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.3.0" className="text-[10px]">
-              v3.3.0
+            <span title="Version 3.3.1" className="text-[10px]">
+              v3.3.1
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.3.0</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.3.1</span>
           )}
         </div>
       </SidebarFooter>
