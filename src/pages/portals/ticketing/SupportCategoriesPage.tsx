@@ -247,21 +247,6 @@ export default function SupportCategoriesPage() {
         ),
       },
       {
-        key: "departmentEmail",
-        header: "Department Email",
-        searchValue: (c) => c.departmentEmail,
-        accessor: (c) => (
-          <a
-            href={`mailto:${c.departmentEmail}`}
-            onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-primary transition-colors hover:underline"
-          >
-            <Mail className="h-3.5 w-3.5 text-muted-foreground" />
-            {c.departmentEmail}
-          </a>
-        ),
-      },
-      {
         key: "actions",
         header: <span className="text-right block w-full pr-2">Actions</span>,
         accessor: (c) => (
@@ -322,7 +307,7 @@ export default function SupportCategoriesPage() {
         rows={categories}
         columns={columns}
         rowKey={(c) => c.id}
-        searchPlaceholder="Search categories by name, department, or email..."
+        searchPlaceholder="Search categories by name or department..."
         emptyMessage={
           <div className="py-12 text-center text-muted-foreground">
             <FolderKanban className="mx-auto h-10 w-10 text-muted-foreground/40 mb-2" />

@@ -929,18 +929,6 @@ export default function ReportRequestsPage() {
               <div className="space-y-3.5 text-xs">
                 <div className="flex items-center gap-3">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-blue-600 border border-blue-100 dark:bg-blue-950/60 dark:text-blue-400 dark:border-blue-900 shrink-0">
-                    <Mail className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[11px] text-muted-foreground">Email</div>
-                    <div className="font-medium text-blue-700 dark:text-blue-300 break-all">
-                      {item.requesterEmail || "—"}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-blue-600 border border-blue-100 dark:bg-blue-950/60 dark:text-blue-400 dark:border-blue-900 shrink-0">
                     <Phone className="h-3.5 w-3.5" />
                   </div>
                   <div className="min-w-0">
@@ -1011,18 +999,6 @@ export default function ReportRequestsPage() {
               </div>
 
               <div className="space-y-3.5 text-xs">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-emerald-600 border border-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-900 shrink-0">
-                    <Mail className="h-3.5 w-3.5" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="text-[11px] text-muted-foreground">Email</div>
-                    <div className="font-medium text-foreground break-all">
-                      {showPreparedBy ? item.preparedByEmail || "-" : "-"}
-                    </div>
-                  </div>
-                </div>
-
                 <div className="flex items-center gap-3">
                   <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/90 text-emerald-600 border border-emerald-100 dark:bg-emerald-950/60 dark:text-emerald-400 dark:border-emerald-900 shrink-0">
                     <Phone className="h-3.5 w-3.5" />

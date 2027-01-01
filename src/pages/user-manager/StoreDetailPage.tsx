@@ -278,23 +278,6 @@ export default function StoreDetailPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                 <div className="rounded-lg border border-border/40 bg-muted/20 p-3.5 space-y-1">
                   <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
-                    <Mail className="h-3.5 w-3.5 text-muted-foreground" /> Email Contact:
-                  </span>
-                  {store.email ? (
-                    <a
-                      href={`mailto:${store.email}`}
-                      className="text-xs font-medium text-primary hover:underline truncate block"
-                      title={store.email}
-                    >
-                      {store.email}
-                    </a>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">—</p>
-                  )}
-                </div>
-
-                <div className="rounded-lg border border-border/40 bg-muted/20 p-3.5 space-y-1">
-                  <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5">
                     <Phone className="h-3.5 w-3.5 text-muted-foreground" /> Phone Number:
                   </span>
                   {store.phone ? (
@@ -354,7 +337,6 @@ export default function StoreDetailPage() {
                       </div>
                       <div className="min-w-0">
                         <p className="text-xs font-semibold text-foreground truncate">{u.name}</p>
-                        <p className="text-[11px] text-muted-foreground truncate">{u.email}</p>
                         {u.phone && (
                           <p className="text-[11px] font-mono text-zinc-500 truncate">{u.phone}</p>
                         )}
@@ -392,11 +374,6 @@ export default function StoreDetailPage() {
                   <p className="font-medium text-foreground">
                     Manager: <span className="font-semibold">{stateManagerName}</span>
                   </p>
-                  {stateManagerEmail !== "—" && (
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      {stateManagerEmail}
-                    </p>
-                  )}
                   {stateManagerPhone !== "—" && (
                     <p className="text-[11px] font-mono text-muted-foreground">
                       {stateManagerPhone}
@@ -419,11 +396,6 @@ export default function StoreDetailPage() {
                   <p className="font-medium text-foreground">
                     Manager: <span className="font-semibold">{marketManagerName}</span>
                   </p>
-                  {marketManagerEmail !== "—" && (
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      {marketManagerEmail}
-                    </p>
-                  )}
                   {marketManagerPhone !== "—" && (
                     <p className="text-[11px] font-mono text-muted-foreground">
                       {marketManagerPhone}
@@ -446,11 +418,6 @@ export default function StoreDetailPage() {
                   <p className="font-medium text-foreground">
                     Manager: <span className="font-semibold">{districtManagerName}</span>
                   </p>
-                  {districtManagerEmail !== "—" && (
-                    <p className="text-[11px] text-muted-foreground truncate">
-                      {districtManagerEmail}
-                    </p>
-                  )}
                   {districtManagerPhone !== "—" && (
                     <p className="text-[11px] font-mono text-muted-foreground">
                       {districtManagerPhone}

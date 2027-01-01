@@ -154,9 +154,8 @@ const PersonRow = ({
       <AvatarFallback>{getBuddyName(member).charAt(0)}</AvatarFallback>
     </Avatar>
     <div className="min-w-0 flex-1">
-      <p className="truncate text-sm font-semibold">{current ? "You" : getBuddyName(member)}</p>
       <div className="flex items-center gap-2">
-        <p className="truncate text-xs text-muted-foreground">{getBuddyEmail(member)}</p>
+        <p className="truncate text-sm font-semibold">{current ? "You" : getBuddyName(member)}</p>
         {isAdmin && (
           <span className="shrink-0 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
             {isOwner ? "Owner" : "Admin"}
@@ -263,15 +262,8 @@ export default function GroupActions({
 
     return groupMembers.filter((member) => {
       const name = String(getBuddyName(member) || "").toLowerCase();
-      const email = String(getBuddyEmail(member) || "").toLowerCase();
-      const id = String(getBuddySendId(member) || "").toLowerCase();
       const selfLabel = isSamePerson(member, currentUser) ? "you" : "";
-      return (
-        name.includes(query) ||
-        email.includes(query) ||
-        id.includes(query) ||
-        (selfLabel && selfLabel.includes(query))
-      );
+      return name.includes(query) || (selfLabel && selfLabel.includes(query));
     });
   }, [currentUser, groupMembers, isSamePerson, memberSearch]);
 
@@ -281,8 +273,7 @@ export default function GroupActions({
       if (isSamePerson(member, currentUser)) return false;
       if (!query) return true;
 
-      return [getBuddyName(member), getBuddyEmail(member), getBuddySendId(member)]
-        .some((value) => String(value || "").toLowerCase().includes(query));
+      return String(getBuddyName(member) || "").toLowerCase().includes(query);
     });
   }, [currentUser, groupMembers, isSamePerson, transferSearch]);
 
@@ -440,7 +431,7 @@ export default function GroupActions({
             <input
               type="search"
               aria-label="Search group members"
-              placeholder="Search members by name or email"
+              placeholder="Search members by name"
               value={memberSearch}
               onChange={(event) => setMemberSearch(event.target.value)}
               className="h-9 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -692,7 +683,6 @@ export default function GroupActions({
                 </Avatar>
                 <span>
                   <span className="block text-sm font-semibold">{getBuddyName(member)}</span>
-                  <span className="text-xs text-muted-foreground">{getBuddyEmail(member)}</span>
                 </span>
                 {transferMember && memberId(transferMember) === memberId(member) && (
                   <Check className="ml-auto h-4 w-4 text-primary" aria-label="Selected" />

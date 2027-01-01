@@ -138,13 +138,13 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
     title: "Sales Points",
     icon: DollarSign,
     items: [
-      { title: "Dashboard", url: "/commission/dashboard", icon: BarChart3 },
-      { title: "Sales Points", url: "/commission/my-commission", icon: DollarSign },
-      { title: "Daily Sales Points", url: "/commission/daily-commission", icon: CalendarDays },
-      { title: "Sales Points Filters", url: "/commission/structure", icon: FileSpreadsheet },
-      { title: "Privacy", url: "/commission/privacy", icon: LockKeyhole },
-      { title: "Support", url: "/commission/support", icon: Contact },
-      { title: "Houses", url: "/commission/houses", icon: Home },
+      { title: "Dashboard", url: "/sales-points/dashboard", icon: BarChart3 },
+      { title: "Sales Points", url: "/sales-points/my-sales-points", icon: DollarSign },
+      { title: "Daily Sales Points", url: "/sales-points/daily-sales-points", icon: CalendarDays },
+      { title: "Sales Points Filters", url: "/sales-points/structure", icon: FileSpreadsheet },
+      { title: "Privacy", url: "/sales-points/privacy", icon: LockKeyhole },
+      { title: "Support", url: "/sales-points/support", icon: Contact },
+      { title: "Houses", url: "/sales-points/houses", icon: Home },
     ],
   },
   leasing: {
@@ -545,7 +545,7 @@ function getCurrentPortalRole(user: any, pathname: string): string {
       .toLowerCase()
       .replace(/[\s_-]/g, "");
   const first = norm(pathname.split("/")[1] || "");
-  const currentPortal = first === "lease" ? "leasing" : first;
+  const currentPortal = first === "lease" ? "leasing" : first === "salespoints" ? "commission" : first;
 
   if (currentPortal && Array.isArray(user.portalAccess)) {
     const access = user.portalAccess.find((p: any) => {
@@ -874,7 +874,7 @@ export function AppSidebar() {
         return {
           ...master,
           items: master.items.filter(
-            (i) => i.url !== "/commission/my-commission" && i.url !== "/commission/houses",
+            (i) => i.url !== "/sales-points/my-sales-points" && i.url !== "/sales-points/houses",
           ),
         };
       }
@@ -882,9 +882,9 @@ export function AppSidebar() {
         ...master,
         items: master.items.filter(
           (i) =>
-            i.url !== "/commission/dashboard" &&
-            i.url !== "/commission/daily-commission" &&
-            i.url !== "/commission/structure",
+            i.url !== "/sales-points/dashboard" &&
+            i.url !== "/sales-points/daily-sales-points" &&
+            i.url !== "/sales-points/structure",
         ),
       };
     }

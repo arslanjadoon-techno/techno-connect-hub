@@ -49,7 +49,7 @@ export default function MySchedulePage() {
             My Schedule
           </h1>
           <p className="text-sm text-muted-foreground">
-            {[row?.employeeName, row?.ntid && `NTID ${row.ntid}`, row?.market].filter(Boolean).join(" · ")}
+            {[row?.employeeName, row?.market].filter(Boolean).join(" · ")}
           </p>
         </div>
         <PeriodPicker

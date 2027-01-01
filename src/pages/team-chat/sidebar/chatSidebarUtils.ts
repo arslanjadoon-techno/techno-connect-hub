@@ -82,7 +82,7 @@ export const getLastMessagePreview = (item: ChatItem, isGroup: boolean): string 
   // Groups and groups have no person to describe, so they show an empty-state line.
   if (!isDirectConversation(item, isGroup)) return "No messages yet";
 
-  return getAvailability(item)?.label || getBuddyEmail(item) || "Direct message";
+  return getAvailability(item)?.label || "Direct message";
 };
 
 export const getDeliveryState = (item: ChatItem): string => {

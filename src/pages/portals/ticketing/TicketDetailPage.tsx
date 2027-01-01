@@ -424,9 +424,8 @@ function TicketDetail() {
 
       {/* SECTION 1: TICKET CREATOR */}
       <Section title="TICKET CREATOR">
-        <FieldGrid cols={3}>
+        <FieldGrid cols={2}>
           <Field label="Name" value={creatorName} />
-          <Field label="Email" value={creatorEmail} />
           <Field label="Created At" value={fmtDateTime(ticket.createdAt)} />
         </FieldGrid>
       </Section>
@@ -519,7 +518,7 @@ function TicketDetail() {
 
       {/* SECTION 3: AGENT & ASSIGNMENT DETAILS */}
       <Section title="AGENT & ASSIGNMENT DETAILS">
-        <FieldGrid cols={4}>
+        <FieldGrid cols={currentTeamType === "External" ? 4 : 3}>
           <Field label="Assigned By" value={assignedByName} />
           <Field
             label="Assigned To (Solver)"
@@ -539,10 +538,9 @@ function TicketDetail() {
               </div>
             }
           />
-          <Field
-            label={currentTeamType === "External" ? "Vendor Phone" : "Email"}
-            value={solverContact}
-          />
+          {currentTeamType === "External" && (
+            <Field label="Vendor Phone" value={solverContact} />
+          )}
           <Field
             label="Assigned At"
             value={lastAssignment ? fmtDateTime(lastAssignment.at) : fmtDateTime(ticket.createdAt)}

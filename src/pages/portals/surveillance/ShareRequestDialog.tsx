@@ -192,7 +192,7 @@ export default function ShareRequestDialog({
                 >
                   <Search className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                   {selected.length === 0 ? (
-                    <span className="text-muted-foreground">Search by name or email...</span>
+                    <span className="text-muted-foreground">Search by name...</span>
                   ) : (
                     selected.map((person) => (
                       <Badge
@@ -258,9 +258,11 @@ export default function ShareRequestDialog({
                               <div className="truncate text-xs font-medium text-foreground">
                                 {candidate.fullName}
                               </div>
-                              <div className="truncate text-[11px] text-muted-foreground">
-                                {[candidate.email, candidate.department].filter(Boolean).join(" · ")}
-                              </div>
+                              {candidate.department && (
+                                <div className="truncate text-[11px] text-muted-foreground">
+                                  {candidate.department}
+                                </div>
+                              )}
                             </div>
                             {hasAccess ? (
                               <span className="shrink-0 text-[10px] font-medium text-muted-foreground">
@@ -316,12 +318,6 @@ export default function ShareRequestDialog({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-xs font-medium text-foreground">
                         {share.sharedWithName || "Unknown user"}
-                        {share.sharedWithEmail && (
-                          <span className="font-normal text-muted-foreground">
-                            {" "}
-                            · {share.sharedWithEmail}
-                          </span>
-                        )}
                       </div>
                       <div className="truncate text-[11px] text-muted-foreground">
                         Shared by {share.sharedByName || "—"} · {formatShortDateTime(share.sharedAt)}

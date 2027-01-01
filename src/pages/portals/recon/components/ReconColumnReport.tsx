@@ -15,7 +15,7 @@ export interface ReportRow {
   remarks: string;
 }
 
-const COLUMNS: [keyof ReportRow & string, string][] = [["salesDate", "Date"], ["storeCode", "Tech ID"], ["amount", "Amount"], ["type", "Type"], ["ntid", "NTID"], ["employee", "Employee"], ["moved", "Moved"], ["remarks", "Remarks"]];
+const COLUMNS: [keyof ReportRow & string, string][] = [["salesDate", "Date"], ["storeCode", "Tech ID"], ["amount", "Amount"], ["type", "Type"], ["employee", "Employee"], ["moved", "Moved"], ["remarks", "Remarks"]];
 
 function money(value: number): string {
   if (!value) return "-";

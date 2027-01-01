@@ -203,12 +203,9 @@ export default function ChatComposerPanel(props: Record<string, any>) {
     const query = normalizeMentionSearchValue(mentionQuery);
 
     return mentionCandidates
-      .filter(({ name, email, isSelf }) => {
+      .filter(({ name, isSelf }) => {
         if (isSelf) return false;
-        return (
-          normalizeMentionSearchValue(name).includes(query) ||
-          normalizeMentionSearchValue(email).includes(query)
-        );
+        return normalizeMentionSearchValue(name).includes(query);
       })
       .sort((first, second) => {
         const firstStartsWithQuery = normalizeMentionSearchValue(first.name).startsWith(query);
@@ -408,9 +405,9 @@ export default function ChatComposerPanel(props: Record<string, any>) {
                   }}
                 >
                   <span>{isAll ? "Everyone" : name}</span>
-                  <span className="ml-2 truncate text-xs text-muted-foreground">
-                    {isAll ? "@all" : getBuddyEmail(member)}
-                  </span>
+                  {isAll && (
+                    <span className="ml-2 truncate text-xs text-muted-foreground">@all</span>
+                  )}
                 </button>
               ))}
             </div>

@@ -540,7 +540,6 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       // Every column of the Detailed Overview, in the same order; amounts stay numbers so Excel can sum them
       const columns: { key: string; header: string; field: string }[] = [
         { key: "market", header: "Market", field: "market" },
-        { key: "ntid", header: "NTID", field: "ntid" },
         { key: "name", header: "Employee Name", field: "employee_Name" },
         { key: "eligible", header: "Eligible", field: "eligible" },
         { key: "commission", header: "Sales Points", field: "commission" },
@@ -697,7 +696,6 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   }, [userRows]);
 
   const summaryCols: Column<Row>[] = [
-    { key: "ntid", header: "NTID", accessor: (r) => r.ntid ?? "-", searchValue: (r) => r.ntid },
     { key: "market", header: "MARKET", accessor: (r) => r.market ?? "-" },
     {
       key: "name",
@@ -744,7 +742,6 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   ];
 
   const detailCols: Column<Row>[] = [
-    { key: "ntid", header: "NTID", accessor: (r) => r.ntid ?? "-", searchValue: (r) => r.ntid },
     { key: "market", header: "MARKET", accessor: (r) => r.market ?? "-" },
     {
       key: "name",
@@ -1424,9 +1421,6 @@ function UserCommissionDashboard({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-display text-xl font-bold">{displayName}</span>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-mono font-medium">
-                  {displayNtid}
-                </span>
               </div>
               <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-2 mt-0.5">
                 <span>

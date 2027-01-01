@@ -1757,10 +1757,7 @@ export default function HousingLeasingDetailedPage() {
               <div className="mb-1 text-xs font-semibold text-muted-foreground">Employee</div>
               {selectedEmployee ? (
                 <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                  <span>
-                    {selectedEmployee.fullName}{" "}
-                    <span className="text-muted-foreground">({selectedEmployee.email})</span>
-                  </span>
+                  <span>{selectedEmployee.fullName}</span>
                   <Button
                     size="icon"
                     variant="ghost"
@@ -1775,7 +1772,7 @@ export default function HousingLeasingDetailedPage() {
                   <Input
                     value={employeeQuery}
                     onChange={(e) => setEmployeeQuery(e.target.value)}
-                    placeholder="Search employee by name or email..."
+                    placeholder="Search employee by name..."
                     className="h-9"
                   />
                   {employeeQuery.trim() !== "" && (
@@ -1796,7 +1793,7 @@ export default function HousingLeasingDetailedPage() {
                               setEmployeeResults([]);
                             }}
                           >
-                            {u.fullName} <span className="text-muted-foreground">({u.email})</span>
+                            {u.fullName}
                           </button>
                         ))
                       )}
@@ -1870,7 +1867,6 @@ export default function HousingLeasingDetailedPage() {
                   <th className="px-3 py-2">Name</th>
                   <th className="px-3 py-2">Emp ID</th>
                   <th className="px-3 py-2">Phone Number</th>
-                  <th className="px-3 py-2">Personal Email</th>
                   <th className="px-3 py-2">POC</th>
                   <th className="px-3 py-2">Move In</th>
                   <th className="px-3 py-2">Move Out</th>
@@ -1893,7 +1889,6 @@ export default function HousingLeasingDetailedPage() {
                         </td>
                         <td className="px-3 py-2">{o.userId}</td>
                         <td className="px-3 py-2">{o.employeePhone?.trim() || "—"}</td>
-                        <td className="px-3 py-2">{o.employeePersonalEmail?.trim() || "—"}</td>
                         <td className="px-3 py-2">
                           {canWriteOccupants ? (
                             <Select

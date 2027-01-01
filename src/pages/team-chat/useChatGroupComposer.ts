@@ -312,7 +312,7 @@ export function useChatGroupComposer({
       managedUsers.filter((buddy) => {
         const search = groupSearch.trim().toLowerCase();
         if (!search) return true;
-        return `${getBuddyName(buddy)} ${getBuddyEmail(buddy)} ${getBuddySendId(buddy)}`
+        return String(getBuddyName(buddy) || "")
           .toLowerCase()
           .includes(search);
       }),

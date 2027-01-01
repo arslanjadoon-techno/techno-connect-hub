@@ -318,7 +318,6 @@ function UsersPage() {
         const mapped = mapBackendToFrontendUser(bu);
         return {
           fullName: mapped.fullName || "",
-          email: mapped.email || "",
           phone: mapped.phone === "—" ? "" : mapped.phone || "",
           department: mapped.department === "—" ? "" : mapped.department || "",
           manager: mapped.manager?.fullName || "Top-level",
@@ -327,18 +326,9 @@ function UsersPage() {
         };
       });
 
-      const columns = [
-        "fullName",
-        "email",
-        "phone",
-        "department",
-        "manager",
-        "userManager",
-        "status",
-      ];
+      const columns = ["fullName", "phone", "department", "manager", "userManager", "status"];
       const headerMap: Record<string, string> = {
         fullName: "Name",
-        email: "Email / NTID",
         phone: "Phone",
         department: "Department",
         manager: "Manager",
@@ -540,12 +530,6 @@ function UsersPage() {
                 </div>
               ),
               searchValue: (u) => `${u.fullName || ""} ${u.firstName || ""} ${u.lastName || ""}`,
-            },
-            {
-              key: "email",
-              header: "Email / NTID",
-              accessor: (u) => u.email || "—",
-              searchValue: (u) => u.email || "",
             },
             {
               key: "phone",
@@ -1528,7 +1512,6 @@ export function UserForm({
             {managerCandidates.map((manager: any) => (
               <SelectItem key={manager.id} value={String(manager.id)}>
                 {manager.fullName}
-                {manager.email ? ` (${manager.email})` : ""}
               </SelectItem>
             ))}
           </SelectContent>

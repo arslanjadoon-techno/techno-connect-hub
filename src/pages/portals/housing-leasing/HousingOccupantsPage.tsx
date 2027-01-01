@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -201,7 +201,6 @@ export default function HousingOccupantsPage() {
       filteredOccupants.map((o) => ({
         house: unitNameById.get(o.unitId) ?? `Unit ${o.unitId}`,
         name: o.employeeName ?? `User #${o.userId}`,
-        email: o.employeePersonalEmail ?? "",
         empId: o.userId,
         phone: o.employeePhone ?? "",
         poc: o.pointOfContactName ?? "—",
@@ -210,11 +209,10 @@ export default function HousingOccupantsPage() {
         status: o.status ?? (o.moveOutDate == null ? "Active" : "Moved Out"),
         remarks: o.remarks ?? "",
       })),
-      ["house", "name", "email", "empId", "phone", "poc", "moveIn", "moveOut", "status", "remarks"],
+      ["house", "name", "empId", "phone", "poc", "moveIn", "moveOut", "status", "remarks"],
       {
         house: "House",
         name: "Name",
-        email: "Personal Email",
         empId: "Emp ID",
         phone: "Phone Number",
         poc: "POC",
@@ -517,10 +515,7 @@ export default function HousingOccupantsPage() {
                 <div className="mb-1 text-xs font-semibold text-muted-foreground">Employee</div>
                 {selectedEmployee ? (
                   <div className="flex items-center justify-between rounded-md border px-3 py-2 text-sm">
-                    <span>
-                      {selectedEmployee.fullName}{" "}
-                      <span className="text-muted-foreground">({selectedEmployee.email})</span>
-                    </span>
+                    <span>{selectedEmployee.fullName}</span>
                     <Button
                       size="icon"
                       variant="ghost"
@@ -535,7 +530,7 @@ export default function HousingOccupantsPage() {
                     <Input
                       value={employeeQuery}
                       onChange={(e) => setEmployeeQuery(e.target.value)}
-                      placeholder="Search employee by name or email..."
+                      placeholder="Search employee by name..."
                       className="h-9"
                     />
                     {employeeQuery.trim() !== "" && (
@@ -556,7 +551,7 @@ export default function HousingOccupantsPage() {
                                 setEmployeeResults([]);
                               }}
                             >
-                              {u.fullName} <span className="text-muted-foreground">({u.email})</span>
+                              {u.fullName}
                             </button>
                           ))
                         )}
@@ -644,7 +639,6 @@ export default function HousingOccupantsPage() {
                     <th className="whitespace-nowrap px-3 py-2">House</th>
                     <th className="px-3 py-2">Name</th>
                     <th className="px-3 py-2">Emp ID</th>
-                    <th className="whitespace-nowrap px-3 py-2">Personal Email</th>
                     <th className="whitespace-nowrap px-3 py-2">Phone Number</th>
                     <th className="px-3 py-2">POC</th>
                     <th className="whitespace-nowrap px-3 py-2">Move In</th>
@@ -668,7 +662,6 @@ export default function HousingOccupantsPage() {
                             {o.employeeName ?? `User #${o.userId}`}
                           </td>
                           <td className="px-3 py-2">{o.userId}</td>
-                          <td className="px-3 py-2">{o.employeePersonalEmail?.trim() || "—"}</td>
                           <td className="whitespace-nowrap px-3 py-2">{o.employeePhone?.trim() || "—"}</td>
                           <td className="px-3 py-2">
                             <span className="text-sm">{o.pointOfContactName ?? ""}</span>
@@ -817,7 +810,6 @@ export default function HousingOccupantsPage() {
                 <div className="text-sm font-medium">
                   {editingOccupant.employeeName ?? `User #${editingOccupant.userId}`}
                 </div>
-                <div className="text-xs text-muted-foreground">{editingOccupant.employeeEmail}</div>
               </div>
               <div>
                 <div className="mb-1 text-xs font-semibold text-muted-foreground">

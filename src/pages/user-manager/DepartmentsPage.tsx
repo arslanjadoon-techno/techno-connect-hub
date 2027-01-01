@@ -209,12 +209,6 @@ export default function DepartmentsPage() {
               searchValue: (d) => d.name || "",
             },
             {
-              key: "email",
-              header: "Email",
-              accessor: (d) => <div className="py-2 text-muted-foreground">{d.email || "—"}</div>,
-              searchValue: (d) => d.email || "",
-            },
-            {
               key: "phone",
               header: "Phone",
               accessor: (d) => <div className="py-2 text-muted-foreground">{d.phone || "—"}</div>,
@@ -229,14 +223,6 @@ export default function DepartmentsPage() {
                 </div>
               ),
               searchValue: (d) => d.manager?.fullName || d.manager?.name || "",
-            },
-            {
-              key: "managerEmail",
-              header: "Manager Email",
-              accessor: (d) => (
-                <div className="py-2 text-xs text-muted-foreground">{d.manager?.email || "—"}</div>
-              ),
-              searchValue: (d) => d.manager?.email || "",
             },
             {
               key: "managerPhone",
@@ -458,14 +444,11 @@ function DepartmentForm({
                   Assigned
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-                {managerEmail ? (
-                  <span>{managerEmail}</span>
-                ) : (
-                  <span className="italic">No email</span>
-                )}
-                {managerPhone ? <span>• {managerPhone}</span> : null}
-              </div>
+              {managerPhone ? (
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                  <span>{managerPhone}</span>
+                </div>
+              ) : null}
             </div>
             <Button
               type="button"
@@ -492,7 +475,7 @@ function DepartmentForm({
                   setIsOpen(true);
                 }}
                 onFocus={() => setIsOpen(true)}
-                placeholder="Search user by name, email to assign as manager..."
+                placeholder="Search user by name to assign as manager..."
                 className="pl-9 pr-9"
               />
               {loadingUsers && (
@@ -515,10 +498,11 @@ function DepartmentForm({
                       className="flex flex-col px-3 py-2 text-xs hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors border-b last:border-b-0 border-border/40"
                     >
                       <span className="font-semibold">{user.fullName}</span>
-                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-                        {user.email && <span>{user.email}</span>}
-                        {user.phone && <span>• {user.phone}</span>}
-                      </div>
+                      {user.phone ? (
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                          <span>{user.phone}</span>
+                        </div>
+                      ) : null}
                     </div>
                   ))
                 )}
@@ -526,22 +510,6 @@ function DepartmentForm({
             )}
           </div>
         )}
-      </div>
-
-      {/* 5. Non-editable Manager Email */}
-      <div className="space-y-1.5">
-        <Label>
-          Manager Email{" "}
-          <span className="text-xs text-muted-foreground font-normal">(Auto-populated)</span>
-        </Label>
-        <Input
-          type="email"
-          value={managerEmail}
-          readOnly
-          tabIndex={-1}
-          placeholder="Auto-populated from manager selection"
-          className="bg-muted/50 text-muted-foreground cursor-not-allowed select-none"
-        />
       </div>
 
       {/* 6. Non-editable Manager Phone */}

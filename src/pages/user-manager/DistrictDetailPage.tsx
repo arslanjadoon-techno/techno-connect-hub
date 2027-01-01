@@ -293,23 +293,6 @@ export default function DistrictDetailPage() {
 
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 shrink-0">
-                    <Mail className="h-3.5 w-3.5 text-muted-foreground" /> Email Address:
-                  </span>
-                  {districtManagerEmail !== "—" ? (
-                    <a
-                      href={`mailto:${districtManagerEmail}`}
-                      className="text-xs font-medium text-primary hover:underline text-right truncate max-w-[200px]"
-                      title={districtManagerEmail}
-                    >
-                      {districtManagerEmail}
-                    </a>
-                  ) : (
-                    <span className="text-xs text-muted-foreground text-right">—</span>
-                  )}
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 shrink-0">
                     <Phone className="h-3.5 w-3.5 text-muted-foreground" /> Phone Number:
                   </span>
                   {districtManagerPhone !== "—" ? (
@@ -373,23 +356,6 @@ export default function DistrictDetailPage() {
                   <span className="text-xs font-semibold text-foreground text-right truncate">
                     {marketManagerName}
                   </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 shrink-0">
-                    <Mail className="h-3.5 w-3.5 text-muted-foreground" /> Email Address:
-                  </span>
-                  {marketManagerEmail !== "—" ? (
-                    <a
-                      href={`mailto:${marketManagerEmail}`}
-                      className="text-xs font-medium text-primary hover:underline text-right truncate max-w-[200px]"
-                      title={marketManagerEmail}
-                    >
-                      {marketManagerEmail}
-                    </a>
-                  ) : (
-                    <span className="text-xs text-muted-foreground text-right">—</span>
-                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
@@ -458,23 +424,6 @@ export default function DistrictDetailPage() {
                   <span className="text-xs font-semibold text-foreground text-right truncate">
                     {stateManagerName}
                   </span>
-                </div>
-
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-medium text-muted-foreground flex items-center gap-1.5 shrink-0">
-                    <Mail className="h-3.5 w-3.5 text-muted-foreground" /> Email Address:
-                  </span>
-                  {stateManagerEmail !== "—" ? (
-                    <a
-                      href={`mailto:${stateManagerEmail}`}
-                      className="text-xs font-medium text-primary hover:underline text-right truncate max-w-[200px]"
-                      title={stateManagerEmail}
-                    >
-                      {stateManagerEmail}
-                    </a>
-                  ) : (
-                    <span className="text-xs text-muted-foreground text-right">—</span>
-                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2">

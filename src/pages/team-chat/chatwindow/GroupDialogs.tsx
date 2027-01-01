@@ -870,11 +870,9 @@ export function AddMembersDialog({
     const query = search.trim().toLowerCase();
     if (!query) return members;
     return members.filter((buddy) =>
-      [getBuddyName(buddy), getBuddyEmail(buddy), getBuddySendId(buddy)].some((value) =>
-        String(value || "")
-          .toLowerCase()
-          .includes(query),
-      ),
+      String(getBuddyName(buddy) || "")
+        .toLowerCase()
+        .includes(query),
     );
   }, [members, search]);
 

@@ -774,7 +774,6 @@ export default function SettingsPage() {
           </div>
           <div className="flex-1 space-y-1">
             <div className="font-display text-lg font-semibold">{fullName || "Unnamed user"}</div>
-            <div className="text-sm text-muted-foreground">{email}</div>
             {canEditPersonalDetails && (
               <p className="text-xs text-muted-foreground">JPG or PNG. Max 2MB.</p>
             )}
@@ -792,17 +791,7 @@ export default function SettingsPage() {
               className={!canEditPersonalDetails ? readOnlyInputClass : undefined}
             />
           </div>
-          <div className="space-y-1.5">
-            <Label>Email / NTID</Label>
-            <Input
-              type={canEditPersonalDetails ? "email" : "text"}
-              value={canEditPersonalDetails ? email : email || "—"}
-              onChange={(e) => setEmail(e.target.value)}
-              readOnly={!canEditPersonalDetails}
-              className={!canEditPersonalDetails ? readOnlyInputClass : undefined}
-            />
-          </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 sm:col-span-2">
             <Label>Phone</Label>
             <Input
               value={canEditPersonalDetails ? (phone ?? "") : phone || "—"}

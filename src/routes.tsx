@@ -191,7 +191,7 @@ function CommissionAdminOnly({ children }: { children: ReactNode }) {
   } catch {
     /* ignore */
   }
-  if (!isAdmin) return <Navigate to="/commission/my-commission" replace />;
+  if (!isAdmin) return <Navigate to="/sales-points/my-sales-points" replace />;
   return <>{children}</>;
 }
 
@@ -500,9 +500,9 @@ export function AppRoutes() {
           }
         />
 
-        {/* ---------- Commission Portal ---------- */}
+        {/* ---------- Sales Points Portal ---------- */}
         <Route
-          path="/commission/dashboard"
+          path="/sales-points/dashboard"
           element={
             <PortalRouteGuard portalKey="commission">
               <CommissionAdminOnly>
@@ -512,7 +512,7 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/commission/my-commission"
+          path="/sales-points/my-sales-points"
           element={
             <PortalRouteGuard portalKey="commission">
               <CommissionPage key="legacy" />
@@ -520,7 +520,7 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/commission/daily-commission"
+          path="/sales-points/daily-sales-points"
           element={
             <PortalRouteGuard portalKey="commission">
               <CommissionAdminOnly>
@@ -530,7 +530,7 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/commission/structure"
+          path="/sales-points/structure"
           element={
             <PortalRouteGuard portalKey="commission">
               <CommissionAdminOnly>
@@ -540,7 +540,7 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/commission/privacy"
+          path="/sales-points/privacy"
           element={
             <PortalRouteGuard portalKey="commission">
               <Privacy />
@@ -548,7 +548,7 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/commission/support"
+          path="/sales-points/support"
           element={
             <PortalRouteGuard portalKey="commission">
               <Support />
@@ -556,14 +556,23 @@ export function AppRoutes() {
           }
         />
         <Route
-          path="/commission/houses"
+          path="/sales-points/houses"
           element={
             <PortalRouteGuard portalKey="commission">
               <HousesPage />
             </PortalRouteGuard>
           }
         />
-        <Route path="/commission/home" element={<Navigate to="/commission/houses" replace />} />
+        <Route path="/sales-points/home" element={<Navigate to="/sales-points/houses" replace />} />
+        {/* Legacy route redirects */}
+        <Route path="/commission/dashboard" element={<Navigate to="/sales-points/dashboard" replace />} />
+        <Route path="/commission/my-commission" element={<Navigate to="/sales-points/my-sales-points" replace />} />
+        <Route path="/commission/daily-commission" element={<Navigate to="/sales-points/daily-sales-points" replace />} />
+        <Route path="/commission/structure" element={<Navigate to="/sales-points/structure" replace />} />
+        <Route path="/commission/privacy" element={<Navigate to="/sales-points/privacy" replace />} />
+        <Route path="/commission/support" element={<Navigate to="/sales-points/support" replace />} />
+        <Route path="/commission/houses" element={<Navigate to="/sales-points/houses" replace />} />
+        <Route path="/commission/home" element={<Navigate to="/sales-points/houses" replace />} />
         {/* ---------- Ranker Portal ---------- */}
         <Route
           element={
@@ -1368,7 +1377,7 @@ export function AppRoutes() {
             </UserManagementOnly>
           }
         />
-        <Route path="/admin/houses" element={<Navigate to="/commission/houses" replace />} />
+        <Route path="/admin/houses" element={<Navigate to="/sales-points/houses" replace />} />
         <Route
           path="/admin/stores"
           element={

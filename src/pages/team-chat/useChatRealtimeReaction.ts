@@ -206,7 +206,7 @@ export function useChatRealtimeReaction({
         return;
 
       const actorName =
-        actor?.name || actor?.display_name || actor?.displayName || actor?.email || "Someone";
+        actor?.name || actor?.display_name || actor?.displayName || "Someone";
       const messagePreview = getMessageText(message);
       const reactionNotificationBody = messagePreview
         ? `Reacted ${reactionEmoji} to: ${messagePreview}`

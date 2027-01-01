@@ -876,9 +876,6 @@ export default function ChatWindow({
 
   const title = getChatTitle(selectedChat);
   const viewedUserName = viewedUser ? getBuddyName(viewedUser) : "Chat user";
-  const viewedUserEmail = viewedUser
-    ? viewedUser.authorEmail || viewedUser.author_email || getBuddyEmail(viewedUser)
-    : "";
   const viewedUserImage = getImageUrl(viewedUser);
   const selectedUserRecord = selectedChat?.raw || selectedChat;
   const viewedUserPresenceSource =
@@ -1056,7 +1053,6 @@ export default function ChatWindow({
               </Avatar>
             </button>
             <p className="mt-3 text-lg font-semibold">{viewedUserName}</p>
-            {viewedUserEmail && <p className="text-sm text-muted-foreground">{viewedUserEmail}</p>}
             <p className="mt-2 inline-flex items-center gap-2 text-sm">
               <span
                 aria-hidden="true"

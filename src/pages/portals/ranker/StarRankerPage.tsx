@@ -476,11 +476,6 @@ function NormalStarRow({ performer }: { performer: StarPerformer }) {
                 >
                   {performer.title}
                 </Badge>
-                {performer.ntid && (
-                  <span className="text-[11px] text-muted-foreground uppercase tracking-wide">
-                    ID: {performer.ntid}
-                  </span>
-                )}
               </div>
               <h4 className="text-base font-bold text-foreground">{performer.name}</h4>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground">

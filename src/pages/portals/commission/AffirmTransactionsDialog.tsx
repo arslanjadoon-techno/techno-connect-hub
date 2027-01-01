@@ -80,7 +80,6 @@ export default function AffirmTransactionsDialog({
       (r) =>
         (status === "all" || r.status === status) &&
         (!term ||
-          r.ntid.toUpperCase().includes(term) ||
           (r.market ?? "").toUpperCase().includes(term) ||
           (r.applicationNo ?? "").toUpperCase().includes(term)),
     );
@@ -93,7 +92,6 @@ export default function AffirmTransactionsDialog({
       ["normalizedMarket", "Normalized Market"],
       ["storeId", "StoreID"],
       ["storeName", "Store Name"],
-      ["ntid", "Emp ID"],
       ["invoiceNo", "Invoice #"],
       ["invoiceDate", "Invoice Date"],
       ["applicationNo", "Application No"],
@@ -158,7 +156,7 @@ export default function AffirmTransactionsDialog({
           </Select>
           <Input
             className="w-60"
-            placeholder="Search NTID, Market, Application No"
+            placeholder="Search Market, Application No"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -189,7 +187,6 @@ export default function AffirmTransactionsDialog({
                   {[
                     "Row",
                     "Market",
-                    "NTID",
                     "Invoice #",
                     "Invoice Date",
                     "Application No",
@@ -209,7 +206,6 @@ export default function AffirmTransactionsDialog({
                   <tr key={r.rowNum} className="border-t">
                     <td className="px-2 py-1">{r.rowNum}</td>
                     <td className="px-2 py-1">{r.market ?? ""}</td>
-                    <td className="px-2 py-1 font-mono">{r.ntid}</td>
                     <td className="px-2 py-1">{r.invoiceNo ?? ""}</td>
                     <td className="whitespace-nowrap px-2 py-1">{r.invoiceDate ?? ""}</td>
                     <td className="px-2 py-1">{r.applicationNo ?? ""}</td>
@@ -224,7 +220,7 @@ export default function AffirmTransactionsDialog({
                 ))}
                 {!shown.length && (
                   <tr>
-                    <td colSpan={10} className="p-4 text-center text-muted-foreground">
+                    <td colSpan={9} className="p-4 text-center text-muted-foreground">
                       {status === "UNMATCHED"
                         ? "No unmatched Affirm transactions."
                         : "No Affirm transactions."}

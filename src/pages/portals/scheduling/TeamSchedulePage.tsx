@@ -154,7 +154,7 @@ export default function TeamSchedulePage() {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             className="w-[260px] pl-9"
-            placeholder="Search NTID or name"
+            placeholder="Search name"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -169,8 +169,7 @@ export default function TeamSchedulePage() {
           <Table>
             <TableHeader>
               <TableRow className="bg-primary/10 hover:bg-primary/10">
-                <TableHead className="sticky left-0 z-10 min-w-[100px] bg-muted">NTID</TableHead>
-                <TableHead className="min-w-[170px]">Name</TableHead>
+                <TableHead className="sticky left-0 z-10 min-w-[170px] bg-muted">Name</TableHead>
                 {period.dates.map((d) => {
                   const h = formatDayHeader(d);
                   return (
@@ -186,7 +185,7 @@ export default function TeamSchedulePage() {
             <TableBody>
               {rows.length === 0 && !loading ? (
                 <TableRow>
-                  <TableCell colSpan={period.dates.length + 3} className="py-10 text-center text-muted-foreground">
+                  <TableCell colSpan={period.dates.length + 2} className="py-10 text-center text-muted-foreground">
                     No schedules found for this {period.mode}.
                   </TableCell>
                 </TableRow>
@@ -194,14 +193,13 @@ export default function TeamSchedulePage() {
                 rows.map((r, i) => (
                   <TableRow key={r.ntid}>
                     <TableCell className="sticky left-0 z-10 bg-background font-medium">
-                      <div>{r.ntid}</div>
+                      <div>{r.employeeName}</div>
                       {r.userId == null && (
                         <Badge variant="outline" className="mt-1 text-[10px] text-amber-600">
                           Not linked
                         </Badge>
                       )}
                     </TableCell>
-                    <TableCell>{r.employeeName}</TableCell>
                     {period.dates.map((d) => (
                       <TableCell key={d} className="px-2 py-2">
                         <ScheduleCell text={cellMaps[i]?.get(d)} />

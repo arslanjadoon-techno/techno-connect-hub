@@ -78,7 +78,6 @@ const RECON_VIEWS = {
       { key: "over", header: "Over", kind: "money" },
       { key: "netShortOver", header: "Net (Short)/Over", kind: "money" },
       { key: "checkTotal", header: "Check=0", kind: "money" },
-      { key: "email", header: "Email" },
       { key: "remarks", header: "Remarks" },
       { key: "loomisConnected", header: "Loomis Connected" },
       { key: "shortages", header: "Shortages" },

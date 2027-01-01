@@ -1569,7 +1569,6 @@ export default function SurveillanceDashboardPage() {
             </DialogTitle>
             <DialogDescription className="text-xs">
               {selectedAgentDetail?.department || "Surveillance & Loss Prevention"}
-              {selectedAgentDetail?.agentEmail ? ` · ${selectedAgentDetail.agentEmail}` : ""}
             </DialogDescription>
           </DialogHeader>
 

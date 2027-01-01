@@ -718,12 +718,6 @@ export default function StoresPage() {
                 searchValue: (s) => s.address,
               },
               {
-                key: "email",
-                header: "Email",
-                accessor: (s) => <div className="py-2 text-left text-xs">{s.email}</div>,
-                searchValue: (s) => s.email,
-              },
-              {
                 key: "phone",
                 header: "Phone",
                 accessor: (s) => (

@@ -147,22 +147,21 @@ export default function ReconAccessPage() {
             <Popover open={userPicker} onOpenChange={setUserPicker}>
               <PopoverTrigger asChild>
                 <Button variant="outline" role="combobox" className="h-9 w-80 justify-between font-normal">
-                  <span className="truncate">{user ? `${user.fullName} · ${user.email}` : "Select user"}</span>
+                  <span className="truncate">{user ? user.fullName : "Select user"}</span>
                   <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent className="w-80 p-0" align="start">
                 <Command filter={(value, q) => (value.toLowerCase().includes(q.toLowerCase()) ? 1 : 0)}>
-                  <CommandInput placeholder="Search name or email..." />
+                  <CommandInput placeholder="Search name..." />
                   <CommandList>
                     <CommandEmpty>No user found.</CommandEmpty>
                     <CommandGroup>
                       {users.map((u) => (
-                        <CommandItem key={u.id} value={`${u.fullName} ${u.email}`} onSelect={() => { setUserId(u.id); setUserPicker(false); }}>
+                        <CommandItem key={u.id} value={u.fullName} onSelect={() => { setUserId(u.id); setUserPicker(false); }}>
                           <Check className={cn("mr-2 h-4 w-4", u.id === userId ? "opacity-100" : "opacity-0")} />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm">{u.fullName}</p>
-                            <p className="truncate text-xs text-muted-foreground">{u.email}</p>
                           </div>
                           {u.isAdmin && <span className="ml-2 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">Admin</span>}
                         </CommandItem>

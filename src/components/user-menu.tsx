@@ -57,7 +57,7 @@ function detectPortalFromPath(pathname: string): string | null {
   const normPath = String(pathname || "").toLowerCase();
   const first = normPath.split("/")[1] || "";
 
-  if (first === "commission") return "commission";
+  if (first === "sales-points" || first === "commission") return "commission";
   if (first === "leasing" || first === "lease") return "leasing";
   if (first === "ranker") return "ranker";
   if (first === "ticketing") return "ticketing";
@@ -403,7 +403,6 @@ export function UserMenu() {
       <DropdownMenuContent side="bottom" align="end" className="w-56">
         <DropdownMenuLabel className="space-y-0.5">
           <div className="text-sm font-medium">{user.fullName}</div>
-          <div className="text-xs font-normal text-muted-foreground">{user.email}</div>
           <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 pt-0.5">
             {formattedRole}
           </div>

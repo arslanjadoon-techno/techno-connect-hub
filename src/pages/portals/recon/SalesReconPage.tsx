@@ -426,7 +426,7 @@ export default function SalesReconPage() {
     setExporting(true);
     try {
       const details = await exportDetails();
-      const detailNames: Record<string, string> = { column: "Column", salesDate: "Date", storeCode: "Tech ID", amount: "Amount", type: "Type / Category", ntid: "NTID", employee: "Employee", moved: "Moved", remarks: "Remarks" };
+      const detailNames: Record<string, string> = { column: "Column", salesDate: "Date", storeCode: "Tech ID", amount: "Amount", type: "Type / Category", employee: "Employee", moved: "Moved", remarks: "Remarks" };
       exportToExcel(exportRows, columns, names, { sheetName: `${mode} Recon`, fileName: `Sales_Recon_${mode}`, extraSheets: [{ name: "Adjustment Details", data: details, columns: Object.keys(detailNames), headerMap: detailNames }] });
     } finally {
       setExporting(false);
@@ -446,7 +446,7 @@ export default function SalesReconPage() {
   const adjCell = (r: ReconRow, field: string, className?: string) => {
     const adjustment = r.adj?.[field] ?? 0;
     const showAdj = !isManual(field);
-    const labels = !showAdj ? (splits[`${mode}#${r.key}`]?.[field]?.lines ?? []).filter((l) => num(l.amount)).map((l) => ({ name: field === "chargeback" ? l.ntid : field === "expense" ? adjustmentTypes.find((t) => String(t.id) === l.typeId)?.name ?? "" : "", amount: num(l.amount) })).filter((l) => l.name) : [];
+    const labels = !showAdj ? (splits[`${mode}#${r.key}`]?.[field]?.lines ?? []).filter((l) => num(l.amount)).map((l) => ({ name: field === "chargeback" ? (employees?.get(l.ntid.toLowerCase()) ?? (l.ntid ? "Employee" : "")) : field === "expense" ? adjustmentTypes.find((t) => String(t.id) === l.typeId)?.name ?? "" : "", amount: num(l.amount) })).filter((l) => l.name) : [];
     const manualNote = !showAdj && num(r.manual[field as ManualField]) ? (labels.length ? `${labels[0].name}${labels.length > 1 ? ` +${labels.length - 1}` : ""}` : "Manual") : "";
     const files = field === "envelope" ? (envelopes.get(r.key) ?? []).reduce((s, e) => s + attachmentKeys(e).length, 0) : 0;
     return (

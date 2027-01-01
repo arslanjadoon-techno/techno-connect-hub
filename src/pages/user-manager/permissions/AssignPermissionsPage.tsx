@@ -340,8 +340,7 @@ export default function AssignPermissionsPage() {
         const q = trimmed.toLowerCase();
         const fallback = users.filter((u) => {
           const name = u.fullName?.toLowerCase() || "";
-          const email = u.email?.toLowerCase() || "";
-          return name.includes(q) || email.includes(q);
+          return name.includes(q);
         });
         setSearchResults(fallback);
       } finally {
@@ -594,11 +593,13 @@ export default function AssignPermissionsPage() {
                         </Badge>
                       )}
                     </div>
-                    <p className="text-xs text-muted-foreground mt-0.5 truncate">
-                      {selectedUser.email}
-                      {selectedUser.department?.name && ` • ${selectedUser.department.name}`}
-                      {selectedUser.phone && ` • ${selectedUser.phone}`}
-                    </p>
+                    {(selectedUser.department?.name || selectedUser.phone) && (
+                      <p className="text-xs text-muted-foreground mt-0.5 truncate">
+                        {[selectedUser.department?.name, selectedUser.phone]
+                          .filter(Boolean)
+                          .join(" • ")}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -660,7 +661,7 @@ export default function AssignPermissionsPage() {
                   placeholder={
                     selectedUser
                       ? `${selectedUser.fullName} (Click to switch or type to search all)`
-                      : "Search user across database by name or email..."
+                      : "Search user across database by name..."
                   }
                   value={userSearchQuery}
                   onChange={(e) => {
@@ -741,10 +742,11 @@ export default function AssignPermissionsPage() {
                             </div>
                             <div className="truncate">
                               <p className="font-medium text-foreground truncate">{u.fullName}</p>
-                              <p className="text-[10px] text-muted-foreground truncate">
-                                {u.email}
-                                {u.department?.name && ` • ${u.department.name}`}
-                              </p>
+                              {u.department?.name && (
+                                <p className="text-[10px] text-muted-foreground truncate">
+                                  {u.department.name}
+                                </p>
+                              )}
                             </div>
                           </div>
 

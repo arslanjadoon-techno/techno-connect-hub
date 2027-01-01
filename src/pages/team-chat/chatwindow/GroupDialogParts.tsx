@@ -62,7 +62,6 @@ export function BuddyRow({ buddy, checked, onToggle }: BuddyRowProps) {
             </span>
           )}
         </div>
-        <p className="truncate text-xs text-muted-foreground">{getBuddyEmail(buddy)}</p>
       </div>
       {checked && (
         <svg className="h-5 w-5 shrink-0 text-primary" viewBox="0 0 24 24" fill="currentColor">

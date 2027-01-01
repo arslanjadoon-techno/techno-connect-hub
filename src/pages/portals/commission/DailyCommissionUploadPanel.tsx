@@ -45,7 +45,7 @@ const UPLOADS: { type: CommissionUploadType; title: string; accept: string; shee
     title: "Write-Ups Retractors",
     accept: ".xlsx",
     sheet:
-      "'Write-Ups Chargebacks' sheet: Date, NTID, Employee Name, Market, Amount. Enter each retractor as a positive amount; it is deducted from Final Sales Points. Matched by NTID, Market may be blank. Replaces all old Write-Ups data",
+      "'Write-Ups Retractors' sheet: Date, NTID, Employee Name, Market, Amount. Enter each retractor as a positive amount; it is deducted from Final Sales Points. Matched by NTID, Market may be blank. Replaces all old Write-Ups data",
   },
   {
     type: "other_spiff",

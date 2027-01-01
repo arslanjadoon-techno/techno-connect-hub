@@ -242,7 +242,7 @@ export function ForwardMessageDialog({
     if (String(id || "") === String(selectedId || "")) return false;
     const query = search.trim().toLowerCase();
     if (!query) return true;
-    return `${getBuddyName(chat)} ${getGroupName(chat)} ${getBuddyEmail(chat)}`
+    return `${getBuddyName(chat)} ${getGroupName(chat)}`
       .toLowerCase()
       .includes(query);
   });
@@ -316,9 +316,9 @@ export function ForwardMessageDialog({
                   </Avatar>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold">{title}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {group ? "Group" : getBuddyEmail(chat)}
-                    </span>
+                    {group && (
+                      <span className="block truncate text-xs text-muted-foreground">Group</span>
+                    )}
                   </span>
                   <span
                     aria-hidden="true"

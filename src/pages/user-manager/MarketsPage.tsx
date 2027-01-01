@@ -376,18 +376,6 @@ export default function MarketsPage() {
                 searchValue: (m) => m.assignedUsers?.[0]?.name || m.manager || "",
               },
               {
-                key: "email",
-                header: "Email",
-                accessor: (m) => {
-                  const assigned = m.assignedUsers?.[0];
-                  const mgrEmail = assigned?.email || m.email || "—";
-                  return (
-                    <div className="py-2 text-left text-xs text-muted-foreground">{mgrEmail}</div>
-                  );
-                },
-                searchValue: (m) => m.assignedUsers?.[0]?.email || m.email || "",
-              },
-              {
                 key: "phone",
                 header: "Phone",
                 accessor: (m) => {
@@ -633,10 +621,11 @@ function MarketForm({ initial, states, isSaving, onSave }: MarketFormProps) {
                   Assigned
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-                {email ? <span>{email}</span> : <span className="italic">No email</span>}
-                {phone ? <span>• {phone}</span> : null}
-              </div>
+              {phone ? (
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                  <span>{phone}</span>
+                </div>
+              ) : null}
             </div>
             <Button
               type="button"
@@ -663,7 +652,7 @@ function MarketForm({ initial, states, isSaving, onSave }: MarketFormProps) {
                   setIsOpen(true);
                 }}
                 onFocus={() => setIsOpen(true)}
-                placeholder="Search user by name, email to assign as manager..."
+                placeholder="Search user by name to assign as manager..."
                 className="pl-9 pr-9"
               />
               {loadingUsers && (
@@ -686,10 +675,11 @@ function MarketForm({ initial, states, isSaving, onSave }: MarketFormProps) {
                       className="flex flex-col px-3 py-2 text-xs hover:bg-accent hover:text-accent-foreground cursor-pointer transition-colors border-b last:border-b-0 border-border/40"
                     >
                       <span className="font-semibold">{user.fullName}</span>
-                      <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
-                        {user.email && <span>{user.email}</span>}
-                        {user.phone && <span>• {user.phone}</span>}
-                      </div>
+                      {user.phone ? (
+                        <div className="flex items-center gap-2 text-[11px] text-muted-foreground mt-0.5">
+                          <span>{user.phone}</span>
+                        </div>
+                      ) : null}
                     </div>
                   ))
                 )}
@@ -697,21 +687,6 @@ function MarketForm({ initial, states, isSaving, onSave }: MarketFormProps) {
             )}
           </div>
         )}
-      </div>
-
-      {/* 4. Email */}
-      <div className="space-y-1.5">
-        <Label>
-          Email <span className="text-xs text-muted-foreground font-normal">(Auto-populated)</span>
-        </Label>
-        <Input
-          type="email"
-          value={email}
-          readOnly
-          tabIndex={-1}
-          placeholder="Auto-populated from manager selection"
-          className="bg-muted/50 text-muted-foreground cursor-not-allowed select-none"
-        />
       </div>
 
       {/* 5. Phone */}

@@ -123,14 +123,6 @@ export default function SurveillanceAgentsPage() {
         ),
       },
       {
-        key: "email",
-        header: "Email",
-        searchValue: (a) => a.email,
-        accessor: (a) => (
-          <span className="text-sm text-foreground whitespace-nowrap">{a.email}</span>
-        ),
-      },
-      {
         key: "phone",
         header: "Phone",
         searchValue: (a) => a.phone,
@@ -282,7 +274,7 @@ export default function SurveillanceAgentsPage() {
         rows={filteredAgents}
         columns={columns}
         rowKey={(a) => a.id}
-        searchPlaceholder="Search by Agent Name, Email, Phone, or Status..."
+        searchPlaceholder="Search by Agent Name, Phone, or Status..."
       />
     </div>
   );

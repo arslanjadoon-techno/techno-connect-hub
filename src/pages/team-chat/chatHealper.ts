@@ -126,12 +126,12 @@ export const getBuddyName = (buddy: ChatRecord | null | undefined): string => {
     return (
       text &&
       text.toLowerCase() !== "chat user" &&
+      !text.includes("@") &&
       !/^\d+$/.test(text) &&
       !/^[0-9a-f-]{30,}$/i.test(text)
     );
   });
-  const fallback = String(getBuddyEmail(buddy) || "").trim();
-  return name ? String(name) : fallback && !/^\d+$/.test(fallback) ? fallback : "Chat User";
+  return name ? String(name) : "Chat User";
 };
 
 const normalizeAssetUrl = (value: unknown): string => {

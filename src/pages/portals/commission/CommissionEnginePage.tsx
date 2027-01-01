@@ -453,7 +453,7 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
       (e) =>
         (market === "__all" || e.market === market) &&
         (eligible === "__all" || (e.eligible ?? "").toLowerCase() === eligible) &&
-        (!term || `${e.market} ${e.ntid} ${e.employeeName ?? ""}`.toLowerCase().includes(term)),
+        (!term || `${e.market} ${e.employeeName ?? ""}`.toLowerCase().includes(term)),
     );
   }, [run, search, market, eligible]);
 
@@ -499,7 +499,6 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
     const data = rows.map((e) => {
       const row: Record<string, unknown> = {
         market: e.market,
-        ntid: e.ntid,
         name: e.employeeName ?? "",
         eligible: e.eligible ?? "",
         retention: e.retention95 ?? "",
@@ -513,7 +512,6 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
     });
     const columns = [
       "market",
-      "ntid",
       "name",
       "eligible",
       "retention",
@@ -525,7 +523,6 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
     ];
     const headers: Record<string, string> = {
       market: "MARKET",
-      ntid: "NTID",
       name: "EMPLOYEE NAME",
       eligible: "Eligible",
       retention: "95 Day Retention",
@@ -573,7 +570,7 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <Input
-            placeholder="Search market, NTID or name"
+            placeholder="Search market or name"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -621,7 +618,6 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
             <TableHeader>
               <TableRow>
                 <TableHead>Market</TableHead>
-                <TableHead>NTID</TableHead>
                 <TableHead>Name</TableHead>
                 <TableHead>Eligible</TableHead>
                 <TableHead className="text-right">95D Ret.</TableHead>
@@ -639,7 +635,6 @@ function ResultsTab({ run, planName }: { run: CeRunResult | null; planName: stri
               {pageRows.map((e) => (
                 <TableRow key={`${e.market}|${e.ntid}`}>
                   <TableCell>{e.market}</TableCell>
-                  <TableCell>{e.ntid}</TableCell>
                   <TableCell className="whitespace-nowrap">{e.employeeName}</TableCell>
                   <TableCell>{e.eligible}</TableCell>
                   <TableCell className="text-right">
@@ -1820,7 +1815,6 @@ function UploadTab({ planId, withBusy }: { planId: number; withBusy: WithBusy })
                 {shown.slice(0, 300).map((u) => (
                   <TableRow key={u.id}>
                     <TableCell className="text-xs">{u.uploadType}</TableCell>
-                    <TableCell className="text-xs">{u.ntid}</TableCell>
                     <TableCell className="text-xs">{u.market}</TableCell>
                     <TableCell className="text-right text-xs">{u.value}</TableCell>
                     <TableCell className="w-10">

@@ -24,7 +24,7 @@ export interface SplitLine {
 }
 
 type AdjustmentType = { id: number; name: string; fieldTypeId?: number | null };
-const EMPLOYEE_TYPE = "Employee (NTID)";
+const EMPLOYEE_TYPE = "Employee";
 
 export type EntryRow = { id?: number; amount: string; remarks: string };
 
@@ -284,7 +284,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                 <div key={c.field} className="rounded-md border p-2 text-sm">
                   <p className="font-medium">{c.label}: {money(splits[c.field].base)} split</p>
                   {splits[c.field].lines.map((l, i) => (
-                    <p key={i} className="text-muted-foreground">{money(num(l.amount))} → {l.mode ? `${l.mode} · ${l.storeCode} · ${l.date} · ${sendLabel(l.field)}` : l.storeCode === storeCode && l.date === salesDate ? "kept here" : `${l.storeCode} · ${l.date}`}{l.typeId && ` · ${typeName(l.typeId)}`}{l.ntid && ` · ${l.ntid}`}{(l.mode || l.storeCode !== storeCode || l.date !== salesDate) && goLink(`${l.storeCode}|${l.date}`, l.mode || mode)}</p>
+                    <p key={i} className="text-muted-foreground">{money(num(l.amount))} → {l.mode ? `${l.mode} · ${l.storeCode} · ${l.date} · ${sendLabel(l.field)}` : l.storeCode === storeCode && l.date === salesDate ? "kept here" : `${l.storeCode} · ${l.date}`}{l.typeId && ` · ${typeName(l.typeId)}`}{l.ntid && employeeName(l.ntid) && ` · ${employeeName(l.ntid)}`}{(l.mode || l.storeCode !== storeCode || l.date !== salesDate) && goLink(`${l.storeCode}|${l.date}`, l.mode || mode)}</p>
                   ))}
                   {splits[c.field].remarks && <p className="mt-1 text-xs italic">{splits[c.field].remarks}</p>}
                 </div>
@@ -376,20 +376,20 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
                   <Popover open={employeePicker === i} onOpenChange={(value) => setEmployeePicker(value ? i : null)}>
                     <PopoverTrigger asChild>
                       <button type="button" className={cn("flex h-9 w-full items-center justify-between rounded-md border bg-background px-2 text-sm", !l.ntid && "border-rose-400 text-muted-foreground")}>
-                        <span className="truncate">{l.ntid ? [l.ntid, employeeName(l.ntid)].filter(Boolean).join(" · ") : "Select employee (NTID)"}</span>
+                        <span className="truncate">{l.ntid ? employeeName(l.ntid) || "Selected employee" : "Select employee"}</span>
                         <ChevronsUpDown className="ml-1 h-3.5 w-3.5 shrink-0 opacity-50" />
                       </button>
                     </PopoverTrigger>
                     <PopoverContent className="w-96 p-0" align="start">
                       <Command filter={(value, q) => (value.toLowerCase().includes(q.toLowerCase()) ? 1 : 0)}>
-                        <CommandInput placeholder="Search NTID or name..." />
+                        <CommandInput placeholder="Search name..." />
                         <CommandList className="max-h-64">
                           <CommandEmpty>{employees ? "No employee found." : "Loading..."}</CommandEmpty>
                           <CommandGroup>
                             {(employees ?? []).map((u) => (
-                              <CommandItem key={u.id} value={`${u.email} ${u.fullName}`} onSelect={() => { updateLine(i, { ntid: u.email }); setEmployeePicker(null); }}>
+                              <CommandItem key={u.id} value={u.fullName} onSelect={() => { updateLine(i, { ntid: u.email }); setEmployeePicker(null); }}>
                                 <Check className={cn("mr-2 h-4 w-4 shrink-0", l.ntid === u.email ? "opacity-100" : "opacity-0")} />
-                                <span className="truncate">{u.email} · {u.fullName}</span>
+                                <span className="truncate">{u.fullName}</span>
                               </CommandItem>
                             ))}
                           </CommandGroup>
@@ -405,7 +405,7 @@ export function ReconSplitSheet({ open, storeCode, salesDate, initialField, summ
 
             {!balanced && <p className="text-sm font-medium text-rose-600">Lines total {money(linesTotal)} must equal {money(cell?.uploaded ?? 0)}</p>}
             {missingTarget && <p className="text-xs text-amber-600">Red Tech ID/Date is not in the loaded data.</p>}
-            {missingEmployee && <p className="text-sm font-medium text-rose-600">{ntidOnly ? "Select an employee (NTID) for every retractors line." : "Select an employee (NTID) for this type."}</p>}
+            {missingEmployee && <p className="text-sm font-medium text-rose-600">{ntidOnly ? "Select an employee for every retractors line." : "Select an employee for this type."}</p>}
 
             <div className="overflow-hidden rounded-md border">
               <div className="grid grid-cols-[1.3fr_1.5fr_1.6fr] gap-2 bg-muted px-3 py-2 text-xs font-semibold">
