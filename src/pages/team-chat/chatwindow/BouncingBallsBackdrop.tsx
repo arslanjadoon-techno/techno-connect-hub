@@ -33,17 +33,40 @@ const BALL_PALETTE = [
 
 const MAX_TRAIL_POINTS = 10;
 const BASE_DELTA_MS = 16.67;
+const TARGET_BALL_COUNT = 3;
+// Constant speed matching the previous slower ball speed (hypot(1.85, 1.45)).
+const TARGET_SPEED = Math.hypot(1.85, 1.45);
 
 // Module-level snapshot so the animation resumes from its exact state
 // when the user leaves the empty chat home screen and returns later.
 let savedBallState: { balls: BallState[]; width: number; height: number } | null = null;
 
-function pickNextColorIndex(currentIndex: number, avoidIndex?: number): number {
-  let next = (currentIndex + 1 + Math.floor(Math.random() * (BALL_PALETTE.length - 1))) % BALL_PALETTE.length;
-  if (avoidIndex !== undefined && next === avoidIndex) {
-    next = (next + 1) % BALL_PALETTE.length;
+function pickNextColorIndex(currentIndex: number, avoidIndices: number[] = []): number {
+  const blocked = new Set([currentIndex, ...avoidIndices]);
+  const candidates = BALL_PALETTE.map((_, index) => index).filter((index) => !blocked.has(index));
+  if (candidates.length === 0) {
+    return (currentIndex + 1) % BALL_PALETTE.length;
   }
-  return next;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+function normalizeSpeed(ball: BallState): void {
+  const currentSpeed = Math.hypot(ball.vx, ball.vy);
+  if (currentSpeed === 0) {
+    ball.vx = TARGET_SPEED;
+    ball.vy = 0;
+    return;
+  }
+  const scale = TARGET_SPEED / currentSpeed;
+  ball.vx *= scale;
+  ball.vy *= scale;
+}
+
+function velocityFromAngle(radians: number): { vx: number; vy: number } {
+  return {
+    vx: Math.cos(radians) * TARGET_SPEED,
+    vy: Math.sin(radians) * TARGET_SPEED,
+  };
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -55,26 +78,38 @@ function hexToRgba(hex: string, alpha: number): string {
 }
 
 function createInitialBalls(width: number, height: number): BallState[] {
-  const r1 = 22;
-  const r2 = 26;
+  const radius = 23;
+  const v1 = velocityFromAngle(0.66);
+  const v2 = velocityFromAngle(-2.48);
+  const v3 = velocityFromAngle(2.25);
   return [
     {
-      x: Math.max(r1, Math.min(width - r1, width * 0.22)),
-      y: Math.max(r1, Math.min(height - r1, height * 0.28)),
-      vx: 2.1,
-      vy: 1.55,
-      radius: r1,
+      x: Math.max(radius, Math.min(width - radius, width * 0.2)),
+      y: Math.max(radius, Math.min(height - radius, height * 0.25)),
+      vx: v1.vx,
+      vy: v1.vy,
+      radius,
       colorIndex: 0,
       pulse: 0,
       trail: [],
     },
     {
-      x: Math.max(r2, Math.min(width - r2, width * 0.78)),
-      y: Math.max(r2, Math.min(height - r2, height * 0.72)),
-      vx: -1.85,
-      vy: -1.45,
-      radius: r2,
+      x: Math.max(radius, Math.min(width - radius, width * 0.8)),
+      y: Math.max(radius, Math.min(height - radius, height * 0.75)),
+      vx: v2.vx,
+      vy: v2.vy,
+      radius,
       colorIndex: 1,
+      pulse: 0,
+      trail: [],
+    },
+    {
+      x: Math.max(radius, Math.min(width - radius, width * 0.76)),
+      y: Math.max(radius, Math.min(height - radius, height * 0.22)),
+      vx: v3.vx,
+      vy: v3.vy,
+      radius,
+      colorIndex: 2,
       pulse: 0,
       trail: [],
     },
@@ -128,21 +163,26 @@ export function BouncingBallsBackdrop() {
 
     applyCanvasSize();
 
-    // Restore prior simulation state if available, otherwise initialize cleanly.
-    const balls: BallState[] = savedBallState
-      ? savedBallState.balls.map((ball) => ({
-          ...ball,
-          x:
-            savedBallState && savedBallState.width > 0
-              ? (ball.x / savedBallState.width) * width
-              : ball.x,
-          y:
-            savedBallState && savedBallState.height > 0
-              ? (ball.y / savedBallState.height) * height
-              : ball.y,
-          trail: [],
-        }))
-      : createInitialBalls(width, height);
+    // Restore prior simulation state if it matches the expected ball count.
+    const balls: BallState[] =
+      savedBallState && savedBallState.balls.length === TARGET_BALL_COUNT
+        ? savedBallState.balls.map((ball) => {
+            const restored: BallState = {
+              ...ball,
+              x:
+                savedBallState && savedBallState.width > 0
+                  ? (ball.x / savedBallState.width) * width
+                  : ball.x,
+              y:
+                savedBallState && savedBallState.height > 0
+                  ? (ball.y / savedBallState.height) * height
+                  : ball.y,
+              trail: [],
+            };
+            normalizeSpeed(restored);
+            return restored;
+          })
+        : createInitialBalls(width, height);
 
     clampBallsToBounds(balls, width, height);
 
@@ -227,7 +267,9 @@ export function BouncingBallsBackdrop() {
       // Advance balls and handle wall collisions.
       for (let i = 0; i < balls.length; i += 1) {
         const ball = balls[i];
-        const other = balls[1 - i];
+        const otherColorIndices = balls
+          .filter((_, idx) => idx !== i)
+          .map((other) => other.colorIndex);
 
         ball.trail.push({ x: ball.x, y: ball.y });
         if (ball.trail.length > MAX_TRAIL_POINTS) {
@@ -266,7 +308,8 @@ export function BouncingBallsBackdrop() {
         }
 
         if (bounced) {
-          ball.colorIndex = pickNextColorIndex(ball.colorIndex, other?.colorIndex);
+          normalizeSpeed(ball);
+          ball.colorIndex = pickNextColorIndex(ball.colorIndex, otherColorIndices);
           ball.pulse = 1;
           spawnRipple(impactX, impactY, BALL_PALETTE[ball.colorIndex], ball.radius);
         }
@@ -274,47 +317,63 @@ export function BouncingBallsBackdrop() {
         ball.pulse = Math.max(0, ball.pulse - 0.06 * dtScale);
       }
 
-      // Elastic collision between the two balls.
-      const a = balls[0];
-      const b = balls[1];
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const distance = Math.hypot(dx, dy);
-      const minDistance = a.radius + b.radius;
+      // Elastic collisions between every pair of balls while preserving constant speed.
+      for (let i = 0; i < balls.length; i += 1) {
+        for (let j = i + 1; j < balls.length; j += 1) {
+          const a = balls[i];
+          const b = balls[j];
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const distance = Math.hypot(dx, dy);
+          const minDistance = a.radius + b.radius;
 
-      if (distance > 0 && distance < minDistance) {
-        const nx = dx / distance;
-        const ny = dy / distance;
+          if (distance > 0 && distance < minDistance) {
+            const nx = dx / distance;
+            const ny = dy / distance;
 
-        // Separate overlapping spheres equally.
-        const overlap = minDistance - distance;
-        a.x -= nx * (overlap / 2);
-        a.y -= ny * (overlap / 2);
-        b.x += nx * (overlap / 2);
-        b.y += ny * (overlap / 2);
+            // Separate overlapping spheres equally.
+            const overlap = minDistance - distance;
+            a.x -= nx * (overlap / 2);
+            a.y -= ny * (overlap / 2);
+            b.x += nx * (overlap / 2);
+            b.y += ny * (overlap / 2);
 
-        const dvx = b.vx - a.vx;
-        const dvy = b.vy - a.vy;
-        const relativeVelocityAlongNormal = dvx * nx + dvy * ny;
+            const dvx = b.vx - a.vx;
+            const dvy = b.vy - a.vy;
+            const relativeVelocityAlongNormal = dvx * nx + dvy * ny;
 
-        if (relativeVelocityAlongNormal < 0) {
-          const massA = a.radius * a.radius;
-          const massB = b.radius * b.radius;
-          const impulse = (-(1 + 1) * relativeVelocityAlongNormal) / (1 / massA + 1 / massB);
+            if (relativeVelocityAlongNormal < 0) {
+              const massA = a.radius * a.radius;
+              const massB = b.radius * b.radius;
+              const impulse = (-(1 + 1) * relativeVelocityAlongNormal) / (1 / massA + 1 / massB);
 
-          a.vx -= (impulse / massA) * nx;
-          a.vy -= (impulse / massA) * ny;
-          b.vx += (impulse / massB) * nx;
-          b.vy += (impulse / massB) * ny;
+              a.vx -= (impulse / massA) * nx;
+              a.vy -= (impulse / massA) * ny;
+              b.vx += (impulse / massB) * nx;
+              b.vy += (impulse / massB) * ny;
 
-          a.colorIndex = pickNextColorIndex(a.colorIndex, b.colorIndex);
-          b.colorIndex = pickNextColorIndex(b.colorIndex, a.colorIndex);
-          a.pulse = 1;
-          b.pulse = 1;
+              // Keep all balls moving at the exact same speed after colliding.
+              normalizeSpeed(a);
+              normalizeSpeed(b);
 
-          const contactX = a.x + nx * a.radius;
-          const contactY = a.y + ny * a.radius;
-          spawnRipple(contactX, contactY, BALL_PALETTE[a.colorIndex], (a.radius + b.radius) * 0.55);
+              const thirdBallColors = balls
+                .filter((_, idx) => idx !== i && idx !== j)
+                .map((other) => other.colorIndex);
+              a.colorIndex = pickNextColorIndex(a.colorIndex, [b.colorIndex, ...thirdBallColors]);
+              b.colorIndex = pickNextColorIndex(b.colorIndex, [a.colorIndex, ...thirdBallColors]);
+              a.pulse = 1;
+              b.pulse = 1;
+
+              const contactX = a.x + nx * a.radius;
+              const contactY = a.y + ny * a.radius;
+              spawnRipple(
+                contactX,
+                contactY,
+                BALL_PALETTE[a.colorIndex],
+                (a.radius + b.radius) * 0.55,
+              );
+            }
+          }
         }
       }
 
@@ -379,7 +438,7 @@ export function BouncingBallsBackdrop() {
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 h-full w-full"
+      className="pointer-events-none absolute inset-0 z-20 h-full w-full"
     />
   );
 }
