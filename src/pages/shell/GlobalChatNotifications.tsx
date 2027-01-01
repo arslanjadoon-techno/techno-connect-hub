@@ -88,7 +88,7 @@ export default function GlobalChatNotifications() {
   const addPersistentNotificationRef = useRef<(payload: any) => void>(() => {});
   notificationsRef.current = data.notifications;
   const onReaction = useChatRealtimeReaction({
-    channels: EMPTY_CHAT_RECORDS,
+    groups: EMPTY_CHAT_RECORDS,
     buddies: EMPTY_CHAT_RECORDS,
     currentUserEmail: user?.email || "",
     currentUserId: user?.id || "",

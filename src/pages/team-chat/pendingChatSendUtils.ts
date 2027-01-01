@@ -31,8 +31,8 @@ export const pendingChatSendToChat = (pending: PendingChatSend): ChatRecord => (
   id: pending.localChatKey || pending.chatId || pending.targetId,
   chatId: pending.chatId,
   chat_id: pending.chatId,
-  type: pending.targetType === "channel" ? "channel" : "person",
-  title: pending.targetType === "channel" ? "Group" : "Chat user",
+  type: pending.targetType === "group" ? "group" : "person",
+  title: pending.targetType === "group" ? "Group" : "Chat user",
   userId: pending.targetId,
 });
 

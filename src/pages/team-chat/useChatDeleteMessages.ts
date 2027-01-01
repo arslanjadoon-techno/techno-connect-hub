@@ -33,7 +33,7 @@ type ChatDeleteOptions = {
   selectedChat: ChatRecord | null;
   cancelPendingSend?: (clientMessageId: string) => Promise<void>;
   setBuddies?: (updater: any) => void;
-  setChannels: (updater: any) => void;
+  setGroups: (updater: any) => void;
   setMessagesByChat: (updater: any) => void;
   setSendError: (value: string) => void;
 };
@@ -45,7 +45,7 @@ export function useChatDeleteMessages({
   selectedChat,
   cancelPendingSend,
   setBuddies,
-  setChannels,
+  setGroups,
   setMessagesByChat,
   setSendError,
 }: ChatDeleteOptions) {
@@ -57,7 +57,7 @@ export function useChatDeleteMessages({
         : [];
     if (!selectedChat || messageList.length === 0) return false;
 
-    const chatId = selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId;
+    const chatId = selectedChat.type === "group" ? selectedChat.id : selectedChat.chatId;
     const getPendingClientMessageId = (message: ChatRecord): string => {
       const clientMessageId = String(
         message?.clientMessageId ?? message?.client_message_id ?? "",
@@ -336,7 +336,7 @@ export function useChatDeleteMessages({
           __localOnly: true,
         });
 
-        setChannels((previous: ChatRecord[]) =>
+        setGroups((previous: ChatRecord[]) =>
           updateConversationPreview(previous, {
             chatId,
             message: latestSidebarMessage,

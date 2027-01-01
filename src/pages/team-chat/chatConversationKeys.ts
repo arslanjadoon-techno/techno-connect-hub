@@ -8,7 +8,7 @@ export const getConversationType = (chat: ChatRecord | null | undefined): string
     .toLowerCase();
 
 export const getConversationId = (chat: ChatRecord | null | undefined) =>
-  chat?.type === "channel" || chat?.type === "group"
+  chat?.type === "group"
     ? chat?.id || chat?.conversationId || chat?.chatId || null
     : chat?.chatId || chat?.directConversationId || chat?.conversationId || chat?.id || null;
 
@@ -57,8 +57,6 @@ export const getConversationRecordId = (chat: ChatRecord | null | undefined): st
         chat.chat_id,
         chat.groupId,
         chat.group_id,
-        chat.channelId,
-        chat.channel_id,
         chat.publicId,
         chat.public_id,
       );
@@ -83,7 +81,11 @@ const getConversationIdentifierValues = (chat: ChatRecord | null | undefined): s
     chat?.raw?.publicId,
     chat?.raw?.public_id,
   ]
-    .map((value) => String(value ?? "").trim().toLowerCase())
+    .map((value) =>
+      String(value ?? "")
+        .trim()
+        .toLowerCase(),
+    )
     .filter(Boolean);
 
 /**
@@ -120,21 +122,58 @@ const toEpoch = (value: unknown): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-export const getConversationActivityTime = (conversation: ChatRecord | null | undefined): number =>
-  toEpoch(
-    conversation?.lastMessage?.createdAt ||
-      conversation?.lastMessage?.created_at ||
-      conversation?.last_message?.createdAt ||
-      conversation?.last_message?.created_at ||
-      conversation?.lastMessageAt ||
-      conversation?.last_message_at ||
-      conversation?.lastMessageTime ||
-      conversation?.last_message_time ||
-      conversation?.updatedAt ||
-      conversation?.updated_at ||
-      conversation?.createdAt ||
-      conversation?.created_at,
+export const getConversationPreviewTimestamp = (
+  message: ChatRecord | null | undefined,
+  fallback = "",
+) =>
+  message?.createdAt ||
+  message?.created_at ||
+  message?.sentAt ||
+  message?.sent_at ||
+  message?.timestamp ||
+  message?.time ||
+  fallback;
+
+const readConversationLastMessage = (conversation: ChatRecord | null | undefined) => {
+  const present =
+    conversation != null &&
+    Object.prototype.hasOwnProperty.call(conversation, "lastMessage") &&
+    conversation.lastMessage !== undefined;
+  return { present, value: present ? conversation.lastMessage : null };
+};
+
+const getConversationSnapshotTimestamp = (
+  conversation: ChatRecord | null | undefined,
+  lastMessage: ChatRecord | null | undefined,
+) => {
+  const candidates = [
+    lastMessage?.createdAt,
+    conversation?.lastMessageAt,
+  ];
+  let latestTimestamp: unknown = "";
+  let latestTime = 0;
+
+  candidates.forEach((candidate) => {
+    const candidateTime = toEpoch(candidate);
+    if (candidateTime > latestTime) {
+      latestTimestamp = candidate;
+      latestTime = candidateTime;
+    }
+  });
+
+  return latestTimestamp;
+};
+
+export const getConversationActivityTime = (conversation: ChatRecord | null | undefined): number => {
+  const { value: lastMessage } = readConversationLastMessage(conversation);
+  const previewTime = toEpoch(getConversationSnapshotTimestamp(conversation, lastMessage));
+  if (previewTime > 0) return previewTime;
+
+  return Math.max(
+    toEpoch(conversation?.updatedAt),
+    toEpoch(conversation?.createdAt),
   );
+};
 
 const mergeConversationRecords = (first: ChatRecord, second: ChatRecord): ChatRecord => {
   const firstTime = getConversationActivityTime(first);
@@ -142,6 +181,22 @@ const mergeConversationRecords = (first: ChatRecord, second: ChatRecord): ChatRe
   const newer = secondTime >= firstTime ? second : first;
   const older = newer === second ? first : second;
   const merged = { ...older, ...newer };
+  const newerLastMessage = readConversationLastMessage(newer);
+  const olderLastMessage = readConversationLastMessage(older);
+  const previewSource =
+    newerLastMessage.present || olderLastMessage.value == null ? newer : older;
+  const previewMessage = previewSource === newer ? newerLastMessage.value : olderLastMessage.value;
+  const previewTimestamp = getConversationSnapshotTimestamp(previewSource, previewMessage);
+
+  // Keep preview content and its activity timestamp from the same row. A
+  // partial newer record may omit lastMessage while still including a newer
+  // LastMessageAt; in that case retain the prior preview and its timestamp.
+  merged.lastMessage = previewMessage ?? null;
+  merged.last_message = previewMessage ?? null;
+  merged.lastMessageAt = previewTimestamp || null;
+  merged.last_message_at = previewTimestamp || null;
+  merged.lastMessageTime = previewTimestamp || null;
+  merged.last_message_time = previewTimestamp || null;
 
   const firstUnread = Number(first.unreadCount ?? first.unread_count ?? 0);
   const secondUnread = Number(second.unreadCount ?? second.unread_count ?? 0);
@@ -154,12 +209,6 @@ const mergeConversationRecords = (first: ChatRecord, second: ChatRecord): ChatRe
 
   if (!merged.participants && (first.participants || second.participants)) {
     merged.participants = first.participants || second.participants;
-  }
-  if (!merged.lastMessage && (first.lastMessage || second.lastMessage)) {
-    merged.lastMessage = first.lastMessage || second.lastMessage;
-  }
-  if (!merged.last_message && (first.last_message || second.last_message)) {
-    merged.last_message = first.last_message || second.last_message;
   }
 
   return merged;
@@ -233,18 +282,6 @@ export const getChatStateKeys = (chat: ChatRecord | null | undefined): string[] 
     ),
   );
 
-export const getConversationPreviewTimestamp = (
-  message: ChatRecord | null | undefined,
-  fallback = "",
-) =>
-  message?.createdAt ||
-  message?.created_at ||
-  message?.sentAt ||
-  message?.sent_at ||
-  message?.timestamp ||
-  message?.time ||
-  fallback;
-
 type ConversationPreviewOptions = {
   chatId: string | number;
   message: ChatRecord;
@@ -257,11 +294,14 @@ export const updateConversationPreview = (
   conversations: ChatRecord[] = [],
   { chatId, message, unreadIncrement = 0, createConversation }: ConversationPreviewOptions,
 ): ChatRecord[] => {
-  const targetId = String(chatId ?? "").trim().toLowerCase();
+  const targetId = String(chatId ?? "")
+    .trim()
+    .toLowerCase();
   if (!targetId) return conversations;
 
   let firstMatch = -1;
   let foundMatch = false;
+  let didApplyStaleUnreadIncrement = false;
   const previewTimestamp = getConversationPreviewTimestamp(message);
   const previewTime = toEpoch(previewTimestamp);
   const normalizedConversations = dedupeConversationRecords(conversations);
@@ -272,16 +312,31 @@ export const updateConversationPreview = (
     // SignalR events can arrive out of order after reconnects. An older event
     // must not overwrite the latest WhatsApp-style sidebar preview or promote
     // that conversation above a newer one.
-    const currentTimestamp = getConversationPreviewTimestamp(conversation);
-    const currentTime = toEpoch(currentTimestamp);
-    if (previewTime > 0 && currentTime > previewTime) return conversation;
-
-    if (firstMatch === -1) firstMatch = index;
-
+    const { value: currentLastMessage } = readConversationLastMessage(conversation);
+    const currentTime = toEpoch(
+      getConversationSnapshotTimestamp(conversation, currentLastMessage),
+    );
     const currentUnread = Number(conversation?.unreadCount ?? conversation?.unread_count ?? 0);
     const safeUnread = Number.isFinite(currentUnread) ? currentUnread : 0;
     const nextUnread = Math.max(0, safeUnread + unreadIncrement);
-    const currentPreviewTimestamp = getConversationPreviewTimestamp(conversation);
+
+    if (previewTime > 0 && currentTime > previewTime) {
+      if (unreadIncrement === 0) return conversation;
+
+      didApplyStaleUnreadIncrement = true;
+      return {
+        ...conversation,
+        unreadCount: nextUnread,
+        unread_count: nextUnread,
+      };
+    }
+
+    if (firstMatch === -1) firstMatch = index;
+
+    const currentPreviewTimestamp = getConversationSnapshotTimestamp(
+      conversation,
+      currentLastMessage,
+    );
     const nextPreviewTimestamp = previewTimestamp || currentPreviewTimestamp;
 
     return {
@@ -297,7 +352,7 @@ export const updateConversationPreview = (
   });
 
   if (firstMatch === -1) {
-    if (foundMatch) return normalizedConversations;
+    if (foundMatch) return didApplyStaleUnreadIncrement ? next : normalizedConversations;
     const created = createConversation?.();
     return created
       ? upsertConversationRecord(normalizedConversations, created)

@@ -4,8 +4,8 @@ import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
-  getChannelName,
+  getGroupId,
+  getGroupName,
   getImageUrl,
   normalizeChatError,
   normalizePresence,
@@ -15,8 +15,10 @@ import { setChatNotificationsEnabled } from "./chatNotifications";
 import { normalizeChatMessages, unwrapChatMessagesResponse } from "./chatMessageNormalization";
 import { mergeChatMessages } from "./chatMessageState";
 import { dedupeConversationRecords, getConversationKey } from "./chatConversationKeys";
+import { mergeChatSearchItems, readChatSearchPage } from "./chatSearchPagination";
 import {
   getChatConversationsService,
+  getPinnedChatConversationsService,
   getChatMessagesService,
   getChatSettingsService,
   getChatStatusService,
@@ -43,7 +45,7 @@ type ChatDataOptions = {
   selectedChat: ChatRecord | null;
   setBlockedUserIds: (value: any) => void;
   setBuddies: (value: any) => void;
-  setChannels: (value: any) => void;
+  setGroups: (value: any) => void;
   setCurrentStatus: (value: any) => void;
   setLoadError: (value: any) => void;
   setLoading: (value: any) => void;
@@ -79,7 +81,7 @@ export function useChatData({
   selectedChat,
   setBlockedUserIds,
   setBuddies,
-  setChannels,
+  setGroups,
   setCurrentStatus,
   setLoadError,
   setLoading,
@@ -96,6 +98,8 @@ export function useChatData({
   // fetch settings a second time.
   const [desktopNotifications, setDesktopNotifications] = useState<boolean | undefined>();
   const [userSearchLoading, setUserSearchLoading] = useState(false);
+  const [userSearchHasMore, setUserSearchHasMore] = useState(false);
+  const [userSearchError, setUserSearchError] = useState("");
   const [conversationCursor, setConversationCursor] = useState<string | null>(null);
   const [conversationsLoading, setConversationsLoading] = useState(false);
   const conversationRefreshRef = useRef(0);
@@ -104,6 +108,8 @@ export function useChatData({
   const initialChatUsersRef = useRef<ChatRecord[]>([]);
   const latestUserSearchRef = useRef("");
   const userSearchRequestRef = useRef(0);
+  const userSearchPageRef = useRef(1);
+  const userSearchLoadMoreRef = useRef(false);
   messagesByChatRef.current = messagesByChat;
 
   useEffect(() => () => {
@@ -156,7 +162,7 @@ export function useChatData({
           isCurrentUser(record, profile) ? { ...record, ...profileFields } : record,
         ),
       );
-      setChannels((previous: ChatRecord[]) =>
+      setGroups((previous: ChatRecord[]) =>
         previous.map((conversation) => ({
           ...conversation,
           ...(Array.isArray(conversation.participants)
@@ -223,7 +229,7 @@ export function useChatData({
       window.removeEventListener("user:profile-updated", onProfileUpdated);
       window.removeEventListener("storage", onStorage);
     };
-  }, [setBuddies, setChannels, setMessagesByChat, setProfileUser]);
+  }, [setBuddies, setGroups, setMessagesByChat, setProfileUser]);
 
   const loadDirectChatHistory = useCallback(
     async (chat: ChatRecord) => {
@@ -358,9 +364,9 @@ export function useChatData({
     ],
   );
 
-  const loadChannelHistory = useCallback(
+  const loadGroupHistory = useCallback(
     async (chat: ChatRecord) => {
-      if (!chat || chat.type !== "channel" || !chat.id) return;
+      if (!chat || chat.type !== "group" || !chat.id) return;
 
       const chatKey = String(chat.id);
       const requestClearVersion = chatClearVersionsRef.current.get(chatKey) || 0;
@@ -525,20 +531,28 @@ export function useChatData({
         if (isCurrentRefresh()) console.warn("[chat] status load failed", error);
       });
 
-      const [buddyResult, channelResult] = await Promise.allSettled([
+      const [buddyResult, groupResult, pinnedResult] = await Promise.allSettled([
         getChatUsersService({ excludeSelf: true }),
         getChatConversationsService(),
+        getPinnedChatConversationsService(),
       ]);
       if (!isCurrentRefresh()) return;
-      if (channelResult.status === "rejected") throw channelResult.reason;
+      if (groupResult.status === "rejected") throw groupResult.reason;
       const buddyResponse = buddyResult.status === "fulfilled" ? buddyResult.value : null;
-      const channelResponse = channelResult.value;
+      const groupResponse = groupResult.value;
+      const pinnedResponse = pinnedResult.status === "fulfilled" ? pinnedResult.value : null;
       if (buddyResult.status === "rejected") {
         console.warn("[chat] user directory load failed; continuing with conversations", buddyResult.reason);
       }
+      if (pinnedResult.status === "rejected") {
+        console.warn("[chat] pinned conversations load failed; continuing with current page", pinnedResult.reason);
+      }
 
-      const chatConversations: ChatRecord[] = dedupeConversationRecords(channelResponse.data);
-      setConversationCursor(nextConversationCursor(channelResponse.pagination));
+      const chatConversations: ChatRecord[] = dedupeConversationRecords([
+        ...(pinnedResponse?.data || []),
+        ...groupResponse.data,
+      ]);
+      setConversationCursor(nextConversationCursor(groupResponse.pagination));
 
       const otherConversations = chatConversations.filter(
         (conversation) => !isSelfConversation(conversation),
@@ -559,7 +573,7 @@ export function useChatData({
       const serverConversationKeys = new Set(
         chatConversations.map(getConversationKey).filter(Boolean),
       );
-      setChannels((previous: ChatRecord[]) => {
+      setGroups((previous: ChatRecord[]) => {
         const localPendingConversations = previous.filter((conversation) => {
           if (conversation?.__localOnly !== true) return false;
           const key = getConversationKey(conversation);
@@ -632,7 +646,7 @@ export function useChatData({
           buddyFromConversation ||
           conversationPeer;
 
-        const channel = otherConversations.find((item) => getChannelId(item) === decodedId);
+        const group = otherConversations.find((item) => getGroupId(item) === decodedId);
 
         if (buddy) {
           const matchedConversation =
@@ -688,19 +702,19 @@ export function useChatData({
             raw: resolvedBuddy,
           });
           setTab("conversations");
-        } else if (channel) {
-          const restoredChannelId = getChannelId(channel);
+        } else if (group) {
+          const restoredGroupId = getGroupId(group);
 
           setSelectedChat({
-            type: "channel",
+            type: "group",
             source: "local",
-            id: restoredChannelId,
-            title: getChannelName(channel),
-            subtitle: restoredChannelId,
-            imageUrl: getImageUrl(channel),
+            id: restoredGroupId,
+            title: getGroupName(group),
+            subtitle: restoredGroupId,
+            imageUrl: getImageUrl(group),
             currentUserId,
             currentUserEmail,
-            raw: channel,
+            raw: group,
           });
 
           setTab("conversations");
@@ -722,7 +736,7 @@ export function useChatData({
     isSelfConversation,
     setBlockedUserIds,
     setBuddies,
-    setChannels,
+    setGroups,
     setCurrentStatus,
     setLoadError,
     setLoading,
@@ -745,7 +759,7 @@ export function useChatData({
       const response = await getChatConversationsService({ before: conversationCursor });
       if (refreshId !== conversationRefreshRef.current) return;
 
-      setChannels((previous: ChatRecord[]) =>
+      setGroups((previous: ChatRecord[]) =>
         dedupeConversationRecords([...previous, ...response.data]),
       );
       setConversationCursor(nextConversationCursor(response.pagination));
@@ -757,7 +771,7 @@ export function useChatData({
         setConversationsLoading(false);
       }
     }
-  }, [conversationCursor, setChannels, setLoadError]);
+  }, [conversationCursor, setGroups, setLoadError]);
 
   const searchChatUsers = useCallback(
     async (search: string) => {
@@ -766,19 +780,28 @@ export function useChatData({
       latestUserSearchRef.current = query;
 
       if (!query) {
+        userSearchPageRef.current = 1;
+        setUserSearchHasMore(false);
+        setUserSearchError("");
         setUserSearchLoading(false);
         setBuddies(initialChatUsersRef.current);
         return;
       }
 
+      userSearchPageRef.current = 1;
+      setUserSearchHasMore(false);
+      setUserSearchError("");
       setUserSearchLoading(true);
       try {
         const response: any = await getChatUsersService({
           excludeSelf: true,
           search: query,
+          page: 1,
+          pageSize: 50,
           limit: 50,
         });
-        const chatUsers: ChatRecord[] = getArrayPayload(response) as ChatRecord[];
+        const page = readChatSearchPage<ChatRecord>(response);
+        const chatUsers = page.items;
 
         // A slower response for an older term must never replace the current
         // search results.
@@ -787,6 +810,11 @@ export function useChatData({
         }
 
         setBuddies(chatUsers);
+        setUserSearchHasMore(page.hasMore);
+      } catch (error) {
+        if (requestId === userSearchRequestRef.current) {
+          setUserSearchError(normalizeChatError(error));
+        }
       } finally {
         if (requestId === userSearchRequestRef.current) setUserSearchLoading(false);
       }
@@ -794,16 +822,58 @@ export function useChatData({
     [setBuddies],
   );
 
+  const loadMoreChatUsers = useCallback(async () => {
+    const query = latestUserSearchRef.current;
+    if (!query || !userSearchHasMore || userSearchLoadMoreRef.current) return;
+
+    userSearchLoadMoreRef.current = true;
+    const pageNumber = userSearchPageRef.current + 1;
+    const requestId = ++userSearchRequestRef.current;
+    setUserSearchLoading(true);
+    setUserSearchError("");
+
+    try {
+      const response: any = await getChatUsersService({
+        excludeSelf: true,
+        search: query,
+        page: pageNumber,
+        pageSize: 50,
+        limit: 50,
+      });
+      const page = readChatSearchPage<ChatRecord>(response);
+      const chatUsers = page.items;
+      if (requestId !== userSearchRequestRef.current || latestUserSearchRef.current !== query) return;
+
+      setBuddies((previous: ChatRecord[]) =>
+        mergeChatSearchItems(previous, chatUsers, (user) =>
+          String(getBuddySendId(user) || getBuddyEmail(user)).trim().toLowerCase(),
+        ),
+      );
+      userSearchPageRef.current = pageNumber;
+      setUserSearchHasMore(page.hasMore);
+    } catch (error) {
+      if (requestId === userSearchRequestRef.current) {
+        setUserSearchError(normalizeChatError(error));
+      }
+    } finally {
+      userSearchLoadMoreRef.current = false;
+      if (requestId === userSearchRequestRef.current) setUserSearchLoading(false);
+    }
+  }, [setBuddies, userSearchHasMore]);
+
   return {
     fetchChatData,
     loadMoreConversations,
     searchChatUsers,
+    loadMoreChatUsers,
     loadDirectChatHistory,
-    loadChannelHistory,
+    loadGroupHistory,
     conversationsHasMore: Boolean(conversationCursor),
     conversationsLoading,
     desktopNotifications,
     setDesktopNotifications,
     userSearchLoading,
+    userSearchHasMore,
+    userSearchError,
   };
 }

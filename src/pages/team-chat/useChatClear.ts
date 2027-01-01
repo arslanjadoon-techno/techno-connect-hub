@@ -1,6 +1,6 @@
 import { clearChatHistoryService } from "@/services/Team-chat/chat.service";
 import { clearCachedChatMessages } from "../team-chat/chatMessageIndexedDb";
-import { getBuddySendId, getChannelId, normalizeChatError } from "./chatHealper";
+import { getBuddySendId, getGroupId, normalizeChatError } from "./chatHealper";
 
 export function useChatClear({
   selectedChat,
@@ -9,7 +9,7 @@ export function useChatClear({
   setMessagesByChat,
   setMessagePaginationByChat,
   clearUnreadForChat,
-  setChannels,
+  setGroups,
   setBuddies,
   setSendError,
 }: any) {
@@ -39,7 +39,7 @@ export function useChatClear({
         selectedChat.raw?.id,
         selectedChat.raw?.chat_id,
         selectedChat.raw?.chatId,
-        getChannelId(selectedChat.raw),
+        getGroupId(selectedChat.raw),
       ]
         .filter((key: unknown) => key !== null && key !== undefined && String(key).trim() !== "")
         .map(String);
@@ -91,10 +91,10 @@ export function useChatClear({
         userId: selectedChat.type === "person" ? selectedChat.id : "",
       });
 
-      // 8. Clear the last-message preview in channel lists.
-      setChannels((prev: any[]) =>
+      // 8. Clear the last-message preview in group lists.
+      setGroups((prev: any[]) =>
         prev.map((item) => {
-          const itemIds = [item?.id, item?.chat_id, item?.chatId, getChannelId(item)]
+          const itemIds = [item?.id, item?.chat_id, item?.chatId, getGroupId(item)]
             .filter(
               (key: unknown) => key !== null && key !== undefined && String(key).trim() !== "",
             )

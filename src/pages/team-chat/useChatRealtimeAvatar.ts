@@ -4,7 +4,7 @@ import { getBuddySendId, getImageUrl } from "./chatHealper";
 export function useChatRealtimeAvatar({
   currentUserId,
   setBuddies,
-  setChannels,
+  setGroups,
   setMessagesByChat,
   setProfileUser,
   setSelectedChat,
@@ -39,16 +39,16 @@ export function useChatRealtimeAvatar({
         ),
       );
 
-      setChannels((previous: any[]) =>
-        previous.map((channel) => {
-          if (!Array.isArray(channel?.participants)) return channel;
+      setGroups((previous: any[]) =>
+        previous.map((group) => {
+          if (!Array.isArray(group?.participants)) return group;
           let changed = false;
-          const participants = channel.participants.map((participant: any) => {
+          const participants = group.participants.map((participant: any) => {
             if (!matchesUser(participant)) return participant;
             changed = true;
             return mergeAvatar(participant);
           });
-          return changed ? { ...channel, participants } : channel;
+          return changed ? { ...group, participants } : group;
         }),
       );
 
@@ -110,6 +110,6 @@ export function useChatRealtimeAvatar({
         });
       }
     },
-    [currentUserId, setBuddies, setChannels, setMessagesByChat, setProfileUser, setSelectedChat],
+    [currentUserId, setBuddies, setGroups, setMessagesByChat, setProfileUser, setSelectedChat],
   );
 }

@@ -73,6 +73,7 @@ const BUBBLE_OUTBOUND = "bg-primary/[0.12] ring-1 ring-inset ring-primary/25";
 const TEXT_MAIN = "text-foreground";
 const TEXT_META = "text-muted-foreground";
 const TICK_READ = "text-blue-600 dark:text-blue-400";
+const HIDE_SCROLLBAR = "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden";
 const formatDate = (value?: string | number | Date) => {
   if (!value) return "";
   const date = parseChatDate(value);
@@ -95,7 +96,7 @@ function Status({ status }: { status?: string }) {
       return <CheckCheck aria-label="Read" className={`h-4 w-4 ${TICK_READ}`} />;
 
     case "delivered":
-      return <CheckCheck aria-label="Delivered" className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
+      return <CheckCheck aria-label="Delivered" className={`h-4 w-4 ${TEXT_META}`} />;
 
     case "sending":
     case "pending":
@@ -105,14 +106,14 @@ function Status({ status }: { status?: string }) {
       return <Clock aria-label="Retrying" className="h-3 w-3 text-amber-500" />;
 
     case "failed":
-      return <AlertCircle aria-label="Failed to send" className="h-4 w-4 text-red-500" />;
+      return <AlertCircle aria-label="Failed to send" className="h-4 w-4 text-destructive" />;
 
     case "cancelled":
       return <AlertCircle aria-label="Cancelled" className="h-4 w-4 text-muted-foreground" />;
 
     case "sent":
     case "accepted":
-      return <Check aria-label="Sent" className="h-4 w-4 text-gray-500 dark:text-gray-400" />;
+      return <Check aria-label="Sent" className={`h-4 w-4 ${TEXT_META}`} />;
     default:
       return <Clock aria-label="Sending" className="h-3 w-3" />;
   }
@@ -289,7 +290,8 @@ function MessageRow({
   const loadInfo = async () => {
     setActionsAnchor(null);
     setInfoOpen(true);
-    if (infoData || loading || !chatId || !message.id) return;
+    if (loading || !chatId || !message.id) return;
+    setInfoData(null);
     setLoading(true);
     try {
       const response: any = await getChatMessageInfoService(chatId, message.id);
@@ -378,7 +380,9 @@ function MessageRow({
     return !recipientAliases.some((alias) => currentUserAliases.includes(alias));
   });
   const readRecipients = recipients.filter((r) => String(r.status).toLowerCase() === "read");
-  const deliveredRecipients = recipients.filter((r) => String(r.status).toLowerCase() !== "read");
+  const deliveredRecipients = recipients.filter(
+    (r) => String(r.status).toLowerCase() === "delivered",
+  );
 
   const renderRecipient = (recipient: RecordValue) => {
     const read = String(recipient.status || "").toLowerCase() === "read";
@@ -492,7 +496,7 @@ function MessageRow({
         >
           <div
             ref={bubbleRef}
-            className={`relative min-w-[84px] max-w-full rounded-[14px] px-3 py-1.5 text-[13.5px] leading-[1.35] font-normal shadow-[0_2px_8px_rgba(15,23,42,0.06)] [overflow-wrap:anywhere] dark:shadow-[0_2px_8px_rgba(0,0,0,0.16)] ${TEXT_MAIN} ${isMe ? BUBBLE_OUTBOUND : BUBBLE_INBOUND} ${showAvatar ? (isMe ? "rounded-tr-[4px]" : "rounded-tl-[4px]") : ""}`}
+            className={`relative min-w-[84px] max-w-full rounded-[14px] px-3 py-1.5 ${deleted ? "" : "[@media(hover:none)]:pr-8"} text-[13.5px] leading-[1.35] font-normal shadow-[0_2px_8px_rgba(15,23,42,0.06)] [overflow-wrap:anywhere] dark:shadow-[0_2px_8px_rgba(0,0,0,0.16)] ${TEXT_MAIN} ${isMe ? BUBBLE_OUTBOUND : BUBBLE_INBOUND} ${showAvatar ? (isMe ? "rounded-tr-[4px]" : "rounded-tl-[4px]") : ""}`}
           >
             {showAvatar && tail}
 
@@ -545,7 +549,7 @@ function MessageRow({
             {callHistory && !deleted && (
               <div className="flex items-center gap-3 py-1 pr-10">
                 <span
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${callIsError ? "bg-red-500/15 text-red-500" : "bg-primary/10 text-primary"}`}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${callIsError ? "bg-destructive/15 text-destructive" : "bg-primary/10 text-primary"}`}
                 >
                   {String(callHistory.type).toLowerCase() === "video" ? (
                     <Video className="h-5 w-5" />
@@ -553,7 +557,7 @@ function MessageRow({
                     <Phone className="h-5 w-5" />
                   )}
                 </span>
-                <span className={callIsError ? "text-red-500" : callIsComplete ? "" : TEXT_META}>
+                <span className={callIsError ? "text-destructive" : callIsComplete ? "" : TEXT_META}>
                   {callStatus === "missed"
                     ? `Missed call from ${callHistory.startedBy?.name || message.authorName || "Unknown user"}`
                     : `${callHistory.type || "Audio"} call ${callStatus || "ended"}`}
@@ -601,7 +605,7 @@ function MessageRow({
                 {message.timestamp || (messageTime ? formatMessageTime(messageTime) : "")}
                 {isMe && (
                   receipt === "failed" && onRetry && message.clientMessageId ? (
-                    <button type="button" className="inline-flex items-center gap-1 text-red-600"
+                    <button type="button" className="inline-flex items-center gap-1 text-destructive"
                       onClick={(event) => {
                         event.stopPropagation();
                         onRetry(String(message.clientMessageId));
@@ -661,34 +665,34 @@ function MessageRow({
             <div className="w-8 shrink-0" />
           ))}
 
-        <Dialog
-          open={Boolean(reactionDetails)}
-          onOpenChange={(open) => !open && setReactionDetails(null)}
-        >
-          <DialogContent className="max-w-sm">
-            <DialogHeader>
-              <DialogTitle>{reactionDetails?.emoji} reactions</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-2">
-              {Array.isArray(reactionDetails?.userDetails) &&
-              reactionDetails.userDetails.length > 0 ? (
-                reactionDetails.userDetails.map((user: RecordValue) => (
-                  <div key={String(user.id)} className="flex items-center gap-2 text-sm">
-                    <span>{reactionDetails.emoji}</span>
-                    <span>{user.name}</span>
-                  </div>
-                ))
-              ) : (
-                <div className="text-sm text-muted-foreground">
-                  {reactionDetails?.emoji} — User name unavailable.
-                </div>
-              )}
-            </div>
-          </DialogContent>
-        </Dialog>
-
         {!isMe && quickActions}
       </div>
+
+      <Dialog
+        open={Boolean(reactionDetails)}
+        onOpenChange={(open) => !open && setReactionDetails(null)}
+      >
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{reactionDetails?.emoji} reactions</DialogTitle>
+          </DialogHeader>
+          <div className={`max-h-[60vh] space-y-2 overflow-y-auto ${HIDE_SCROLLBAR}`}>
+            {Array.isArray(reactionDetails?.userDetails) &&
+            reactionDetails.userDetails.length > 0 ? (
+              reactionDetails.userDetails.map((user: RecordValue) => (
+                <div key={String(user.id)} className="flex items-center gap-2 text-sm">
+                  <span>{reactionDetails.emoji}</span>
+                  <span>{user.name}</span>
+                </div>
+              ))
+            ) : (
+              <div className="text-sm text-muted-foreground">
+                {reactionDetails?.emoji} — User name unavailable.
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <MessageActions
         anchorEl={actionsAnchor}
@@ -724,7 +728,7 @@ function MessageRow({
           ) : infoData?.error ? (
             <p className="text-sm text-destructive">{infoData.error}</p>
           ) : (
-            <div className="max-h-[60vh] space-y-4 overflow-y-auto text-sm">
+            <div className={`max-h-[60vh] space-y-4 overflow-y-auto text-sm ${HIDE_SCROLLBAR}`}>
               <div className="flex justify-end rounded-lg bg-muted/50 p-4">
                 <div
                   className={`max-w-[85%] rounded-lg rounded-tr-none px-3 py-2 ${BUBBLE_OUTBOUND} ${TEXT_MAIN}`}

@@ -7,11 +7,11 @@ import {
   updateGroupConversationService,
   unmuteConversationService,
 } from "@/services/Team-chat/chat.service";
-import { getBuddySendId, getChannelId, normalizeChatError } from "./chatHealper";
+import { getBuddySendId, getGroupId, normalizeChatError } from "./chatHealper";
 import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 
 export function useChatGroupActions({
-  setChannels,
+  setGroups,
   setMessagesByChat,
   setMutedChatIds,
   setSelectedChat,
@@ -24,8 +24,8 @@ export function useChatGroupActions({
     if (!chatId) return;
     try {
       await leaveGroupConversationService(chatId);
-      setChannels((prev: any[]) =>
-        prev.filter((channel) => String(getChannelId(channel)) !== String(chatId)),
+      setGroups((prev: any[]) =>
+        prev.filter((group) => String(getGroupId(group)) !== String(chatId)),
       );
       setMessagesByChat((prev: Record<string, any[]>) => {
         const next = { ...prev };
@@ -45,8 +45,8 @@ export function useChatGroupActions({
     if (!chatId) return;
     try {
       await deleteGroupConversationService(chatId);
-      setChannels((prev: any[]) =>
-        prev.filter((channel) => String(getChannelId(channel)) !== String(chatId)),
+      setGroups((prev: any[]) =>
+        prev.filter((group) => String(getGroupId(group)) !== String(chatId)),
       );
       setMessagesByChat((prev: Record<string, any[]>) => {
         const next = { ...prev };
@@ -96,13 +96,13 @@ export function useChatGroupActions({
       const updatedConversation = response?.data?.data || response?.data || {};
       const resolvedTitle = String(updatedConversation?.title || nextTitle).trim();
 
-      setChannels((previous: any[]) =>
-        previous.map((channel) => {
-          if (String(getChannelId(channel)) !== String(chatId)) return channel;
+      setGroups((previous: any[]) =>
+        previous.map((group) => {
+          if (String(getGroupId(group)) !== String(chatId)) return group;
           return {
-            ...channel,
+            ...group,
             title: resolvedTitle,
-            raw: { ...(channel.raw || {}), ...updatedConversation, title: resolvedTitle },
+            raw: { ...(group.raw || {}), ...updatedConversation, title: resolvedTitle },
           };
         }),
       );
@@ -131,17 +131,17 @@ export function useChatGroupActions({
     if (!chatId || !userId) return;
     try {
       await removeGroupMemberService(chatId, userId);
-      setChannels((previous: any[]) =>
-        previous.map((channel) => {
-          if (String(getChannelId(channel)) !== String(chatId)) return channel;
+      setGroups((previous: any[]) =>
+        previous.map((group) => {
+          if (String(getGroupId(group)) !== String(chatId)) return group;
           const filterMember = (member: any) => String(getBuddySendId(member)) !== String(userId);
           return {
-            ...channel,
-            ...(Array.isArray(channel.participants)
-              ? { participants: channel.participants.filter(filterMember) }
+            ...group,
+            ...(Array.isArray(group.participants)
+              ? { participants: group.participants.filter(filterMember) }
               : {}),
-            ...(Array.isArray(channel.members)
-              ? { members: channel.members.filter(filterMember) }
+            ...(Array.isArray(group.members)
+              ? { members: group.members.filter(filterMember) }
               : {}),
           };
         }),

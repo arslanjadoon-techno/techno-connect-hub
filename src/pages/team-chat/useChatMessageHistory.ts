@@ -32,7 +32,7 @@ export function useChatMessageHistory({
       const clearVersion = chatClearVersionsRef.current.get(primaryChatId) || 0;
       const wasCleared = () =>
         (chatClearVersionsRef.current.get(primaryChatId) || 0) !== clearVersion;
-      const isGroupConversation = chat.type === "channel";
+      const isGroupConversation = chat.type === "group";
 
       // Group history is participant-scoped on the server. Never reintroduce an
       // older cached page after the API has applied the member's join cutoff.

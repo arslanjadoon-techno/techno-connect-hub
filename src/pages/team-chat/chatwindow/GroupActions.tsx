@@ -303,13 +303,7 @@ export default function GroupActions({
     };
   }, [anchorEl, onCloseMenu, open]);
 
-  if (
-    !["group", "channel"].includes(
-      String(selectedChat?.type ?? "")
-        .trim()
-        .toLowerCase(),
-    )
-  ) {
+  if (String(selectedChat?.type ?? "").trim().toLowerCase() !== "group") {
     return null;
   }
   if (!selectedChat) return null;

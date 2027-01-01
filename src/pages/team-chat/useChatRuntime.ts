@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from "react";
-import { getBuddyEmail, getBuddySendId, getChannelId } from "./chatHealper";
+import { getBuddyEmail, getBuddySendId, getGroupId } from "./chatHealper";
 import { useChatConversationView } from "./useChatConversationView";
 import { useChatRealtime } from "./useChatRealtime";
 import { useChatRealtimeAvatar } from "./useChatRealtimeAvatar";
@@ -51,7 +51,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   const {
     blockedUserIds,
     buddies,
-    channels,
+    groups,
     chatClearVersionsRef,
     chatBoxRef,
     currentStatus,
@@ -68,7 +68,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     refreshSelectedChatMessages,
     selectedChat,
     setBuddies,
-    setChannels,
+    setGroups,
     setCurrentStatus,
     setLoadError,
     setMessagesByChat,
@@ -110,7 +110,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
       // the persisted conversation ID. Update both so a refresh keeps the last
       // server-confirmed tick before receipt sync completes.
       const cacheKeys = new Set<string>([chatId]);
-      for (const chat of [selectedChat, ...(channels ?? [])]) {
+      for (const chat of [selectedChat, ...(groups ?? [])]) {
         if (!chat) continue;
         const stateKeys = getChatStateKeys(chat);
         if (
@@ -157,24 +157,24 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
           });
       });
     },
-    [channels, selectedChat],
+    [groups, selectedChat],
   );
 
   const realtimeBootstrapUserRef = useRef("");
   const handleRealtimeMessageUpdated = useChatRealtimeMessageUpdate({
-    channels,
+    groups,
     buddies,
     currentUserId,
     selectedChat,
     setMessagesByChat,
-    setChannels,
+    setGroups,
     setBuddies,
   });
   const { handleMessageAccepted, handleMessageFailed } = useChatRealtimeMessageStatus({
     setSendError,
   });
   const handleRealtimeReactionAdded = useChatRealtimeReaction({
-    channels,
+    groups,
     buddies,
     currentUserEmail,
     currentUserId,
@@ -187,13 +187,13 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setCurrentStatus,
     setProfileUser,
     setBuddies,
-    setChannels,
+    setGroups,
     setSelectedChat,
   });
   const handleRealtimeAvatar = useChatRealtimeAvatar({
     currentUserId,
     setBuddies,
-    setChannels,
+    setGroups,
     setMessagesByChat,
     setProfileUser,
     setSelectedChat,
@@ -216,12 +216,10 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     isSelfConversation,
     uniqueUsersByIdentity,
     visibleBuddies,
-    visibleChannels,
-    visibleDirectChannels,
-    visibleGroupChannels,
+    visibleGroups,
   } = useChatConversationView({
     buddies,
-    channels,
+    groups,
     currentUser,
     currentUserEmail,
     currentUserId,
@@ -234,7 +232,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   const handleRealtimeMessage = useChatRealtimeMessage({
     blockedUserIds,
     buddies,
-    channels,
+    groups,
     currentUser,
     currentUserEmail,
     currentUserId,
@@ -245,7 +243,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     handledRealtimeMessageKeysRef,
     selectedChat,
     setBuddies,
-    setChannels,
+    setGroups,
     setMessagesByChat,
   });
 
@@ -377,7 +375,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     const sync = (async () => {
       const socket = callSocketRef.current;
       const sent = new Set<string>();
-      for (const row of channels ?? []) {
+      for (const row of groups ?? []) {
         const last = row?.lastMessage ?? row?.last_message;
         if (last?.id && last.deliveryStatus) sent.add(String(last.id));
       }
@@ -430,7 +428,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
 
         const type = String(chat.type || chat.conversationType || "").toLowerCase();
         const isPersistedConversation =
-          chat.isDirect === true || type === "direct" || type === "group" || type === "channel";
+          chat.isDirect === true || type === "direct" || type === "group";
 
         // A local person row uses id for the peer/user id until its first
         // message creates a server conversation. Never send that user id to
@@ -438,7 +436,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         return isPersistedConversation ? String(getConversationRecordId(chat) || "") : "";
       };
 
-      const candidates = [selectedChat, ...(Array.isArray(channels) ? channels : [])].filter(
+      const candidates = [selectedChat, ...(Array.isArray(groups) ? groups : [])].filter(
         Boolean,
       ) as ChatRecord[];
       const conversationsById = new Map<string, ChatRecord>();
@@ -563,7 +561,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     }
   }, [
     currentUserId,
-    channels,
+    groups,
     resumePendingSends,
     selectedChat,
     setMessagesByChat,
@@ -574,7 +572,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     currentUserId,
     selectedChat,
     navigate,
-    setChannels,
+    setGroups,
     setMessagesByChat,
     setSelectedChat,
   });
@@ -704,7 +702,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         );
       }
 
-      setChannels((previous: ChatRecord[]) => {
+      setGroups((previous: ChatRecord[]) => {
         const deletedMessageId = String(
           payload?.metadata?.deletedMessageId || payload?.metadata?.deleted_message_id || "",
         ).trim();
@@ -769,8 +767,8 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
           : "";
         return {
           ...previous,
-          // The API uses type="group" while the existing UI uses type="channel" for
-          // both group and channel conversations. Preserve the UI discriminator.
+          // The API uses type="group" while the existing UI uses type="group" for
+          // group conversations use the group discriminator.
           ...normalizedConversation,
           ...(isDirectChat && peerId
             ? {
@@ -780,7 +778,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
                 user_id: peerId,
               }
             : {}),
-          type: previous.type,
+          type: isDirectChat ? previous.type : "group",
           title: normalizedConversation.title || previous.title,
           participants: normalizedConversation.participants || previous.participants,
           raw: {
@@ -798,14 +796,14 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         };
       });
     },
-    [currentUserId, setChannels, setSelectedChat],
+    [currentUserId, setGroups, setSelectedChat],
   );
 
   const handleRealtimeConversationDeleted = useCallback(
     (payload: any = {}) => {
       const chatId = String(payload?.chatId || payload?.conversationId || "");
       if (!chatId) return;
-      setChannels((previous: ChatRecord[]) =>
+      setGroups((previous: ChatRecord[]) =>
         previous.filter((item) => getConversationRecordId(item) !== chatId),
       );
       setMessagesByChat((previous: Record<string, ChatRecord[]>) => {
@@ -822,7 +820,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
       navigate,
       selectedChat?.chatId,
       selectedChat?.id,
-      setChannels,
+      setGroups,
       setMessagesByChat,
       setSelectedChat,
     ],
@@ -905,8 +903,8 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
   useEffect(() => {
     if (
       !currentUserId ||
-      !Array.isArray(channels) ||
-      channels.length === 0 ||
+      !Array.isArray(groups) ||
+      groups.length === 0 ||
       realtimeBootstrapUserRef.current === String(currentUserId) ||
       !callSocketRef.current?.connected
     ) {
@@ -915,7 +913,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
 
     realtimeBootstrapUserRef.current = String(currentUserId);
     void handleRealtimeReconnected();
-  }, [callSocketRef, channels.length, currentUserId, handleRealtimeReconnected]);
+  }, [callSocketRef, groups.length, currentUserId, handleRealtimeReconnected]);
 
   const clearUnreadForChat = useCallback(
     ({ chatId, userId, email }: ChatRecord = {}) => {
@@ -923,14 +921,14 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
       const participantId = userId ? String(userId) : "";
       const participantEmail = String(email || "").toLowerCase();
 
-      setChannels((previous: ChatRecord[]) =>
-        previous.map((channel: ChatRecord) => {
-          const channelIds = [channel?.id, channel?.chatId, channel?.chat_id, getChannelId(channel)]
+      setGroups((previous: ChatRecord[]) =>
+        previous.map((group: ChatRecord) => {
+          const groupIds = [group?.id, group?.chatId, group?.chat_id, getGroupId(group)]
             .filter(Boolean)
             .map(String);
-          return conversationId && channelIds.includes(conversationId)
-            ? { ...channel, unreadCount: 0, unread_count: 0 }
-            : channel;
+          return conversationId && groupIds.includes(conversationId)
+            ? { ...group, unreadCount: 0, unread_count: 0 }
+            : group;
         }),
       );
       if (!participantId && !participantEmail) return;
@@ -945,7 +943,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
         }),
       );
     },
-    [setBuddies, setChannels],
+    [setBuddies, setGroups],
   );
   const { handleToggleChatMute } = useChatMute({
     mutedChatIds,
@@ -959,7 +957,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     setMessagesByChat,
     setMessagePaginationByChat,
     clearUnreadForChat,
-    setChannels,
+    setGroups,
     setBuddies,
     setSendError,
   });
@@ -970,7 +968,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     chatBoxRef,
     currentUserId,
     selectedChat,
-    setChannels,
+    setGroups,
     setBuddies,
   });
 
@@ -982,9 +980,7 @@ export function useChatRuntime(options: ChatRuntimeOptions) {
     isSelfConversation,
     uniqueUsersByIdentity,
     visibleBuddies,
-    visibleChannels,
-    visibleDirectChannels,
-    visibleGroupChannels,
+    visibleGroups,
     handleRealtimeMessageUpdated,
     handleRealtimeReactionAdded,
     handleRealtimePresence,

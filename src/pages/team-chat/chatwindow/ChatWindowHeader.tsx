@@ -35,7 +35,7 @@ function MenuItem({
     <button
       type="button"
       role="menuitem"
-      className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm font-normal focus-visible:outline-none ${
+      className={`flex w-full items-center gap-3  px-3 py-2.5 text-left text-sm font-normal focus-visible:outline-none ${
         destructive
           ? "text-destructive hover:bg-destructive/10 focus-visible:bg-destructive/10"
           : "hover:bg-accent focus-visible:bg-accent"
@@ -98,6 +98,9 @@ export default function ChatWindowHeader(props: Record<string, any>) {
     typingUser,
     searchLoading = false,
     searchError = "",
+    searchHasMore = false,
+    searchLoadMoreError = "",
+    onLoadMoreSearchResults,
   } = props;
 
   const displayTitle = String(title || "Conversation");
@@ -139,7 +142,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
 
   return (
     <>
-      <header className="relative z-30 flex min-h-14 items-center gap-2 border-b border-border/70 bg-card/95 px-2.5 py-2 shadow-sm backdrop-blur sm:min-h-16 sm:gap-3 sm:px-3">
+      <header className="relative z-30  flex min-h-14 items-center gap-2 border-b border-border/70 bg-card/95 px-2.5 py-1.5 shadow-sm backdrop-blur sm:px-3">
         <Button
           size="icon"
           variant="ghost"
@@ -163,7 +166,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
               title={`View ${profileName}`}
               onClick={() => onViewUser?.(profileUser)}
             >
-              <Avatar className="h-9 w-9 bg-primary/10 text-primary ring-1 ring-border/60 sm:h-10 sm:w-10">
+              <Avatar className="h-9 w-9 bg-primary/10 text-primary ring-1 ring-border/60">
                 <AvatarImage src={profileImageUrl} alt={`${profileName} profile`} />
                 <AvatarFallback>{profileName.charAt(0).toUpperCase()}</AvatarFallback>
               </Avatar>
@@ -177,7 +180,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           </span>
         ) : (
           <Avatar
-            className={`h-9 w-9 shrink-0 bg-primary/10 text-primary ring-1 ring-border/60 sm:h-10 sm:w-10 ${messageSearchOpen ? "hidden sm:flex" : ""}`}
+            className={`h-9 w-9 shrink-0 bg-primary/10 text-primary ring-1 ring-border/60 ${messageSearchOpen ? "hidden sm:flex" : ""}`}
           >
             <AvatarImage src={profileImageUrl} alt={`${displayTitle} profile`} />
             <AvatarFallback>
@@ -190,19 +193,19 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           {canViewUser ? (
             <button
               type="button"
-              className="block max-w-full truncate text-left text-[15px] font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="block max-w-full truncate text-left text-[15px] font-semibold leading-tight hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               title={`View ${profileName}`}
               onClick={() => onViewUser?.(profileUser)}
             >
               {displayTitle}
             </button>
           ) : (
-            <h2 className="truncate text-[15px] font-semibold" title={displayTitle}>
+            <h2 className="truncate text-[15px] font-semibold leading-tight" title={displayTitle}>
               {displayTitle}
             </h2>
           )}
           <p
-            className={`truncate text-xs ${typingUser ? "text-primary" : "text-muted-foreground"}`}
+            className={`truncate text-xs leading-tight ${typingUser ? "text-primary" : "text-muted-foreground"}`}
             aria-live="polite"
           >
             {subtitle}
@@ -238,8 +241,8 @@ export default function ChatWindowHeader(props: Record<string, any>) {
             </div>
 
             {messageSearchTerm.trim() && (
-              <div className="absolute left-0 right-0 top-full mt-2 max-h-[min(18rem,50dvh)] overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg">
-                {searchLoading ? (
+              <div className="absolute left-0 right-0 top-full mt-2 max-h-[min(18rem,50dvh)] overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-lg [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {searchLoading && filteredSearchMessages.length === 0 ? (
                   <p
                     role="status"
                     aria-live="polite"
@@ -252,40 +255,57 @@ export default function ChatWindowHeader(props: Record<string, any>) {
                     {searchError}
                   </p>
                 ) : filteredSearchMessages.length > 0 ? (
-                  filteredSearchMessages.map((message: any, index: number) => (
-                    <button
-                      key={message.id ?? index}
-                      type="button"
-                      className="block w-full rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
-                      onClick={() => {
-                        if (!message.id) return;
-                        closeSearch();
-                        props.onJumpToMessage?.(String(message.id));
-                      }}
-                    >
-                      <div className="mb-1 flex items-center justify-between gap-3">
-                        <span className="truncate text-xs text-primary">
-                          {message.sender?.name || message.authorName || "Unknown user"}
-                        </span>
+                  <>
+                    {filteredSearchMessages.map((message: any, index: number) => (
+                      <button
+                        key={message.id ?? index}
+                        type="button"
+                        className="block w-full rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:outline-none"
+                        onClick={() => {
+                          if (!message.id) return;
+                          closeSearch();
+                          props.onJumpToMessage?.(message);
+                        }}
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-3">
+                          <span className="truncate text-xs text-primary">
+                            {message.sender?.name || message.authorName || "Unknown user"}
+                          </span>
 
-                        <span className="shrink-0 text-[10px] text-muted-foreground">
-                          {message.createdAt
-                            ? parseChatDate(message.createdAt).toLocaleString([], {
-                                day: "2-digit",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                                hour12: true,
-                              })
-                            : ""}
-                        </span>
-                      </div>
+                          <span className="shrink-0 text-[10px] text-muted-foreground">
+                            {message.createdAt
+                              ? parseChatDate(message.createdAt).toLocaleString([], {
+                                  day: "2-digit",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  hour12: true,
+                                })
+                              : ""}
+                          </span>
+                        </div>
 
-                      <p className="line-clamp-2 break-words text-sm leading-5 text-muted-foreground">
-                        {message.text || "Attachment"}
+                        <p className="line-clamp-2 break-words text-sm leading-5 text-muted-foreground">
+                          {message.text || "Attachment"}
+                        </p>
+                      </button>
+                    ))}
+                    {searchLoadMoreError && (
+                      <p role="alert" className="px-3 py-2 text-center text-xs text-destructive">
+                        {searchLoadMoreError}
                       </p>
-                    </button>
-                  ))
+                    )}
+                    {searchHasMore && onLoadMoreSearchResults && (
+                      <button
+                        type="button"
+                        className="w-full rounded-md px-3 py-2 text-center text-xs font-medium text-primary hover:bg-accent disabled:opacity-60"
+                        onClick={onLoadMoreSearchResults}
+                        disabled={searchLoading}
+                      >
+                        {searchLoading ? "Loading more messages…" : "Load more messages"}
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <p className="px-3 py-3 text-center text-xs text-muted-foreground">
                     No messages match "{messageSearchTerm.trim()}".
@@ -312,14 +332,14 @@ export default function ChatWindowHeader(props: Record<string, any>) {
 
         {onStartCall && (
           <div
-            className="flex shrink-0 items-center gap-0.5 sm:gap-1"
+            className={`shrink-0 items-center gap-0.5 sm:gap-1 ${messageSearchOpen ? "hidden sm:flex" : "flex"}`}
             role="group"
             aria-label={`${callLabel} call actions`}
           >
             <Button
               size="icon"
               variant="ghost"
-              className="h-10 w-10 shrink-0 touch-manipulation rounded-full sm:h-9 sm:w-9 sm:rounded-md"
+              className="h-9 w-9 shrink-0 touch-manipulation rounded-md"
               title={`Start ${callLabel} voice call`}
               aria-label={`Start ${callLabel} voice call`}
               disabled={callStarting}
@@ -330,7 +350,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
             <Button
               size="icon"
               variant="ghost"
-              className="h-10 w-10 shrink-0 touch-manipulation rounded-full sm:h-9 sm:w-9 sm:rounded-md"
+              className="h-9 w-9 shrink-0 touch-manipulation rounded-md"
               title={`Start ${callLabel} video call`}
               aria-label={`Start ${callLabel} video call`}
               disabled={callStarting}
@@ -352,9 +372,9 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           data-chat-menu-trigger
           onClick={(event) => {
             if (isGroup) {
-              setGroupMenuAnchor((anchor: HTMLElement | null) =>
-                anchor ? null : event.currentTarget,
-              );
+              // Read the target now: it is cleared before the state updater may run.
+              const trigger = event.currentTarget;
+              setGroupMenuAnchor((anchor: HTMLElement | null) => (anchor ? null : trigger));
             } else {
               setChatMenuOpen((open: boolean) => !open);
             }
@@ -370,8 +390,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
             ref={chatMenuRef}
             role="menu"
             aria-label="Chat options"
-            className="absolute right-2 top-12 z-[100] isolate w-[min(15rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground opacity-100 shadow-xl ring-1 ring-black/10 backdrop-blur-none sm:right-3 sm:top-14 dark:ring-white/10"
-            style={{ backgroundColor: "var(--popover)", opacity: 1 }}
+            className="absolute right-2 top-12 z-[100] isolate w-[min(15rem,calc(100vw-1rem))] overflow-hidden rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl ring-1 ring-black/10 sm:right-3 dark:ring-white/10"
           >
             <MenuItem
               icon={CalendarDays}

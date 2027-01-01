@@ -5,8 +5,8 @@ import type { ChatBodyView } from "./ChatBodyPanels";
 //   getBuddyEmail,
 //   getBuddyName,
 //   getBuddySendId,
-//   getChannelId,
-//   getChannelName,
+//   getGroupId,
+//   getGroupName,
 // } from "./chatHealper";
 import { useChatComposer } from "./useChatComposer";
 import { useChatMessageHistory } from "./useChatMessageHistory";
@@ -38,6 +38,36 @@ const CALLS_ENABLED = true;
 type ChatState = Record<string, any> | null;
 export default function ChatSystem({ standalone = false, adminPage = false }) {
   const { permissions } = useAuth();
+
+  useEffect(() => {
+    const visualViewport = window.visualViewport;
+    const rootStyle = document.documentElement.style;
+    const previousHeight = rootStyle.getPropertyValue("--chat-visual-viewport-height");
+    let animationFrame = 0;
+
+    const updateViewportHeight = () => {
+      const height = visualViewport?.height ?? window.innerHeight;
+      rootStyle.setProperty("--chat-visual-viewport-height", `${Math.round(height)}px`);
+    };
+    const scheduleViewportUpdate = () => {
+      window.cancelAnimationFrame(animationFrame);
+      animationFrame = window.requestAnimationFrame(updateViewportHeight);
+    };
+
+    updateViewportHeight();
+    visualViewport?.addEventListener("resize", scheduleViewportUpdate);
+    visualViewport?.addEventListener("scroll", scheduleViewportUpdate);
+    window.addEventListener("resize", scheduleViewportUpdate);
+
+    return () => {
+      window.cancelAnimationFrame(animationFrame);
+      visualViewport?.removeEventListener("resize", scheduleViewportUpdate);
+      visualViewport?.removeEventListener("scroll", scheduleViewportUpdate);
+      window.removeEventListener("resize", scheduleViewportUpdate);
+      if (previousHeight) rootStyle.setProperty("--chat-visual-viewport-height", previousHeight);
+      else rootStyle.removeProperty("--chat-visual-viewport-height");
+    };
+  }, []);
   const navigate = useNavigate();
   const location = useLocation();
   const groupPage = location.pathname.endsWith("/groups/new");
@@ -68,7 +98,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     addMembersError,
     addingMembers,
     buddies,
-    channels,
+    groups,
     chatBoxRef,
     chatClearVersionsRef,
     creatingGroup,
@@ -122,7 +152,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setAddMembersError,
     setAddingMembers,
     setBuddies,
-    setChannels,
+    setGroups,
     setCreatingGroup,
     setCurrentStatus,
     setGroupDialogOpen,
@@ -277,9 +307,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     isCurrentUserRecord,
     uniqueUsersByIdentity,
     visibleBuddies,
-    visibleChannels,
-    visibleDirectChannels,
-    visibleGroupChannels,
+    visibleGroups,
     handleRealtimeMessageUpdated,
     handleRealtimeReactionAdded,
     handleRealtimePresence,
@@ -307,11 +335,14 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     fetchChatData,
     loadMoreConversations,
     searchChatUsers,
+    loadMoreChatUsers,
     loadDirectChatHistory,
-    loadChannelHistory,
+    loadGroupHistory,
     conversationsHasMore,
     conversationsLoading,
     userSearchLoading,
+    userSearchHasMore,
+    userSearchError,
   } = useChatData({
     ...pageState,
     id,
@@ -329,7 +360,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     handleRemoveGroupMember,
     handleSetGroupMemberAdmin,
   } = useChatGroupActions({
-    setChannels,
+    setGroups,
     setMessagesByChat,
     setMutedChatIds,
     setSelectedChat,
@@ -345,7 +376,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     fetchChatData,
     searchChatUsers,
     initialFetchStartedRef,
-    loadChannelHistory,
+    loadGroupHistory,
     loadDirectChatHistory,
     loadedChatHistoryRef,
     searchTerm,
@@ -357,7 +388,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setSelectedChat,
   });
 
-  const { selectBuddy, selectChannel } = useChatSelection({
+  const { selectBuddy, selectGroup } = useChatSelection({
     currentUserEmail,
     currentUserId,
     loadedChatHistoryRef,
@@ -395,8 +426,8 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     allVisibleBuddies,
     isCurrentUserRecord,
     uniqueUsersByIdentity,
-    visibleChannels,
-    loadChannelHistory,
+    visibleGroups,
+    loadGroupHistory,
     navigate,
   });
 
@@ -462,7 +493,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setReplyToMessage,
     setSelectedChat,
     setBuddies,
-    setChannels,
+    setGroups,
     setSendError,
     uniqueUsersByIdentity,
   });
@@ -536,7 +567,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     selectedChat,
     cancelPendingSend,
     setBuddies,
-    setChannels,
+    setGroups,
     setMessagesByChat,
     setSendError,
   });
@@ -564,6 +595,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         creatingGroup,
         currentMessages,
         currentUser,
+        currentUserId,
         targetMessageId,
         deleteNote,
         editingMessage,
@@ -571,7 +603,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         loadMoreConversations,
         conversationsHasMore,
         conversationsLoading,
-        filteredItems,
+            filteredItems,
         groupDialogOpen,
         groupError,
         groupMembers,
@@ -648,7 +680,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         saveNote,
         searchTerm,
         selectBuddy,
-        selectChannel,
+        selectGroup,
         selectedChat,
         selectedGroupMembers,
         selectedMentionableUsers,
@@ -669,6 +701,9 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         toggleGroupUser,
         typingUsersByChat,
         userSearchLoading,
+        userSearchHasMore,
+        userSearchError,
+        loadMoreChatUsers,
       }}
     />
   );

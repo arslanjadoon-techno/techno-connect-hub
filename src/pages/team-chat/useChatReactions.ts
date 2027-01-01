@@ -80,7 +80,7 @@ export function useChatReactions({
     if (targetMessage?.direction === "outbound") return;
 
     const chatId =
-      selectedChat.type === "channel"
+      selectedChat.type === "group"
         ? selectedChat.id || selectedChat.chatId
         : selectedChat.chatId || selectedChat.directConversationId || selectedChat.id;
     if (!chatId) return;

@@ -56,9 +56,7 @@ type UploadOptions = {
 
 const getAttachmentId = (response: any): string | undefined => {
   const value =
-    response?.attachmentId ??
-    response?.data?.attachmentId ??
-    response?.data?.data?.attachmentId;
+    response?.attachmentId ?? response?.data?.attachmentId ?? response?.data?.data?.attachmentId;
   return value == null || String(value).trim() === "" ? undefined : String(value);
 };
 
@@ -96,7 +94,10 @@ export const uploadChatAttachments = async ({
 
   const pending = attachments.filter((attachment) => !attachment.attachmentId);
   if (!pending.length) {
-    return { attachmentIds: attachments.map((attachment) => attachment.attachmentId!), states: [...states.values()] };
+    return {
+      attachmentIds: attachments.map((attachment) => attachment.attachmentId!),
+      states: [...states.values()],
+    };
   }
 
   const workerCount = Math.min(
@@ -175,7 +176,9 @@ export const uploadChatAttachments = async ({
         update(state.key, { status: "cancelled", error: "Upload cancelled." });
       }
     });
-    throw new ChatUploadCancelledError(attachments.map((attachment) => states.get(attachment.key)!));
+    throw new ChatUploadCancelledError(
+      attachments.map((attachment) => states.get(attachment.key)!),
+    );
   }
 
   if (firstFailure !== undefined) {

@@ -13,15 +13,16 @@ import {
   updateConversationPreview,
 } from "./chatConversationKeys";
 import { getRealtimeConversationId, getRealtimeMessage } from "./chatRealtimePayload";
+import { getGroupPreviewTitle } from "./chatConversationPreview";
 import { CHAT_MESSAGE_DELETED_EVENT } from "./chatHealper";
 
 export function useChatRealtimeMessageUpdate({
-  channels,
+  groups,
   buddies,
   currentUserId,
   selectedChat,
   setMessagesByChat,
-  setChannels,
+  setGroups,
   setBuddies,
 }: any) {
   const handledUpdateKeysRef = useRef(new Map<string, number>());
@@ -35,7 +36,7 @@ export function useChatRealtimeMessageUpdate({
 
       if (!chatId || !message) return;
 
-      const localKey = resolveLocalChatKey({ chatId, channels, buddies, currentUserId });
+      const localKey = resolveLocalChatKey({ chatId, groups, buddies, currentUserId });
       const normalizedMessage = normalizeRealtimeMessage(message, {
         ...(selectedChat || {}),
         id: localKey || selectedChat?.id || chatId,
@@ -75,7 +76,7 @@ export function useChatRealtimeMessageUpdate({
         handledUpdates.set(updateKey, now);
       }
 
-      const matchingConversation = (Array.isArray(channels) ? channels : []).find((record: any) =>
+      const matchingConversation = (Array.isArray(groups) ? groups : []).find((record: any) =>
         [
           record?.id,
           record?.chatId,
@@ -144,19 +145,23 @@ export function useChatRealtimeMessageUpdate({
               is_current_user: false,
             }
           : sidebarParticipant;
-      const createConversationPreview = () => ({
+      const groupTitle = getGroupPreviewTitle(matchingConversation, selectedChat);
+      const previewTitle = isDirectConversation
+        ? String(
+            directSidebarParticipant?.name ||
+              directSidebarParticipant?.display_name ||
+              "Chat user",
+          )
+        : groupTitle;
+      const createConversationPreview = () => {
+        if (!isDirectConversation && !previewTitle) return null;
+        return {
         id: String(chatId),
         chatId: String(chatId),
         conversationId: String(chatId),
         type: isDirectConversation ? "direct" : "group",
         isDirect: isDirectConversation,
-        title: isDirectConversation
-          ? String(
-              directSidebarParticipant?.name ||
-                directSidebarParticipant?.display_name ||
-                "Chat user",
-            )
-          : String(matchingConversation?.title || selectedChat?.title || "Group"),
+        ...(previewTitle ? { title: String(previewTitle) } : {}),
         participants:
           matchingConversation?.participants ||
           (directSidebarParticipant ? [directSidebarParticipant] : []),
@@ -166,7 +171,8 @@ export function useChatRealtimeMessageUpdate({
           normalizedMessage.createdAt || normalizedMessage.created_at || normalizedMessage.sentAt,
         last_message_at:
           normalizedMessage.createdAt || normalizedMessage.created_at || normalizedMessage.sentAt,
-      });
+        };
+      };
       if (deletedAt && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent(CHAT_MESSAGE_DELETED_EVENT, { detail: payload }));
       }
@@ -204,7 +210,7 @@ export function useChatRealtimeMessageUpdate({
       // Edits and deletes must update the sidebar when the changed message is
       // the latest message. The preview updater ignores an older event, so a
       // deleted/edited historical message cannot replace a newer preview.
-      setChannels((previous: any[]) => {
+      setGroups((previous: any[]) => {
         if (
           deletedAt &&
           previous.some(
@@ -256,6 +262,6 @@ export function useChatRealtimeMessageUpdate({
         console.warn("Could not update cached chat message", error);
       });
     },
-    [buddies, channels, currentUserId, selectedChat, setBuddies, setChannels, setMessagesByChat],
+    [buddies, groups, currentUserId, selectedChat, setBuddies, setGroups, setMessagesByChat],
   );
 }

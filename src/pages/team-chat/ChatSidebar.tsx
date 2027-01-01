@@ -6,16 +6,21 @@ type ChatRecord = Record<string, any>;
 interface ChatSidebarProps {
   conversationsHasMore?: boolean;
   conversationsLoading?: boolean;
+  allConversationItems?: ChatRecord[];
   filteredItems?: ChatRecord[];
   loadError?: string;
   loading?: boolean;
   onLoadMoreConversations?: () => void;
+  onLoadMoreUsers?: () => void;
   onRefresh?: () => void;
   onSelectBuddy: (item: ChatRecord) => void;
-  onSelectChannel: (item: ChatRecord) => void;
+  onSelectGroup: (item: ChatRecord) => void;
   searchTerm?: string;
   searchLoading?: boolean;
+  userSearchHasMore?: boolean;
+  userSearchError?: string;
   selectedChat?: ChatRecord | null;
+  currentUserId?: string;
   connectUrl?: string;
   setSearchTerm: (value: string) => void;
 }
@@ -25,16 +30,21 @@ const EMPTY_LIST: ChatRecord[] = [];
 export default function ChatSidebar({
   conversationsHasMore = false,
   conversationsLoading = false,
+  allConversationItems = EMPTY_LIST,
   filteredItems = EMPTY_LIST,
   loadError,
   loading = false,
   onLoadMoreConversations,
+  onLoadMoreUsers,
   onRefresh,
   onSelectBuddy,
-  onSelectChannel,
+  onSelectGroup,
   searchTerm = "",
   searchLoading = false,
+  userSearchHasMore = false,
+  userSearchError = "",
   selectedChat,
+  currentUserId,
   connectUrl,
   setSearchTerm,
 }: ChatSidebarProps) {
@@ -52,15 +62,20 @@ export default function ChatSidebar({
           connectUrl={connectUrl}
           conversationsHasMore={conversationsHasMore}
           conversationsLoading={conversationsLoading}
+          allConversationItems={allConversationItems}
           filteredItems={filteredItems}
           loadError={loadError}
           loading={loading}
           onLoadMoreConversations={onLoadMoreConversations}
+          onLoadMoreUsers={onLoadMoreUsers}
           onRefresh={onRefresh}
           onSelectBuddy={onSelectBuddy}
-          onSelectChannel={onSelectChannel}
+          onSelectGroup={onSelectGroup}
           searchLoading={searchLoading}
+          userSearchHasMore={userSearchHasMore}
+          userSearchError={userSearchError}
           selectedChat={selectedChat}
+          currentUserId={currentUserId}
         />
       </div>
     </aside>

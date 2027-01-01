@@ -6,7 +6,7 @@ export function useChatRealtimePresence({
   setCurrentStatus,
   setProfileUser,
   setBuddies,
-  setChannels,
+  setGroups,
   setSelectedChat,
 }: any) {
   return useCallback(
@@ -85,7 +85,7 @@ export function useChatRealtimePresence({
       // Some direct conversations are rendered from the conversation endpoint
       // instead of the contacts endpoint. Keep those participants and last
       // message senders in sync as well, especially for group member presence.
-      setChannels((previous: any[]) =>
+      setGroups((previous: any[]) =>
         previous.map((conversation) => ({
           ...conversation,
           ...(Array.isArray(conversation?.participants)
@@ -115,7 +115,7 @@ export function useChatRealtimePresence({
       );
 
       setSelectedChat((previous: any) => {
-        if (!previous || previous.type === "channel") return previous;
+        if (!previous || previous.type === "group") return previous;
         const selectedUserId = String(getBuddySendId(previous.raw) || previous.id || "");
         const selectedEmail = String(
           getBuddyEmail(previous.raw) || previous.subtitle || "",
@@ -140,6 +140,6 @@ export function useChatRealtimePresence({
         };
       });
     },
-    [currentUserId, setBuddies, setChannels, setCurrentStatus, setProfileUser, setSelectedChat],
+    [currentUserId, setBuddies, setGroups, setCurrentStatus, setProfileUser, setSelectedChat],
   );
 }

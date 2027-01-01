@@ -3,9 +3,10 @@ import {
   getMessageServerId,
   mergeChatMessages,
 } from "./chatMessageState";
+import { requestPendingChatSendsForConversation } from "./chatPendingSendLookup";
 
 const DB_NAME = "techno-chat-cache";
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 const STORE_NAME = "chatMessages";
 const PENDING_SEND_STORE_NAME = "pendingChatSends";
 const PENDING_RECEIPT_STORE_NAME = "pendingChatReceipts";
@@ -40,7 +41,7 @@ export type PendingChatSend = {
   ownerUserId: string;
   localChatKey: string;
   chatId?: string;
-  targetType: "channel" | "direct";
+  targetType: "group" | "direct";
   targetId: string;
   text: string;
   metadata: Record<string, unknown>;
@@ -58,6 +59,14 @@ export type PendingChatSend = {
   attachments: PendingChatAttachment[];
 };
 
+const normalizePendingChatSend = (value: unknown): PendingChatSend | undefined => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const pending = value as PendingChatSend;
+  return {
+    ...pending,
+    targetType: pending.targetType === "direct" ? "direct" : "group",
+  };
+};
 export type CachedChatState = {
   chatId: string;
   messages: any[];
@@ -94,7 +103,10 @@ const pendingWriteQueues = new Map<string, Promise<void>>();
 const cacheGenerations = new Map<string, number>();
 let cacheClearAllGeneration = 0;
 let lastCachePruneAt = 0;
+let cachePruneTimer: ReturnType<typeof setTimeout> | undefined;
+let cachePruneInFlight = false;
 const CACHE_PRUNE_INTERVAL_MS = 5 * 60 * 1_000;
+const CACHE_PRUNE_DEFER_MS = 1_000;
 
 const enqueueCacheWrite = (chatId: string, operation: () => Promise<void>): Promise<void> => {
   const previous = cacheWriteQueues.get(chatId) || Promise.resolve();
@@ -158,12 +170,25 @@ function openChatDatabase(): Promise<IDBDatabase> {
         store.createIndex("byUpdatedAt", "updatedAt", { unique: false });
       }
 
+      let pendingStore: IDBObjectStore;
       if (!db.objectStoreNames.contains(PENDING_SEND_STORE_NAME)) {
-        const pendingStore = db.createObjectStore(PENDING_SEND_STORE_NAME, {
+        pendingStore = db.createObjectStore(PENDING_SEND_STORE_NAME, {
           keyPath: "clientMessageId",
         });
+      } else {
+        pendingStore = request.transaction!.objectStore(PENDING_SEND_STORE_NAME);
+      }
+      if (!pendingStore.indexNames.contains("byStatus")) {
         pendingStore.createIndex("byStatus", "status", { unique: false });
+      }
+      if (!pendingStore.indexNames.contains("byUpdatedAt")) {
         pendingStore.createIndex("byUpdatedAt", "updatedAt", { unique: false });
+      }
+      if (!pendingStore.indexNames.contains("byLocalChatKey")) {
+        pendingStore.createIndex("byLocalChatKey", "localChatKey", { unique: false });
+      }
+      if (!pendingStore.indexNames.contains("byChatId")) {
+        pendingStore.createIndex("byChatId", "chatId", { unique: false });
       }
 
       let receiptStore: IDBObjectStore;
@@ -303,12 +328,8 @@ function persistCachedChatState(
     const cacheStore = transaction.objectStore(STORE_NAME);
     const pendingStore = transaction.objectStore(PENDING_SEND_STORE_NAME);
     const cachedRequest = cacheStore.get(chatId);
-    const rowsRequest = cacheStore.getAll();
-    const pendingRequest = pendingStore.getAll();
     let cached: CachedChatState | undefined;
-    let rows: CachedChatState[] = [];
-    let pendingSends: PendingChatSend[] = [];
-    let requestsCompleted = 0;
+    let mergedMessages: any[] = [];
     let failed = false;
 
     const fail = (error: unknown) => {
@@ -322,79 +343,44 @@ function persistCachedChatState(
       }
     };
 
-    const maybePersist = () => {
-      if (failed || requestsCompleted !== 3) return;
+    const writeCurrentConversation = (pendingSends: PendingChatSend[]) => {
+      if (failed) return;
 
       const now = Date.now();
-      const nextRow: CachedChatState = {
+      const retainedMessages =
+        mergedMessages.length <= CHAT_CACHE_RETENTION.maxMessagesPerConversation
+          ? mergedMessages
+          : retainConversationMessages(chatId, mergedMessages, pendingSends);
+
+      cacheStore.put({
         chatId,
-        messages: retainConversationMessages(
-          chatId,
-          mergeChatMessages(cached?.messages || [], messages || []),
-          pendingSends,
-        ),
+        messages: retainedMessages,
         syncCursor: syncCursor || cached?.syncCursor,
         updatedAt: now,
-      };
-
-      cacheStore.put(nextRow);
-
-      const allRows = rows.filter((row) => row.chatId !== chatId);
-      allRows.push(nextRow);
-      const keep = keepCachedRows(allRows, pendingSends, now);
-      allRows.forEach((row) => {
-        if (!keep.has(row.chatId)) {
-          cacheStore.delete(row.chatId);
-          return;
-        }
-
-        if (row.chatId !== chatId) {
-          const retainedMessages = retainConversationMessages(
-            row.chatId,
-            row.messages,
-            pendingSends,
-          );
-          if (retainedMessages.length !== row.messages.length) {
-            cacheStore.put({
-              ...row,
-              messages: retainedMessages,
-              updatedAt: now,
-            } satisfies CachedChatState);
-          }
-        }
-      });
-
-      pendingSends.forEach((pending) => {
-        if (
-          isTerminalPendingSend(pending) &&
-          now - Number(pending.updatedAt || 0) > CHAT_CACHE_RETENTION.terminalPendingSendAgeMs
-        ) {
-          pendingStore.delete(pending.clientMessageId);
-        }
-      });
+      } satisfies CachedChatState);
     };
 
     cachedRequest.onsuccess = () => {
       cached = cachedRequest.result as CachedChatState | undefined;
-      requestsCompleted += 1;
-      maybePersist();
-    };
-    rowsRequest.onsuccess = () => {
-      rows = (rowsRequest.result as CachedChatState[]) || [];
-      requestsCompleted += 1;
-      maybePersist();
-    };
-    pendingRequest.onsuccess = () => {
-      pendingSends = (pendingRequest.result as PendingChatSend[]) || [];
-      requestsCompleted += 1;
-      maybePersist();
+      mergedMessages = mergeChatMessages(cached?.messages || [], messages || []);
+      if (mergedMessages.length <= CHAT_CACHE_RETENTION.maxMessagesPerConversation) {
+        writeCurrentConversation([]);
+        return;
+      }
+
+      requestPendingChatSendsForConversation<PendingChatSend>(
+        pendingStore,
+        chatId,
+        (relevantPendingSends) => {
+          writeCurrentConversation(relevantPendingSends.filter(isUnsyncedPendingSend));
+        },
+        fail,
+      );
     };
     cachedRequest.onerror = () => fail(cachedRequest.error);
-    rowsRequest.onerror = () => fail(rowsRequest.error);
-    pendingRequest.onerror = () => fail(pendingRequest.error);
     transaction.oncomplete = () => {
-      lastCachePruneAt = Date.now();
       resolve();
+      scheduleChatCachePrune();
     };
     transaction.onerror = () => fail(transaction.error);
     transaction.onabort = () => {
@@ -469,10 +455,39 @@ function pruneCachedChatStorage(db: IDBDatabase): Promise<void> {
   });
 }
 
-async function pruneChatCacheIfDue(db: IDBDatabase): Promise<void> {
+function scheduleChatCachePrune(): void {
+  if (
+    cachePruneTimer !== undefined ||
+    cachePruneInFlight ||
+    Date.now() - lastCachePruneAt < CACHE_PRUNE_INTERVAL_MS
+  ) {
+    return;
+  }
+
+  cachePruneTimer = setTimeout(() => {
+    cachePruneTimer = undefined;
+    cachePruneInFlight = true;
+    void pruneChatCacheIfDue()
+      .catch((error) => {
+        console.warn("Could not prune chat cache:", error);
+      })
+      .finally(() => {
+        cachePruneInFlight = false;
+      });
+  }, CACHE_PRUNE_DEFER_MS);
+}
+
+async function pruneChatCacheIfDue(): Promise<void> {
   if (Date.now() - lastCachePruneAt < CACHE_PRUNE_INTERVAL_MS) return;
-  await pruneCachedChatStorage(db);
-  lastCachePruneAt = Date.now();
+
+  let db: IDBDatabase | undefined;
+  try {
+    db = await openChatDatabase();
+    await pruneCachedChatStorage(db);
+    lastCachePruneAt = Date.now();
+  } finally {
+    db?.close();
+  }
 }
 
 /**
@@ -493,7 +508,7 @@ export async function getCachedChatState(
 
   try {
     db = await openChatDatabase();
-    await pruneChatCacheIfDue(db);
+    scheduleChatCachePrune();
 
     return await new Promise<{ messages: any[]; syncCursor?: string }>((resolve, reject) => {
       const transaction = db!.transaction(STORE_NAME, "readonly");
@@ -744,7 +759,7 @@ export async function getPendingChatSend(
     return await new Promise<PendingChatSend | undefined>((resolve, reject) => {
       const transaction = db!.transaction(PENDING_SEND_STORE_NAME, "readonly");
       const request = transaction.objectStore(PENDING_SEND_STORE_NAME).get(clientMessageId);
-      request.onsuccess = () => resolve(request.result as PendingChatSend | undefined);
+      request.onsuccess = () => resolve(normalizePendingChatSend(request.result));
       request.onerror = () => reject(request.error);
     });
   } finally {
@@ -760,9 +775,10 @@ export async function getPendingChatSends(ownerUserId?: string): Promise<Pending
       const transaction = db!.transaction(PENDING_SEND_STORE_NAME, "readonly");
       const request = transaction.objectStore(PENDING_SEND_STORE_NAME).getAll();
       request.onsuccess = () => {
-        const rows = (request.result as PendingChatSend[]).filter(
-          (row) => !ownerUserId || row.ownerUserId === ownerUserId,
-        );
+        const rows = (request.result as unknown[])
+          .map(normalizePendingChatSend)
+          .filter((row): row is PendingChatSend => Boolean(row))
+          .filter((row) => !ownerUserId || row.ownerUserId === ownerUserId);
         resolve(rows.sort((a, b) => a.updatedAt - b.updatedAt));
       };
       request.onerror = () => reject(request.error);
@@ -786,7 +802,7 @@ export async function updatePendingChatSend(
         const store = transaction.objectStore(PENDING_SEND_STORE_NAME);
         const request = store.get(clientMessageId);
         request.onsuccess = () => {
-          const current = request.result as PendingChatSend | undefined;
+          const current = normalizePendingChatSend(request.result);
           if (!current) return;
           updated = {
             ...(typeof update === "function" ? update(current) : { ...current, ...update }),

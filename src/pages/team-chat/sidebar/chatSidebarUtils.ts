@@ -24,8 +24,8 @@ export const getCurrentUserName = (currentUser: ChatItem): string =>
   currentUser?.email ||
   "Current user";
 
-export const isDirectConversation = (item: ChatItem, isChannel: boolean): boolean =>
-  !isChannel ||
+export const isDirectConversation = (item: ChatItem, isGroup: boolean): boolean =>
+  !isGroup ||
   Boolean(item?.isDirect) ||
   item?.type === "direct" ||
   item?.conversationType === "direct";
@@ -44,7 +44,7 @@ const toPreview = (value: unknown): string => {
   return text === "[Attachment]" ? "Attachment" : text;
 };
 
-export const getLastMessagePreview = (item: ChatItem, isChannel: boolean): string => {
+export const getLastMessagePreview = (item: ChatItem, isGroup: boolean): string => {
   const rawLastMessage =
     item?.lastMessage || item?.last_message || item?.latestMessage || item?.latest_message || null;
   if (rawLastMessage?.deletedAt || rawLastMessage?.deleted_at) return "Message deleted";
@@ -79,8 +79,8 @@ export const getLastMessagePreview = (item: ChatItem, isChannel: boolean): strin
     return callStatus === "missed" ? `Missed ${callLabel.toLowerCase()}` : callLabel;
   }
 
-  // Groups and channels have no person to describe, so they show an empty-state line.
-  if (!isDirectConversation(item, isChannel)) return "No messages yet";
+  // Groups and groups have no person to describe, so they show an empty-state line.
+  if (!isDirectConversation(item, isGroup)) return "No messages yet";
 
   return getAvailability(item)?.label || getBuddyEmail(item) || "Direct message";
 };

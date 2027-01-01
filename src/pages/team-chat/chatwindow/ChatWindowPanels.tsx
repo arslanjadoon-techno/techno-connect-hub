@@ -1,8 +1,9 @@
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Pin, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { getChatUsersService } from "@/services/Team-chat/chat.service";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -11,16 +12,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
-  getChannelName,
+  getGroupId,
+  getGroupName,
   getImageUrl,
 } from "../chatHealper";
+import { mergeChatSearchItems, readChatSearchPage } from "../chatSearchPagination";
 
 type ChatRecord = Record<string, any>;
 interface ToolBtnProps {
@@ -36,19 +37,22 @@ interface PinnedMessage {
 }
 interface ForwardMessageDialogProps {
   availableChats?: ChatRecord[];
+  availableChatsHasMore?: boolean;
+  loadingMoreChats?: boolean;
   forwardMessage?: unknown;
   onClose: () => void;
+  onLoadMoreChats?: () => void;
   onForwardToChats: (chats: ChatRecord[]) => void | Promise<void>;
   selectedChat?: ChatRecord | null;
 }
 
 function getForwardTargetKey(chat: ChatRecord) {
-  const channel = chat.__conversationType === "channel" || chat.type === "channel";
-  const id = channel
-    ? getChannelId(chat)
+  const group = chat.__conversationType === "group" || chat.type === "group";
+  const id = group
+    ? getGroupId(chat)
     : getBuddySendId(chat) || chat.directConversationId || chat.chat_id || chat.chatId;
-  const fallback = channel ? getChannelName(chat) : getBuddyName(chat);
-  return `${channel ? "channel" : "direct"}:${String(id || fallback || "")}`;
+  const fallback = group ? getGroupName(chat) : getBuddyName(chat);
+  return `${group ? "group" : "direct"}:${String(id || fallback || "")}`;
 }
 
 export function ToolBtn({ title, icon, disabled, onClick, onPointerDown }: ToolBtnProps) {
@@ -87,9 +91,9 @@ export function PinnedMessageBanner({
     <button
       type="button"
       onClick={onClick}
-      className="sticky top-0 z-20 flex w-full items-center gap-2 border-b border-orange-200 bg-orange-50 px-5 py-2 text-left text-orange-900 shadow-sm hover:bg-orange-100 dark:border-orange-900 dark:bg-orange-950/30 dark:text-orange-200 dark:hover:bg-orange-950/50"
+      className="sticky top-0 z-20 flex w-full items-center gap-2 border-b border-l-4 border-border border-l-primary bg-background px-4 py-2 text-left text-foreground shadow-sm hover:bg-accent"
     >
-      <Pin className="h-4 w-4 shrink-0" />
+      <Pin className="h-4 w-4 shrink-0 text-primary" />
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs font-bold">Pinned message</p>
         <p className="truncate text-xs text-muted-foreground">
@@ -103,43 +107,156 @@ export function PinnedMessageBanner({
 
 export function ForwardMessageDialog({
   availableChats = [],
+  availableChatsHasMore = false,
+  loadingMoreChats = false,
   forwardMessage,
   onClose,
+  onLoadMoreChats,
   onForwardToChats,
   selectedChat,
 }: ForwardMessageDialogProps) {
   const [search, setSearch] = useState("");
-  const [selectedTargetKeys, setSelectedTargetKeys] = useState<string[]>([]);
+  const [selectedTargetRecords, setSelectedTargetRecords] = useState<ChatRecord[]>([]);
   const [forwarding, setForwarding] = useState(false);
+  const [directoryUsers, setDirectoryUsers] = useState<ChatRecord[]>([]);
+  const [directoryPage, setDirectoryPage] = useState(1);
+  const [directoryHasMore, setDirectoryHasMore] = useState(false);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+  const directoryRequestRef = useRef(0);
+  const directoryLoadMoreRef = useRef(false);
 
   useEffect(() => {
     setSearch("");
-    setSelectedTargetKeys([]);
+    setSelectedTargetRecords([]);
     setForwarding(false);
+    setDirectoryUsers([]);
+    setDirectoryPage(1);
+    setDirectoryHasMore(false);
+    setDirectoryError("");
   }, [forwardMessage]);
 
-  const targets = availableChats.filter((chat) => {
+  useEffect(() => {
+    const requestId = ++directoryRequestRef.current;
+    const query = search.trim();
+    setDirectoryUsers([]);
+    setDirectoryPage(1);
+    setDirectoryHasMore(false);
+    setDirectoryError("");
+
+    if (!forwardMessage || !query) {
+      setDirectoryLoading(false);
+      return undefined;
+    }
+
+    const timer = window.setTimeout(() => {
+      setDirectoryLoading(true);
+      void getChatUsersService({
+        excludeSelf: true,
+        search: query,
+        page: 1,
+        pageSize: 50,
+        limit: 50,
+      })
+        .then((response) => {
+          if (requestId !== directoryRequestRef.current) return;
+          const page = readChatSearchPage<ChatRecord>(response);
+          const users = page.items;
+          setDirectoryUsers(users.map((user) => ({ ...user, __conversationType: "person" })));
+          setDirectoryHasMore(page.hasMore);
+        })
+        .catch((error) => {
+          if (requestId === directoryRequestRef.current) {
+            setDirectoryError(
+              error instanceof Error ? error.message : "Unable to search people to forward to.",
+            );
+          }
+        })
+        .finally(() => {
+          if (requestId === directoryRequestRef.current) setDirectoryLoading(false);
+        });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timer);
+      if (directoryRequestRef.current === requestId) directoryRequestRef.current += 1;
+    };
+  }, [forwardMessage, search]);
+
+  const loadMorePeople = async () => {
+    const query = search.trim();
+    if (!query || !directoryHasMore || directoryLoading || directoryLoadMoreRef.current) return;
+
+    const requestId = directoryRequestRef.current;
+    const nextPage = directoryPage + 1;
+    directoryLoadMoreRef.current = true;
+    setDirectoryLoading(true);
+    setDirectoryError("");
+
+    try {
+      const response = await getChatUsersService({
+        excludeSelf: true,
+        search: query,
+        page: nextPage,
+        pageSize: 50,
+        limit: 50,
+      });
+      if (requestId !== directoryRequestRef.current) return;
+
+      const page = readChatSearchPage<ChatRecord>(response);
+      const users = page.items;
+      setDirectoryUsers((previous) =>
+        mergeChatSearchItems(
+          previous,
+          users.map((user) => ({ ...user, __conversationType: "person" })),
+          getForwardTargetKey,
+        ),
+      );
+      setDirectoryPage(nextPage);
+      setDirectoryHasMore(page.hasMore);
+    } catch (error) {
+      if (requestId === directoryRequestRef.current) {
+        setDirectoryError(
+          error instanceof Error ? error.message : "Unable to load more people.",
+        );
+      }
+    } finally {
+      directoryLoadMoreRef.current = false;
+      if (requestId === directoryRequestRef.current) setDirectoryLoading(false);
+    }
+  };
+
+  const candidateMap = new Map<string, ChatRecord>();
+  [...availableChats, ...directoryUsers].forEach((chat) => {
+    const key = getForwardTargetKey(chat);
+    if (key !== "direct:" && key !== "group:") candidateMap.set(key, candidateMap.get(key) || chat);
+  });
+  const candidates = Array.from(candidateMap.values());
+
+  const targets = candidates.filter((chat) => {
     const id =
-      chat.__conversationType === "channel"
-        ? getChannelId(chat)
+      chat.__conversationType === "group"
+        ? getGroupId(chat)
         : getBuddySendId(chat) || chat.directConversationId || chat.chat_id || chat.chatId;
     const selectedId = selectedChat?.id;
     if (String(id || "") === String(selectedId || "")) return false;
     const query = search.trim().toLowerCase();
     if (!query) return true;
-    return `${getBuddyName(chat)} ${getChannelName(chat)} ${getBuddyEmail(chat)}`
+    return `${getBuddyName(chat)} ${getGroupName(chat)} ${getBuddyEmail(chat)}`
       .toLowerCase()
       .includes(query);
   });
-  const selectedTargets = availableChats.filter((chat) =>
-    selectedTargetKeys.includes(getForwardTargetKey(chat)),
-  );
+  const selectedTargets = selectedTargetRecords;
+  const selectedTargetKeys = new Set(selectedTargets.map(getForwardTargetKey));
 
   const toggleTarget = (chat: ChatRecord) => {
     const key = getForwardTargetKey(chat);
-    setSelectedTargetKeys((previous) =>
-      previous.includes(key) ? previous.filter((item) => item !== key) : [...previous, key],
-    );
+    setSelectedTargetRecords((previous) => {
+      const alreadySelected = previous.some((item) => getForwardTargetKey(item) === key);
+      return alreadySelected
+        ? previous.filter((item) => getForwardTargetKey(item) !== key)
+        : [...previous, chat];
+    });
   };
 
   const handleForward = async () => {
@@ -166,13 +283,23 @@ export function ForwardMessageDialog({
           placeholder="Search people or conversations"
         />
         <p className="text-xs text-muted-foreground">Select one or more conversations.</p>
-        <ScrollArea className="max-h-[360px] pr-2">
-          <div className="space-y-1">
+        <div className="max-h-[360px] min-w-0 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="space-y-1 p-0.5">
+            {directoryLoading && (
+              <p role="status" className="px-3 py-2 text-center text-xs text-muted-foreground">
+                Searching people…
+              </p>
+            )}
+            {directoryError && (
+              <p role="alert" className="px-3 py-2 text-center text-xs text-destructive">
+                {directoryError}
+              </p>
+            )}
             {targets.map((chat) => {
-              const channel = chat.__conversationType === "channel" || chat.type === "channel";
-              const title = channel ? getChannelName(chat) : getBuddyName(chat);
+              const group = chat.__conversationType === "group" || chat.type === "group";
+              const title = group ? getGroupName(chat) : getBuddyName(chat);
               const key = getForwardTargetKey(chat);
-              const selected = selectedTargetKeys.includes(key);
+              const selected = selectedTargetKeys.has(key);
               return (
                 <button
                   type="button"
@@ -184,13 +311,13 @@ export function ForwardMessageDialog({
                   <Avatar className="h-8 w-8">
                     <AvatarImage src={getImageUrl(chat)} />
                     <AvatarFallback>
-                      {channel ? <Users className="h-4 w-4" /> : String(title).charAt(0)}
+                      {group ? <Users className="h-4 w-4" /> : String(title).charAt(0)}
                     </AvatarFallback>
                   </Avatar>
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold">{title}</span>
                     <span className="block truncate text-xs text-muted-foreground">
-                      {channel ? "Group" : getBuddyEmail(chat)}
+                      {group ? "Group" : getBuddyEmail(chat)}
                     </span>
                   </span>
                   <span
@@ -202,11 +329,35 @@ export function ForwardMessageDialog({
                 </button>
               );
             })}
-            {targets.length === 0 && (
-              <p className="p-4 text-center text-sm text-muted-foreground">No chats available.</p>
+            {targets.length === 0 && !directoryLoading && (
+              <p className="p-4 text-center text-sm text-muted-foreground">
+                {search.trim() ? "No matching conversations or people." : "No chats available."}
+              </p>
+            )}
+            {directoryHasMore && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={() => void loadMorePeople()}
+                disabled={directoryLoading}
+              >
+                {directoryLoading ? "Loading people…" : "Load more people"}
+              </Button>
+            )}
+            {availableChatsHasMore && onLoadMoreChats && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full"
+                onClick={onLoadMoreChats}
+                disabled={loadingMoreChats}
+              >
+                {loadingMoreChats ? "Loading conversations…" : "Load more conversations"}
+              </Button>
             )}
           </div>
-        </ScrollArea>
+        </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>
             Cancel

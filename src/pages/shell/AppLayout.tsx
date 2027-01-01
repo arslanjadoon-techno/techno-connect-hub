@@ -257,7 +257,7 @@ export default function AppLayout() {
           <GlobalChatNotifications />
           <ChatNotificationToasts />
           <div
-            className={`flex w-full bg-background ${isChatRoute ? "h-screen overflow-hidden" : "min-h-screen"}`}
+            className={`flex w-full bg-background ${isChatRoute ? "h-[var(--chat-visual-viewport-height,100dvh)] overflow-hidden" : "min-h-screen"}`}
           >
             <AppSidebar />
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">

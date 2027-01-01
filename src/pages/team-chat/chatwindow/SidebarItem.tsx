@@ -16,14 +16,14 @@ interface SidebarItemProps {
 
 export default function SidebarItem({ chat, active = false, onClick }: SidebarItemProps) {
   const availability = getAvailability(chat.raw);
-  const isChannel = chat.type === "channel";
+  const isGroup = chat.type === "group";
   return (
     <button
       type="button"
       onClick={onClick}
       className={`mx-1 flex w-[calc(100%-0.5rem)] items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors ${active ? "bg-primary/10" : "hover:bg-accent"}`}
     >
-      {isChannel ? (
+      {isGroup ? (
         <span className="w-5 shrink-0 text-center text-[13px] leading-none text-muted-foreground">
           #
         </span>

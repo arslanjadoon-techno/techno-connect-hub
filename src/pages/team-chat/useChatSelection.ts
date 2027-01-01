@@ -3,8 +3,8 @@ import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
-  getChannelName,
+  getGroupId,
+  getGroupName,
   getImageUrl,
 } from "./chatHealper";
 import { CHAT_APP_BASE_PATH } from "./chatRoutes";
@@ -66,29 +66,29 @@ export function useChatSelection({
     ],
   );
 
-  const selectChannel = useCallback(
-    (channel: ChatRecord) => {
-      const channelId = getChannelId(channel);
-      if (!channelId) return;
+  const selectGroup = useCallback(
+    (group: ChatRecord) => {
+      const groupId = getGroupId(group);
+      if (!groupId) return;
 
       const chat = {
-        type: "channel",
+        type: "group",
         source: "local",
-        id: channelId,
-        title: getChannelName(channel),
-        subtitle: channelId,
-        lastMessage: channel.lastMessage || channel.last_message,
-        participants: channel.participants || channel.members || [],
-        raw: channel,
-        imageUrl: getImageUrl(channel),
+        id: groupId,
+        title: getGroupName(group),
+        subtitle: groupId,
+        lastMessage: group.lastMessage || group.last_message,
+        participants: group.participants || group.members || [],
+        raw: group,
+        imageUrl: getImageUrl(group),
         currentUserId,
         currentUserEmail,
       };
 
       setSelectedChat(chat);
       setSendError("");
-      loadedChatHistoryRef.current.delete(String(channelId));
-      navigate(`${CHAT_APP_BASE_PATH}/${encodeURIComponent(channelId)}`);
+      loadedChatHistoryRef.current.delete(String(groupId));
+      navigate(`${CHAT_APP_BASE_PATH}/${encodeURIComponent(groupId)}`);
     },
     [
       currentUserEmail,
@@ -100,5 +100,5 @@ export function useChatSelection({
     ],
   );
 
-  return { selectBuddy, selectChannel };
+  return { selectBuddy, selectGroup };
 }

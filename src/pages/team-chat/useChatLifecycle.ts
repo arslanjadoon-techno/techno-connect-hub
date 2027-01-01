@@ -3,8 +3,8 @@ import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
-  getChannelName,
+  getGroupId,
+  getGroupName,
   getImageUrl,
 } from "./chatHealper";
 import { getConversationRecordId } from "./chatConversationKeys";
@@ -18,7 +18,7 @@ type ChatLifecycleOptions = {
   fetchChatData: () => Promise<unknown>;
   searchChatUsers: (search: string) => Promise<unknown>;
   initialFetchStartedRef: { current: boolean };
-  loadChannelHistory: (chat: ChatRecord) => Promise<unknown>;
+  loadGroupHistory: (chat: ChatRecord) => Promise<unknown>;
   loadDirectChatHistory: (chat: ChatRecord) => Promise<unknown>;
   loadedChatHistoryRef: { current: Set<string> };
   routeChatId?: string;
@@ -37,7 +37,7 @@ export function useChatLifecycle({
   fetchChatData,
   searchChatUsers,
   initialFetchStartedRef,
-  loadChannelHistory,
+  loadGroupHistory,
   loadDirectChatHistory,
   loadedChatHistoryRef,
   routeChatId,
@@ -111,16 +111,16 @@ export function useChatLifecycle({
         }
       }
 
-      if (existingConversation?.__conversationType === "channel") {
-        const channelId = getChannelId(existingConversation);
-        if (channelId) {
-          loadedChatHistoryRef.current.delete(String(channelId));
+      if (existingConversation?.__conversationType === "group") {
+        const groupId = getGroupId(existingConversation);
+        if (groupId) {
+          loadedChatHistoryRef.current.delete(String(groupId));
           setSelectedChat({
-            type: "channel",
+            type: "group",
             source: "local",
-            id: channelId,
-            title: getChannelName(existingConversation),
-            subtitle: channelId,
+            id: groupId,
+            title: getGroupName(existingConversation),
+            subtitle: groupId,
             lastMessage: existingConversation.lastMessage || existingConversation.last_message,
             participants: existingConversation.participants || existingConversation.members || [],
             imageUrl: getImageUrl(existingConversation),
@@ -186,13 +186,13 @@ export function useChatLifecycle({
     const chat = historySelectedChatRef.current;
     if (!chat) return;
     if (
-      historyChatType === "channel" &&
+      historyChatType === "group" &&
       historyChatId &&
       !loadedChatHistoryRef.current.has(historyChatId)
     ) {
-      loadChannelHistory(chat);
+      loadGroupHistory(chat);
     }
-  }, [historyChatId, historyChatType, loadChannelHistory, loadedChatHistoryRef]);
+  }, [historyChatId, historyChatType, loadGroupHistory, loadedChatHistoryRef]);
 
   useEffect(() => {
     setPendingFiles([]);
@@ -204,9 +204,9 @@ export function useChatLifecycle({
     const term = searchTerm.trim().toLowerCase();
 
     return conversationItems.filter((item) => {
-      const isChannel = item.__conversationType === "channel";
-      const name = String(isChannel ? getChannelName(item) : getBuddyName(item));
-      const secondary = String(isChannel ? getChannelId(item) : getBuddyEmail(item));
+      const isGroup = item.__conversationType === "group";
+      const name = String(isGroup ? getGroupName(item) : getBuddyName(item));
+      const secondary = String(isGroup ? getGroupId(item) : getBuddyEmail(item));
       return !term || name.toLowerCase().includes(term) || secondary.toLowerCase().includes(term);
     });
   }, [conversationItems, searchTerm]);

@@ -9,6 +9,10 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
+    "lint:chat": "eslint src/pages/team-chat src/services/Team-chat src/pages/shell/DirectCallProvider.tsx src/pages/shell/GroupCallProvider.tsx --rule \"prettier/prettier: off\"",
+    "test:chat": "node --test tests/team-chat/chatConversationKeys.test.mjs tests/team-chat/chatMessageOrder.test.mjs tests/team-chat/chatSearchPagination.test.mjs tests/team-chat/chatPendingSendLookup.test.mjs tests/team-chat/chatConversationResponseContract.test.mjs tests/team-chat/chatFileUploadTimeout.test.mjs tests/team-chat/chatPinnedGroupCount.test.mjs tests/team-chat/chatGroupNameFallback.test.mjs",
+    "typecheck": "tsc --noEmit",
+    "typecheck:chat": "node scripts/typecheck-chat.mjs",
     "format": "prettier --write ."
   },
   "dependencies": {

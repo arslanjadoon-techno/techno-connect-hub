@@ -5,6 +5,7 @@ import {
   fetchWithAuthSession,
   getAuthSession,
 } from "@/lib/auth-session";
+import { resolveChatFileUploadTimeoutMs } from "@/services/Team-chat/chatUploadTimeout";
 
 // ==================================================================
 //  Types
@@ -16,6 +17,12 @@ type ChatPayload = Record<string, unknown>;
 type UserIdList = Array<string | number>;
 
 const CHAT_PAGE_SIZE = 50;
+const configuredChatFileUploadTimeoutMs = Number(import.meta.env.VITE_CHAT_UPLOAD_TIMEOUT_MS);
+const CHAT_FILE_UPLOAD_TIMEOUT_MS = resolveChatFileUploadTimeoutMs(
+  Number.isFinite(configuredChatFileUploadTimeoutMs)
+    ? configuredChatFileUploadTimeoutMs
+    : undefined,
+);
 
 type ChatPageParams = {
   limit?: number;
@@ -44,6 +51,11 @@ export interface ChatConversationsResponse {
   success: boolean;
   data: ChatPayload[];
   pagination: ChatPagination;
+}
+
+export interface ChatPinnedConversationsResponse {
+  success: boolean;
+  data: ChatPayload[];
 }
 
 type RequestConfig = {
@@ -307,6 +319,15 @@ export const getChatConversationsService = (params: ChatPageParams = {}) =>
     chatConfig({ limit: CHAT_PAGE_SIZE, ...params }),
   );
 
+export const getPinnedChatConversationsService = () =>
+  api.get<ChatPinnedConversationsResponse>("/api/v1/chat/pinned", CHAT_HEADERS);
+
+export const setChatConversationPinnedService = (chatId: ChatId, isPinned: boolean) =>
+  api.put(`/api/v1/chat/${encodeURIComponent(chatId)}/pin`, { isPinned }, CHAT_HEADERS);
+
+export const setDirectChatConversationPinnedService = (userId: ChatId, isPinned: boolean) =>
+  api.put(`/api/v1/chat/direct/${encodeURIComponent(userId)}/pin`, { isPinned }, CHAT_HEADERS);
+
 export const openDirectChatService = (userId: ChatId) =>
   api.post("/api/v1/chat/direct", { userId: String(userId || "") }, CHAT_HEADERS);
 
@@ -461,6 +482,12 @@ const createAbortError = () => {
   return error;
 };
 
+const createUploadTimeoutError = () => {
+  const error = new Error("File upload timed out.");
+  error.name = "TimeoutError";
+  return error;
+};
+
 /**
  * Uploads one chat file while preserving the existing multipart endpoint.
  * fetch() cannot report upload progress in browsers, so this chat-specific
@@ -492,7 +519,9 @@ export const shareConversationFileService = (
       if (!settled) xhr.abort();
     };
 
+    const timeoutMs = CHAT_FILE_UPLOAD_TIMEOUT_MS;
     xhr.open("POST", url, true);
+    xhr.timeout = timeoutMs;
     xhr.setRequestHeader("x-app-name", "chat");
     xhr.setRequestHeader("token", session.token);
 
@@ -530,7 +559,7 @@ export const shareConversationFileService = (
     };
 
     xhr.onerror = () => finish(() => reject(new Error("Network error while uploading the file.")));
-    xhr.ontimeout = () => finish(() => reject(new Error("File upload timed out.")));
+    xhr.ontimeout = () => finish(() => reject(createUploadTimeoutError()));
     xhr.onabort = () => finish(() => reject(createAbortError()));
 
     if (options.signal?.aborted) {

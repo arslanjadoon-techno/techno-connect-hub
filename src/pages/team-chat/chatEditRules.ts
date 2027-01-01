@@ -16,7 +16,9 @@ const getMessageState = (message: ChatRecord): string =>
     .trim()
     .toLowerCase();
 
-export const getChatMessageEditRestriction = (message: ChatRecord | null | undefined): string | null => {
+export const getChatMessageEditRestriction = (
+  message: ChatRecord | null | undefined,
+): string | null => {
   if (!message) return "This message cannot be edited.";
 
   const messageId = getMessageServerId(message);
@@ -44,11 +46,7 @@ export const getChatMessageEditRestriction = (message: ChatRecord | null | undef
   const sentAt = message.createdAt || message.created_at || message.sentAt || message.sent_at;
   const sentDate = parseChatDate(sentAt);
   const messageAge = Date.now() - sentDate.getTime();
-  if (
-    !Number.isFinite(messageAge) ||
-    messageAge < 0 ||
-    messageAge > CHAT_MESSAGE_EDIT_WINDOW_MS
-  ) {
+  if (!Number.isFinite(messageAge) || messageAge < 0 || messageAge > CHAT_MESSAGE_EDIT_WINDOW_MS) {
     return "Messages can only be edited within 5 minutes.";
   }
 

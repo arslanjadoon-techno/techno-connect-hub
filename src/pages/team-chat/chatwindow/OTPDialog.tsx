@@ -70,15 +70,20 @@ export default function OTPflow({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+  // Lets the document listeners below see the latest sending state
+  const sendingRef = useRef(false);
+  sendingRef.current = sending;
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {
+      if (sendingRef.current) return;
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
         setOpen(false);
       }
     };
 
     const handleEscape = (event: KeyboardEvent) => {
+      if (sendingRef.current) return;
       if (event.key === "Escape") setOpen(false);
     };
 
@@ -179,7 +184,7 @@ export default function OTPflow({
         <div
           role="dialog"
           aria-label="Request OTP"
-          className="absolute bottom-full right-0 z-[100] mb-2 w-[300px] overflow-hidden rounded-xl border bg-popover text-popover-foreground shadow-2xl ring-1 ring-black/5 animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none dark:ring-white/5"
+          className="fixed inset-x-2 bottom-full z-[100] mb-2 max-h-[70dvh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl ring-1 ring-black/5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none sm:absolute sm:inset-x-auto sm:right-0 sm:w-[300px] dark:ring-white/5"
         >
           {/* Header */}
           <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-2.5">
@@ -342,6 +347,12 @@ export default function OTPflow({
                   className="w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm leading-snug outline-none transition-shadow placeholder:text-muted-foreground/60 focus:border-ring focus:ring-2 focus:ring-ring/30"
                 />
               </div>
+
+              {!selectedStore.id && (
+                <p role="alert" className="text-xs text-destructive">
+                  Your user account does not have a current store assigned.
+                </p>
+              )}
 
               {error && (
                 <p

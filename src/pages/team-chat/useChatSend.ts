@@ -264,7 +264,7 @@ type ChatSendOptions = {
   setPendingFiles: (files: File[]) => void;
   setReplyToMessage: (message: ChatRecord | null) => void;
   setSelectedChat: (updater: any) => void;
-  setChannels: (updater: any) => void;
+  setGroups: (updater: any) => void;
   setBuddies: (updater: any) => void;
   setSendError: (value: string) => void;
   pendingSendRetryRef?: PendingSendRetryRef;
@@ -290,7 +290,7 @@ export function useChatSend({
   setPendingFiles,
   setReplyToMessage,
   setSelectedChat,
-  setChannels,
+  setGroups,
   setBuddies,
   setSendError,
   pendingSendRetryRef,
@@ -484,7 +484,7 @@ export function useChatSend({
       }
 
       let response: any;
-      if (pending.targetType === "channel") {
+      if (pending.targetType === "group") {
         response = await sendConversationMessageService(
           pending.chatId || pending.targetId,
           messageText,
@@ -620,7 +620,7 @@ export function useChatSend({
       const previewMessage = confirmedWithClientId;
       if (chatId && previewMessage) {
         const confirmedChatId = chatId;
-        setChannels((previous: ChatRecord[]) =>
+        setGroups((previous: ChatRecord[]) =>
           updateConversationPreview(previous, {
             chatId: confirmedChatId,
             message: previewMessage,
@@ -755,7 +755,7 @@ export function useChatSend({
       const chatSnapshot = {
         id: pending.localChatKey,
         chatId: pending.chatId,
-        type: pending.targetType === "channel" ? "channel" : "person",
+        type: pending.targetType === "group" ? "group" : "person",
         userId: pending.targetId,
       };
       const keys = pendingChatSendMessageKeys(pending, selectedChat);
@@ -833,13 +833,13 @@ export function useChatSend({
       clientMessageId,
       ownerUserId: currentUserId,
       localChatKey: String(selectedChat.id || selectedChat.chatId || ""),
-      ...(selectedChat.type === "channel"
+      ...(selectedChat.type === "group"
         ? { chatId: String(selectedChat.id) }
         : selectedChat.chatId
           ? { chatId: String(selectedChat.chatId) }
           : {}),
-      targetType: selectedChat.type === "channel" ? "channel" : "direct",
-      targetId: String(selectedChat.type === "channel" ? selectedChat.id : selectedChat.id),
+      targetType: selectedChat.type === "group" ? "group" : "direct",
+      targetId: String(selectedChat.type === "group" ? selectedChat.id : selectedChat.id),
       text,
       metadata: messageOptions.metadata,
       ...(messageOptions.replyTo ? { replyTo: String(messageOptions.replyTo) } : {}),
@@ -889,7 +889,7 @@ export function useChatSend({
       // before changing sidebar activity or timestamps.
     }
     try {
-      const chatId = selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId;
+      const chatId = selectedChat.type === "group" ? selectedChat.id : selectedChat.chatId;
       const hadConversationId = Boolean(chatId);
 
       if (editingMessage) {
@@ -979,11 +979,11 @@ export function useChatSend({
         // A newly created direct conversation is not present in the initial
         // sidebar snapshot. Reconcile the conversation list after the first
         // message, without blocking the composer update above.
-        if (selectedChat.type !== "channel" && !hadConversationId) {
+        if (selectedChat.type !== "group" && !hadConversationId) {
           refreshTasks.push(
             getChatConversationsService().then((conversationResponse) => {
               const refreshedConversations = conversationResponse.data;
-              setChannels((previous: ChatRecord[]) => {
+              setGroups((previous: ChatRecord[]) => {
                 const conversations = dedupeConversationRecords([
                   ...refreshedConversations,
                   ...previous,

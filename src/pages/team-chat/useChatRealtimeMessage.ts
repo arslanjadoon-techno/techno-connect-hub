@@ -34,7 +34,7 @@ type ChatRecord = Record<string, any>;
 type ChatRealtimeMessageOptions = {
   blockedUserIds: string[];
   buddies: ChatRecord[];
-  channels: ChatRecord[];
+  groups: ChatRecord[];
   currentUser: ChatRecord | null;
   currentUserEmail: string;
   currentUserId: string;
@@ -44,7 +44,7 @@ type ChatRealtimeMessageOptions = {
   mentionNotifications: boolean;
   handledRealtimeMessageKeysRef?: { current: Set<string> };
   selectedChat: ChatRecord | null;
-  setChannels: (updater: any) => void;
+  setGroups: (updater: any) => void;
   setBuddies: (updater: any) => void;
   setMessagesByChat: (updater: any) => void;
 };
@@ -52,7 +52,7 @@ type ChatRealtimeMessageOptions = {
 export function useChatRealtimeMessage({
   blockedUserIds,
   buddies,
-  channels,
+  groups,
   currentUser,
   currentUserEmail,
   currentUserId,
@@ -62,7 +62,7 @@ export function useChatRealtimeMessage({
   mentionNotifications,
   handledRealtimeMessageKeysRef,
   selectedChat,
-  setChannels,
+  setGroups,
   setBuddies,
   setMessagesByChat,
 }: ChatRealtimeMessageOptions) {
@@ -111,7 +111,7 @@ export function useChatRealtimeMessage({
 
       const localKey = resolveLocalChatKey({
         chatId,
-        channels,
+        groups,
         buddies,
         currentUserId,
       });
@@ -224,10 +224,10 @@ export function useChatRealtimeMessage({
           message?.conversation_type ||
           "direct",
       ).toLowerCase();
-      const isGroupConversation = conversationType === "group" || conversationType === "channel";
+      const isGroupConversation = conversationType === "group";
 
       // Update the conversation preview and unread count.
-      setChannels((prev: ChatRecord[]) =>
+      setGroups((prev: ChatRecord[]) =>
         updateConversationPreview(prev, {
           chatId,
           message: preview,
@@ -357,7 +357,7 @@ export function useChatRealtimeMessage({
     [
       blockedUserIds,
       buddies,
-      channels,
+      groups,
       currentUser,
       currentUserEmail,
       currentUserId,
@@ -367,7 +367,7 @@ export function useChatRealtimeMessage({
       mentionNotifications,
       messageKeysRef,
       selectedChat,
-      setChannels,
+      setGroups,
       setBuddies,
       setMessagesByChat,
     ],

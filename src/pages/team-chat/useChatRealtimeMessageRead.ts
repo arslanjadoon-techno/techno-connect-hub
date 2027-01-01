@@ -4,14 +4,14 @@ import { parseChatDate } from "./chatHealper";
 import { rememberReceiptStatus } from "./chatReceiptStatus";
 
 export function useChatRealtimeMessageRead({
-  channels,
+  groups,
   buddies,
   currentUser,
   currentUserEmail,
   currentUserId,
   setMessageInfoVersions,
   setMessagesByChat,
-  setChannels,
+  setGroups,
   setBuddies,
 }: any) {
   return useCallback(
@@ -28,7 +28,7 @@ export function useChatRealtimeMessageRead({
       const readStates = event.readStates ?? event.read_states ?? [];
       const messageIds = event.messageIds ?? event.message_ids ?? [];
       if (!chatId || (!readAt && status !== "read") || String(userId) === currentUserId) return;
-      const localKey = resolveLocalChatKey({ chatId, channels, buddies, currentUserId });
+      const localKey = resolveLocalChatKey({ chatId, groups, buddies, currentUserId });
       const versionKey = String(localKey || chatId);
       const readMessageIdSet = new Set((Array.isArray(messageIds) ? messageIds : []).map(String));
       readMessageIdSet.forEach((messageId) => rememberReceiptStatus([messageId], "seen"));
@@ -106,17 +106,17 @@ export function useChatRealtimeMessageRead({
           delivery_state: "seen",
         };
       };
-      setChannels?.((previous: any[]) => previous.map(updatePreview));
+      setGroups?.((previous: any[]) => previous.map(updatePreview));
       setBuddies?.((previous: any[]) => previous.map(updatePreview));
     },
     [
       buddies,
-      channels,
+      groups,
       currentUser,
       currentUserEmail,
       currentUserId,
       setBuddies,
-      setChannels,
+      setGroups,
       setMessageInfoVersions,
       setMessagesByChat,
     ],

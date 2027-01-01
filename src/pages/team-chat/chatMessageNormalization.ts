@@ -4,7 +4,7 @@ import {
   type NormalizedMessage,
   formatMessageTime,
   getBuddySendId,
-  getChannelId,
+  getGroupId,
   getImageUrl,
   getMessageAttachments,
   getMessageSenderId,
@@ -409,7 +409,7 @@ export const messageBelongsToChat = (
   const messageConversationId = getMessageConversationId(message);
   if (!messageConversationId || !selectedChat) return true;
 
-  const isGroup = selectedChat.type === "channel" || selectedChat.type === "group";
+  const isGroup = selectedChat.type === "group";
   const expectedConversationIds = [
     isGroup ? selectedChat.id : selectedChat.chatId,
     isGroup ? selectedChat.chatId : selectedChat.directConversationId,
@@ -435,26 +435,26 @@ export const messageBelongsToChat = (
 
 export const resolveLocalChatKey = ({
   chatId,
-  channels = [],
+  groups = [],
   buddies = [],
   currentUserId = "",
 }: {
   chatId: ChatId;
-  channels?: ChatRecord[];
+  groups?: ChatRecord[];
   buddies?: ChatRecord[];
   currentUserId?: ChatId;
 }): string | number => {
   const normalizedChatId = normalizeIdentityValue(chatId);
   if (!normalizedChatId) return "";
 
-  // Resolve direct conversations before group/channel IDs. A direct sidebar
+  // Resolve direct conversations before group IDs. A direct sidebar
   // row is keyed locally by the peer user ID, while SignalR sends the
   // persisted conversation ID. Returning the conversation ID here creates a
   // second local bucket and lets stale alias data bleed into the selected chat.
-  const directConversation = channels.find(
-    (channel) =>
-      isDirectConversationRecord(channel) &&
-      getConversationAliases(channel).includes(normalizedChatId),
+  const directConversation = groups.find(
+    (group) =>
+      isDirectConversationRecord(group) &&
+      getConversationAliases(group).includes(normalizedChatId),
   );
 
   if (directConversation) {
@@ -471,12 +471,12 @@ export const resolveLocalChatKey = ({
     if (otherParticipant) return getBuddySendId(otherParticipant);
   }
 
-  const groupMatch = channels.find(
-    (channel) =>
-      !isDirectConversationRecord(channel) &&
-      normalizeIdentityValue(getChannelId(channel)) === normalizedChatId,
+  const groupMatch = groups.find(
+    (group) =>
+      !isDirectConversationRecord(group) &&
+      normalizeIdentityValue(getGroupId(group)) === normalizedChatId,
   );
-  if (groupMatch) return getChannelId(groupMatch);
+  if (groupMatch) return getGroupId(groupMatch);
 
   // Some conversation-list responses do not include the direct conversation
   // object yet, but the buddy row still carries its conversation ID.

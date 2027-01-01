@@ -54,7 +54,7 @@ export function useChatOlderMessages({
       // Keep successfully paged older messages available after a reload. The
       // IndexedDB writer merges against the latest row, so this cannot replace
       // newer realtime/history messages that arrived concurrently.
-      if (selectedChat.type !== "channel") {
+      if (selectedChat.type !== "group") {
         void Promise.all(
           getChatStateKeys(selectedChat).map((key) => saveCachedChatMessages(key, olderMessages)),
         ).catch((error) => {

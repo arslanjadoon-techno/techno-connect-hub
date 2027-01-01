@@ -4,7 +4,7 @@ import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
+  getGroupId,
   getImageUrl,
   getUnreadCount,
 } from "./chatHealper";
@@ -14,7 +14,7 @@ type ChatRecord = Record<string, any>;
 
 type ConversationViewOptions = {
   buddies: ChatRecord[];
-  channels: ChatRecord[];
+  groups: ChatRecord[];
   currentUser: ChatRecord | null;
   currentUserEmail: string;
   currentUserId: string;
@@ -27,7 +27,7 @@ type ConversationViewOptions = {
 
 export function useChatConversationView({
   buddies,
-  channels,
+  groups,
   currentUser,
   currentUserEmail,
   currentUserId,
@@ -198,7 +198,7 @@ export function useChatConversationView({
       [user?.id, user?.userId, user?.user_id, user?.appUserId, user?.app_user_id]
         .filter(Boolean)
         .map(String);
-    const directParticipants = channels
+    const directParticipants = groups
       .filter(
         (conversation: ChatRecord) =>
           !isSelfConversation(conversation) &&
@@ -228,7 +228,7 @@ export function useChatConversationView({
         (buddy: ChatRecord) => !isCurrentUserRecord(buddy) && hasPreviousDirectConversation(buddy),
       ),
     );
-  }, [buddies, channels, isCurrentUserRecord, isSelfConversation, uniqueUsersByIdentity]);
+  }, [buddies, groups, isCurrentUserRecord, isSelfConversation, uniqueUsersByIdentity]);
   const allVisibleBuddies = useMemo(
     () =>
       uniqueUsersByIdentity([
@@ -237,46 +237,45 @@ export function useChatConversationView({
       ]),
     [buddies, isCurrentUserRecord, managedUsers, uniqueUsersByIdentity],
   );
-  const visibleChannels = useMemo(
-    () => channels.filter((channel) => !isSelfConversation(channel)),
-    [channels, isSelfConversation],
+  const visibleConversations = useMemo(
+    () => groups.filter((group) => !isSelfConversation(group)),
+    [groups, isSelfConversation],
   );
-  const visibleGroupChannels = useMemo(
+  const visibleGroups = useMemo(
     () =>
-      visibleChannels.filter(
-        (channel) =>
-          !channel?.isDirect &&
-          String(channel?.type || "").toLowerCase() !== "direct" &&
-          String(channel?.conversationType || "").toLowerCase() !== "direct",
+      visibleConversations.filter(
+        (group) =>
+          !group?.isDirect &&
+          String(group?.type || "").toLowerCase() !== "direct" &&
+          String(group?.conversationType || "").toLowerCase() !== "direct",
       ),
-    [visibleChannels],
+    [visibleConversations],
   );
-  const visibleDirectChannels = useMemo(
+  const visibleDirectConversations = useMemo(
     () =>
-      visibleChannels.filter(
-        (channel) =>
-          channel?.isDirect ||
-          String(channel?.type || "").toLowerCase() === "direct" ||
-          String(channel?.conversationType || "").toLowerCase() === "direct",
+      visibleConversations.filter(
+        (group) =>
+          group?.isDirect ||
+          String(group?.type || "").toLowerCase() === "direct" ||
+          String(group?.conversationType || "").toLowerCase() === "direct",
       ),
-    [visibleChannels],
-  );
-  const conversationIndexes = useMemo(
+    [visibleConversations],
+  );  const conversationIndexes = useMemo(
     () =>
       buildConversationIndexes({
         allVisibleBuddies,
         isCurrentUserRecord,
         messagesByChat,
-        visibleDirectChannels,
+        visibleDirectConversations,
       }),
-    [allVisibleBuddies, isCurrentUserRecord, messagesByChat, visibleDirectChannels],
+    [allVisibleBuddies, isCurrentUserRecord, messagesByChat, visibleDirectConversations],
   );
   const conversationItems = useMemo(() => {
     return buildConversationItems({
       allVisibleBuddies,
       visibleBuddies,
-      visibleDirectChannels,
-      visibleGroupChannels,
+      visibleDirectConversations,
+      visibleGroups,
       searchTerm,
       selectedChat,
       messagesByChat,
@@ -296,8 +295,8 @@ export function useChatConversationView({
     searchTerm,
     selectedChat,
     visibleBuddies,
-    visibleDirectChannels,
-    visibleGroupChannels,
+    visibleDirectConversations,
+    visibleGroups,
   ]);
 
   const totalUnreadCount = useMemo(() => {
@@ -308,7 +307,7 @@ export function useChatConversationView({
         item?.directConversationId ||
         item?.chat_id ||
         item?.chatId ||
-        getChannelId(item) ||
+        getGroupId(item) ||
         getBuddySendId(item) ||
         getBuddyEmail(item);
 
@@ -336,8 +335,6 @@ export function useChatConversationView({
     isSelfConversation,
     uniqueUsersByIdentity,
     visibleBuddies,
-    visibleChannels,
-    visibleDirectChannels,
-    visibleGroupChannels,
+    visibleGroups,
   };
 }

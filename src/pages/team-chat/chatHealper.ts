@@ -4,12 +4,7 @@ export interface ChatAvailability {
   label: string;
   color: string;
 }
-export type ChatPresenceStatus =
-  | "available"
-  | "busy"
-  | "do_not_disturb"
-  | "away"
-  | "offline";
+export type ChatPresenceStatus = "available" | "busy" | "do_not_disturb" | "away" | "offline";
 
 export const CHAT_PRESENCE_UPDATED_EVENT = "chat:presence-updated";
 export const CHAT_MUTE_UPDATED_EVENT = "chat:mute-updated";
@@ -51,7 +46,7 @@ export const getArrayPayload = (payload: unknown): ChatRecord[] => {
     "buddies",
     "users",
     "contacts",
-    "channels",
+    "groups",
     "groups",
     "conversations",
     "chats",
@@ -97,7 +92,8 @@ export const getBuddyEmail = (buddy: ChatRecord | null | undefined): string => {
 
 export const getBuddySendId = (buddy: ChatRecord | null | undefined): ChatId => {
   for (const record of relatedUserRecords(buddy)) {
-    const id = record.appUserId || record.app_user_id || record.userId || record.user_id || record.id;
+    const id =
+      record.appUserId || record.app_user_id || record.userId || record.user_id || record.id;
     if (id != null && String(id).trim() !== "") return id;
   }
   return getBuddyEmail(buddy);
@@ -135,11 +131,7 @@ export const getBuddyName = (buddy: ChatRecord | null | undefined): string => {
     );
   });
   const fallback = String(getBuddyEmail(buddy) || "").trim();
-  return name
-    ? String(name)
-    : fallback && !/^\d+$/.test(fallback)
-      ? fallback
-      : "Chat User";
+  return name ? String(name) : fallback && !/^\d+$/.test(fallback) ? fallback : "Chat User";
 };
 
 const normalizeAssetUrl = (value: unknown): string => {
@@ -285,27 +277,25 @@ export const getPhoneNumber = (item: ChatRecord | null | undefined): string | nu
   item?.contact_number ||
   "";
 
-export const getChannelId = (channel: ChatRecord | null | undefined): ChatId =>
-  channel?.id ||
-  channel?.conversationId ||
-  channel?.conversation_id ||
-  channel?.chatId ||
-  channel?.chat_id ||
-  channel?.groupId ||
-  channel?.group_id ||
-  channel?.channelId ||
-  channel?.channel_id ||
-  channel?.unique_name ||
-  channel?.uniqueName ||
+export const getGroupId = (group: ChatRecord | null | undefined): ChatId =>
+  group?.id ||
+  group?.conversationId ||
+  group?.conversation_id ||
+  group?.chatId ||
+  group?.chat_id ||
+  group?.groupId ||
+  group?.group_id ||
+  group?.unique_name ||
+  group?.uniqueName ||
   "";
 
-export const getChannelName = (channel: ChatRecord | null | undefined): string | number =>
-  channel?.title ||
-  channel?.name ||
-  channel?.display_name ||
-  channel?.groupName ||
-  channel?.group_name ||
-  getChannelId(channel) ||
+export const getGroupName = (group: ChatRecord | null | undefined): string | number =>
+  group?.title ||
+  group?.name ||
+  group?.display_name ||
+  group?.groupName ||
+  group?.group_name ||
+  getGroupId(group) ||
   "Group";
 
 export const getUnreadCount = (item: ChatRecord | null | undefined): number => {
@@ -521,10 +511,7 @@ export const parseChatDate = (value: string | number | Date | null | undefined):
   // three fractional-second digits (for example .877105). Trim the extra
   // precision before parsing so browsers that reject that format do not leave
   // messages with an unknown timestamp and preserve the API's DESC order.
-  const normalizedPrecision = raw.replace(
-    /(\.\d{3})\d+(?=(?:[zZ]|[+-]\d{2}:?\d{2})?$)/,
-    "$1",
-  );
+  const normalizedPrecision = raw.replace(/(\.\d{3})\d+(?=(?:[zZ]|[+-]\d{2}:?\d{2})?$)/, "$1");
   // API timestamps without an offset are UTC; make that explicit before parsing.
   const normalized =
     normalizedPrecision && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(normalizedPrecision)

@@ -40,7 +40,7 @@ function getAttendeeEmails(
 ): string[] {
   if (!chat) return [""];
   const chatType = String(chat.type || "").toLowerCase();
-  if (chatType !== "group" && chatType !== "channel")
+  if (chatType !== "group")
     return [getBuddyEmail(chat?.raw) || chat?.subtitle || ""];
 
   const current = new Set(

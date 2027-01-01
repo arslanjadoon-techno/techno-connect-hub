@@ -431,6 +431,27 @@
   height: 0 !important;
 }
 
+.chat-body-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.45) transparent;
+}
+
+.chat-body-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.chat-body-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-body-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background-color: rgba(148, 163, 184, 0.45);
+}
+
+.chat-body-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(148, 163, 184, 0.7);
+}
 /* Modern table polish + global zebra striping (clearly visible) */
 table thead,
 table thead tr,

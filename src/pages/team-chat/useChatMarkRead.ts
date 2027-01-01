@@ -11,8 +11,10 @@ import { markConversationReadService } from "@/services/Team-chat/chat.service";
 type Socket = {
   connected: boolean;
   received: (chatId: string, id: string) => void;
-  emit: (event: string, payload: { chatId: string; messageIds: string[] }) =>
-    Promise<{ ok?: boolean; code?: string; changedMessageIds?: string[] }>;
+  emit: (
+    event: string,
+    payload: { chatId: string; messageIds: string[] },
+  ) => Promise<{ ok?: boolean; code?: string; changedMessageIds?: string[] }>;
   on: (event: string, listener: () => void) => void;
   off: (event: string, listener: () => void) => void;
 };
@@ -21,14 +23,21 @@ const pendingReadKey = (ownerId: string, chatId: string, messageId: string) =>
   ownerId + "\u0000" + chatId + "\u0000" + messageId;
 const MAX_PENDING_READS_IN_MEMORY = 200;
 
-export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRef, currentUserId,
-  selectedChat, setChannels, setBuddies }: {
+export function useChatMarkRead({
+  activeConversationId,
+  callSocketRef,
+  chatBoxRef,
+  currentUserId,
+  selectedChat,
+  setGroups,
+  setBuddies,
+}: {
   activeConversationId?: string | number | null;
   selectedChat?: ChatRecord | null;
   callSocketRef: RefObject<Socket | null>;
   chatBoxRef: RefObject<HTMLDivElement | null>;
   currentUserId: string;
-  setChannels: UpdateRows;
+  setGroups: UpdateRows;
   setBuddies: UpdateRows;
 }) {
   const queued = useRef(new Map<string, Set<string>>());
@@ -37,12 +46,23 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
   const schedule = useRef<() => void>(() => {});
   const directPeerId = String(
     selectedChat?.type === "person" || selectedChat?.isDirect === true
-      ? selectedChat?.peerUserId || selectedChat?.peer_user_id || selectedChat?.userId ||
-        selectedChat?.user_id || selectedChat?.appUserId || selectedChat?.app_user_id ||
-        selectedChat?.id || selectedChat?.raw?.userId || selectedChat?.raw?.user_id ||
-        selectedChat?.raw?.appUserId || selectedChat?.raw?.app_user_id || selectedChat?.raw?.id || ""
+      ? selectedChat?.peerUserId ||
+          selectedChat?.peer_user_id ||
+          selectedChat?.userId ||
+          selectedChat?.user_id ||
+          selectedChat?.appUserId ||
+          selectedChat?.app_user_id ||
+          selectedChat?.id ||
+          selectedChat?.raw?.userId ||
+          selectedChat?.raw?.user_id ||
+          selectedChat?.raw?.appUserId ||
+          selectedChat?.raw?.app_user_id ||
+          selectedChat?.raw?.id ||
+          ""
       : "",
-  ).trim().toLowerCase();
+  )
+    .trim()
+    .toLowerCase();
 
   useEffect(() => {
     const socket = callSocketRef.current;
@@ -90,25 +110,30 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
       }
       busy = true;
       try {
-        await Promise.all(messageIds.map((id) =>
-          pendingWrites.current.get(pendingReadKey(currentUserId, chatId, id)),
-        ));
+        await Promise.all(
+          messageIds.map((id) =>
+            pendingWrites.current.get(pendingReadKey(currentUserId, chatId, id)),
+          ),
+        );
         const result = await socket.emit("message:read:ack", { chatId, messageIds });
         if (stopped) return;
         if (!result?.ok && result?.code !== "CHAT_CONVERSATION_FORBIDDEN")
           throw new Error("Read receipt was not persisted");
         await deletePendingChatReceipts(currentUserId, chatId, messageIds, "read");
-        messageIds.forEach((id) => pendingWrites.current.delete(pendingReadKey(currentUserId, chatId, id)));
+        messageIds.forEach((id) =>
+          pendingWrites.current.delete(pendingReadKey(currentUserId, chatId, id)),
+        );
         for (const id of messageIds) ids.delete(id);
         failures = 0;
         const count = result.changedMessageIds?.length ?? 0;
         if (count) {
-          const update = (rows: ChatRecord[]) => rows.map((row) => {
-            if (getConversationRecordId(row) !== chatId) return row;
-            const unread = Math.max(0, Number(row.unreadCount ?? row.unread_count ?? 0) - count);
-            return { ...row, unreadCount: unread, unread_count: unread };
-          });
-          setChannels(update);
+          const update = (rows: ChatRecord[]) =>
+            rows.map((row) => {
+              if (getConversationRecordId(row) !== chatId) return row;
+              const unread = Math.max(0, Number(row.unreadCount ?? row.unread_count ?? 0) - count);
+              return { ...row, unreadCount: unread, unread_count: unread };
+            });
+          setGroups(update);
           setBuddies(update);
         }
       } catch {
@@ -125,7 +150,9 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
     };
     const wake = () => {
       if (!busy && !stopped && queue.size && timer === undefined && socket.connected) {
-        const delay = failures ? Math.min(30000, 250 * 2 ** failures) * (0.5 + Math.random() / 2) : 75;
+        const delay = failures
+          ? Math.min(30000, 250 * 2 ** failures) * (0.5 + Math.random() / 2)
+          : 75;
         timer = window.setTimeout(flush, delay);
       }
       if (!busy && !stopped && socket.connected && !queue.size) {
@@ -144,7 +171,7 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
       queue.clear();
       restorePendingRef.current = () => {};
     };
-  }, [callSocketRef, currentUserId, setChannels, setBuddies]);
+  }, [callSocketRef, currentUserId, setGroups, setBuddies]);
 
   useEffect(() => {
     const chatId = String(activeConversationId || "");
@@ -156,27 +183,53 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
     let conversationRead = false;
     let readRetryAfter = 0;
     const markConversationRead = () => {
-      if (stopped || conversationRead || readRequestInFlight ||
-          document.hidden || !document.hasFocus() || Date.now() < readRetryAfter) return;
+      if (
+        stopped ||
+        conversationRead ||
+        readRequestInFlight ||
+        document.hidden ||
+        !document.hasFocus() ||
+        Date.now() < readRetryAfter
+      )
+        return;
       readRequestInFlight = true;
       void markConversationReadService(chatId)
         .then(() => {
           conversationRead = true;
           const targetChatId = chatId.trim().toLowerCase();
-          const clearUnread = (rows: ChatRecord[], includePeer: boolean) => rows.map((row) => {
-            const matchesConversation = [getConversationRecordId(row), ...getChatStateKeys(row)]
-              .some((id) => String(id ?? "").trim().toLowerCase() === targetChatId);
-            const peerIds = [
-              row?.id, row?.userId, row?.user_id, row?.appUserId, row?.app_user_id,
-              row?.raw?.id, row?.raw?.userId, row?.raw?.user_id,
-              row?.raw?.appUserId, row?.raw?.app_user_id,
-            ].map((id) => String(id ?? "").trim().toLowerCase());
-            const matchesPeer = includePeer && directPeerId && peerIds.includes(directPeerId);
-            return matchesConversation || matchesPeer
-              ? { ...row, unreadCount: 0, unread_count: 0 }
-              : row;
-          });
-          setChannels((rows) => clearUnread(rows, false));
+          const clearUnread = (rows: ChatRecord[], includePeer: boolean) =>
+            rows.map((row) => {
+              const matchesConversation = [
+                getConversationRecordId(row),
+                ...getChatStateKeys(row),
+              ].some(
+                (id) =>
+                  String(id ?? "")
+                    .trim()
+                    .toLowerCase() === targetChatId,
+              );
+              const peerIds = [
+                row?.id,
+                row?.userId,
+                row?.user_id,
+                row?.appUserId,
+                row?.app_user_id,
+                row?.raw?.id,
+                row?.raw?.userId,
+                row?.raw?.user_id,
+                row?.raw?.appUserId,
+                row?.raw?.app_user_id,
+              ].map((id) =>
+                String(id ?? "")
+                  .trim()
+                  .toLowerCase(),
+              );
+              const matchesPeer = includePeer && directPeerId && peerIds.includes(directPeerId);
+              return matchesConversation || matchesPeer
+                ? { ...row, unreadCount: 0, unread_count: 0 }
+                : row;
+            });
+          setGroups((rows) => clearUnread(rows, false));
           setBuddies((rows) => clearUnread(rows, true));
         })
         .catch((error) => {
@@ -192,16 +245,22 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
       markConversationRead();
       for (const element of visible) {
         const id = element.dataset.messageId;
-        if (!element.isConnected || !id || seen.has(id) || element.dataset.readChat !== chatId) continue;
+        if (!element.isConnected || !id || seen.has(id) || element.dataset.readChat !== chatId)
+          continue;
         seen.add(id);
         const ids = queued.current.get(chatId) ?? new Set<string>();
         if (!ids.has(id)) {
           const key = pendingReadKey(currentUserId, chatId, id);
-          const pendingCount = Array.from(queued.current.values()).reduce((count, values) => count + values.size, 0);
+          const pendingCount = Array.from(queued.current.values()).reduce(
+            (count, values) => count + values.size,
+            0,
+          );
           const needsRestoreAfterWrite = pendingCount >= MAX_PENDING_READS_IN_MEMORY;
-          const write = savePendingChatReceipts(currentUserId, chatId, [id], "read").catch((error) => {
-            console.warn("[Chat] Read acknowledgement could not be persisted locally", error);
-          });
+          const write = savePendingChatReceipts(currentUserId, chatId, [id], "read").catch(
+            (error) => {
+              console.warn("[Chat] Read acknowledgement could not be persisted locally", error);
+            },
+          );
           pendingWrites.current.set(key, write);
           void write.finally(() => {
             if (pendingWrites.current.get(key) === write) pendingWrites.current.delete(key);
@@ -213,15 +272,22 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
       }
       schedule.current();
     };
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        const element = entry.target as HTMLElement;
-        if (entry.isIntersecting && entry.intersectionRect.height > 0 && entry.intersectionRect.width > 0)
-          visible.add(element);
-        else visible.delete(element);
-      }
-      readVisible();
-    }, { threshold: [0, 0.01] });
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const element = entry.target as HTMLElement;
+          if (
+            entry.isIntersecting &&
+            entry.intersectionRect.height > 0 &&
+            entry.intersectionRect.width > 0
+          )
+            visible.add(element);
+          else visible.delete(element);
+        }
+        readVisible();
+      },
+      { threshold: [0, 0.01] },
+    );
     const observe = (element: HTMLElement) => {
       if (element.dataset.readChat !== chatId || !element.dataset.messageId) return;
       callSocketRef.current?.received(chatId, element.dataset.messageId);
@@ -231,7 +297,10 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
       if (!(node instanceof HTMLElement)) return;
       const apply = (item: HTMLElement) => {
         if (added) observe(item);
-        else { observer.unobserve(item); visible.delete(item); }
+        else {
+          observer.unobserve(item);
+          visible.delete(item);
+        }
       };
       if (node.dataset.messageId) apply(node);
       node.querySelectorAll<HTMLElement>("[data-read-chat]").forEach(apply);
@@ -253,7 +322,10 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
     if (box) track(box, true);
     markConversationRead();
     changes.observe(box ?? document.body, {
-      subtree: true, childList: true, attributes: true, attributeFilter: ["data-read-chat", "data-message-id"],
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ["data-read-chat", "data-message-id"],
     });
     window.addEventListener("focus", readVisible);
     document.addEventListener("visibilitychange", readVisible);
@@ -264,5 +336,13 @@ export function useChatMarkRead({ activeConversationId, callSocketRef, chatBoxRe
       window.removeEventListener("focus", readVisible);
       document.removeEventListener("visibilitychange", readVisible);
     };
-  }, [activeConversationId, callSocketRef, chatBoxRef, currentUserId, directPeerId, setChannels, setBuddies]);
+  }, [
+    activeConversationId,
+    callSocketRef,
+    chatBoxRef,
+    currentUserId,
+    directPeerId,
+    setGroups,
+    setBuddies,
+  ]);
 }

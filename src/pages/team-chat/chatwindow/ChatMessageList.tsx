@@ -307,7 +307,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
   return (
     <div
       ref={chatBoxRef}
-      className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gradient-to-b from-muted/10 via-background to-background px-0 pb-0 pt-1.5 sm:px-2 sm:pt-3"
+      className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-gradient-to-b from-muted/10 via-background to-background px-0 pb-0 pt-1.5 sm:px-2 sm:pt-3 chat-body-scrollbar"
     >
       <div ref={contentRef}>
         <div ref={olderMessagesSentinelRef} aria-hidden="true" className="h-px w-full" />
@@ -366,7 +366,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
             const previousDirection = String(previous?.direction || "inbound").toLowerCase();
             const currentDirection = String(message.direction || "inbound").toLowerCase();
 
-            const isGroupChat = selectedChat?.type === "channel" || selectedChat?.type === "group";
+            const isGroupChat = selectedChat?.type === "group";
             const showGroupAvatar =
               !isGroupChat ||
               index === 0 ||
@@ -422,7 +422,7 @@ const ChatMessageList = forwardRef<ChatMessageListHandle, Record<string, any>>(f
                     repliedMessage: repliedMessage || message.repliedMessage,
                   }}
                   mentionableUsers={
-                    selectedChat?.type === "channel" || selectedChat?.type === "group"
+                    selectedChat?.type === "group"
                       ? mentionableUsers
                       : []
                   }

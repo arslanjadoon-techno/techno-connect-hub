@@ -13,7 +13,7 @@ export default function SearchBox({
   setSearchTerm,
 }: SearchBoxProps) {
   return (
-    <div className="border-b border-border/60 bg-card/30 px-2.5 py-2.5 sm:px-3 sm:py-3">
+    <div className="border-b border-border/60 bg-card/30 px-2 py-1.5 sm:px-2.5 sm:py-2">
       <div className="relative">
         <Search
           className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
@@ -32,7 +32,7 @@ export default function SearchBox({
               setSearchTerm("");
             }
           }}
-          className="h-10 rounded-xl border-transparent bg-muted/60 pl-9 pr-10 text-sm font-normal shadow-none transition-colors focus-visible:border-primary/30 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/15"
+          className="h-9 rounded-xl border-transparent bg-muted/60 pl-9 pr-10 text-sm font-normal shadow-none transition-colors focus-visible:border-primary/30 focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/15"
         />
         {searchLoading ? (
           <Loader2

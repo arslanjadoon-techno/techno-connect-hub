@@ -27,13 +27,18 @@ import ChatMessageList, { type ChatMessageListHandle } from "./ChatMessageList";
 import ChatComposerPanel from "./ChatComposerPanel";
 import { searchChatMessagesService } from "@/services/Team-chat/chat.service";
 import { getConversationId, getConversationType } from "../chatConversationKeys";
-import { getMessageServerId } from "../chatMessageState";
+import { getMessageServerId, mergeChatMessages } from "../chatMessageState";
+import { normalizeChatMessages } from "../chatMessageNormalization";
+import { mergeChatSearchItems, readChatSearchPage } from "../chatSearchPagination";
 
 type ChatRecord = Record<string, any>;
 type MessageRecord = Record<string, any>;
 
 interface ChatWindowProps {
   availableChats?: ChatRecord[];
+  availableChatsHasMore?: boolean;
+  loadingMoreChats?: boolean;
+  onLoadMoreChats?: () => void;
   callStarting?: boolean;
   chatBoxRef?: RefObject<HTMLDivElement | null>;
   callSocketRef?: RefObject<any>;
@@ -132,7 +137,7 @@ const MemoMessageList = memo(ChatMessageList);
 function getChatTitle(chat?: ChatRecord | null) {
   if (!chat) return "Conversation";
 
-  if (chat.type === "group" || chat.type === "channel") {
+  if (chat.type === "group") {
     return String(chat.title || "Group chat");
   }
 
@@ -166,6 +171,9 @@ function voiceFileName(mimeType: string) {
 
 export default function ChatWindow({
   availableChats = EMPTY_LIST,
+  availableChatsHasMore = false,
+  loadingMoreChats = false,
+  onLoadMoreChats,
   callStarting = false,
   chatBoxRef,
   currentUser,
@@ -233,6 +241,12 @@ export default function ChatWindow({
   const [scheduleCallOpen, setScheduleCallOpen] = useState(false);
   const [messageSearchOpen, setMessageSearchOpen] = useState(false);
   const [messageSearchTerm, setMessageSearchTerm] = useState("");
+  const [searchJump, setSearchJump] = useState<{
+    chatId: string;
+    messageId: string;
+    message: MessageRecord;
+    requestId: number;
+  } | null>(null);
   const [mentionQuery, setMentionQuery] = useState<string | null>(null);
   const [groupMenuAnchor, setGroupMenuAnchor] = useState<HTMLElement | null>(null);
   const [groupInfoOpen, setGroupInfoOpen] = useState(false);
@@ -241,6 +255,8 @@ export default function ChatWindow({
   const [searchResults, setSearchResults] = useState<MessageRecord[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState("");
+  const [searchHasMore, setSearchHasMore] = useState(false);
+  const [searchLoadMoreError, setSearchLoadMoreError] = useState("");
   const [viewedUser, setViewedUser] = useState<ChatRecord | null>(null);
   const [userActionTarget, setUserActionTarget] = useState<ChatRecord | null>(null);
   const [profileImageOpen, setProfileImageOpen] = useState(false);
@@ -250,20 +266,23 @@ export default function ChatWindow({
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const messageListRef = useRef<ChatMessageListHandle>(null);
   const searchRequestId = useRef(0);
+  const searchCursorRef = useRef<string | null>(null);
+  const searchLoadMoreRef = useRef(false);
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingActive = useRef(false);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const discardRecording = useRef(false);
-  const notificationJumpKeyRef = useRef<string | null>(null);
-  const notificationLoadMessageCountRef = useRef<number | null>(null);
+  const searchJumpRequestIdRef = useRef(0);
+  const messageJumpKeyRef = useRef<string | null>(null);
+  const messageJumpLoadMessageCountRef = useRef<number | null>(null);
 
   const chatId = getConversationId(selectedChat);
   const selectedType = String(selectedChat?.type ?? selectedChat?.raw?.type ?? "")
     .trim()
     .toLowerCase();
   const conversationType = getConversationType(selectedChat);
-  const isGroup = selectedType === "group" || selectedType === "channel";
+  const isGroup = selectedType === "group";
   const sendMessageIsSuccess = Boolean(
     sendError && /copied|unblocked|removed|saved|updated|success/i.test(sendError),
   );
@@ -364,6 +383,25 @@ export default function ChatWindow({
     return { latestPinnedMessage: latest, pinnedCount: count };
   }, [currentMessages]);
 
+  const messagesWithSearchJump = useMemo(() => {
+    if (!searchJump || searchJump.chatId !== String(chatId || "")) return currentMessages;
+    if (
+      currentMessages.some(
+        (message) => getMessageServerId(message) === searchJump.messageId,
+      )
+    ) {
+      return currentMessages;
+    }
+
+    const normalizedMessage = normalizeChatMessages(
+      { messages: [searchJump.message] },
+      selectedChat,
+    );
+    return normalizedMessage.length
+      ? mergeChatMessages(currentMessages, normalizedMessage)
+      : currentMessages;
+  }, [chatId, currentMessages, searchJump, selectedChat]);
+
   /* ------------------------------ helpers ------------------------------- */
 
   const scrollToMessage = useCallback(
@@ -386,41 +424,58 @@ export default function ChatWindow({
   );
 
   const jumpToMessage = useCallback(
-    (messageId: string) => {
+    (message: MessageRecord) => {
+      const messageId = getMessageServerId(message);
+      if (!messageId) return;
       setMessageSearchOpen(false);
-      // Wait a frame: closing the search can change which messages are rendered.
-      requestAnimationFrame(() => scrollToMessage(messageId));
+      searchJumpRequestIdRef.current += 1;
+      messageJumpKeyRef.current = null;
+      messageJumpLoadMessageCountRef.current = null;
+      setSearchJump({
+        chatId: String(chatId || ""),
+        messageId,
+        message,
+        requestId: searchJumpRequestIdRef.current,
+      });
     },
-    [scrollToMessage],
+    [chatId],
   );
 
   useEffect(() => {
-    notificationJumpKeyRef.current = null;
-    notificationLoadMessageCountRef.current = null;
+    messageJumpKeyRef.current = null;
+    messageJumpLoadMessageCountRef.current = null;
+    setSearchJump(null);
   }, [chatId, targetMessageId]);
 
   useEffect(() => {
-    const normalizedTargetMessageId = String(targetMessageId || "").trim();
     const normalizedChatId = String(chatId || "").trim();
+    const activeSearchJump = searchJump?.chatId === normalizedChatId ? searchJump : null;
+    const normalizedTargetMessageId = String(activeSearchJump?.messageId || targetMessageId || "").trim();
     if (!normalizedTargetMessageId || !normalizedChatId) return;
 
-    const jumpKey = `${normalizedChatId}:${normalizedTargetMessageId}`;
-    if (notificationJumpKeyRef.current === jumpKey) return;
-
+    const jumpKey = `${normalizedChatId}:${activeSearchJump ? `search:${activeSearchJump.requestId}` : "route"}:${normalizedTargetMessageId}`;
     const hasTargetMessage = currentMessages.some(
       (message) => getMessageServerId(message) === normalizedTargetMessageId,
     );
+    if (messageJumpKeyRef.current === jumpKey) {
+      if (activeSearchJump && hasTargetMessage) setSearchJump(null);
+      return;
+    }
 
-    if (!hasTargetMessage) {
+    const targetIsInRenderedMessages = messagesWithSearchJump.some(
+      (message) => getMessageServerId(message) === normalizedTargetMessageId,
+    );
+
+    if (!targetIsInRenderedMessages) {
       const canLoadOlderMessages =
         currentMessages.length > 0 &&
         hasOlderMessages &&
         !loadingOlderMessages &&
         Boolean(onLoadOlderMessages) &&
-        notificationLoadMessageCountRef.current !== currentMessages.length;
+        messageJumpLoadMessageCountRef.current !== currentMessages.length;
 
       if (canLoadOlderMessages) {
-        notificationLoadMessageCountRef.current = currentMessages.length;
+        messageJumpLoadMessageCountRef.current = currentMessages.length;
         onLoadOlderMessages?.();
       }
       return;
@@ -432,7 +487,8 @@ export default function ChatWindow({
     const tryScrollToMessage = () => {
       if (cancelled) return;
       if (scrollToMessage(normalizedTargetMessageId)) {
-        notificationJumpKeyRef.current = jumpKey;
+        messageJumpKeyRef.current = jumpKey;
+        if (activeSearchJump && hasTargetMessage) setSearchJump(null);
         return;
       }
       if (attempts >= 5) return;
@@ -451,7 +507,9 @@ export default function ChatWindow({
     currentMessages,
     hasOlderMessages,
     loadingOlderMessages,
+    messagesWithSearchJump,
     onLoadOlderMessages,
+    searchJump,
     scrollToMessage,
     targetMessageId,
   ]);
@@ -536,11 +594,17 @@ export default function ChatWindow({
       setSearchResults((previous) => (previous.length ? [] : previous));
       setSearchLoading(false);
       setSearchError("");
+      setSearchHasMore(false);
+      setSearchLoadMoreError("");
+      searchCursorRef.current = null;
       return;
     }
 
     setSearchResults((previous) => (previous.length ? [] : previous));
     setSearchError("");
+    setSearchHasMore(false);
+    setSearchLoadMoreError("");
+    searchCursorRef.current = null;
 
     const timer = window.setTimeout(async () => {
       if (requestId !== searchRequestId.current) return;
@@ -553,8 +617,10 @@ export default function ChatWindow({
           limit: 25,
         });
         if (requestId !== searchRequestId.current) return;
-        const results = response?.data?.data;
-        setSearchResults(Array.isArray(results) ? results : []);
+        const page = readChatSearchPage<MessageRecord>(response);
+        setSearchResults(page.items);
+        searchCursorRef.current = page.nextCursor;
+        setSearchHasMore(page.hasMore && Boolean(page.nextCursor));
       } catch {
         if (requestId === searchRequestId.current) {
           // Keep search useful while an older/degraded backend cannot execute
@@ -578,6 +644,55 @@ export default function ChatWindow({
 
     return () => window.clearTimeout(timer);
   }, [messageSearchTerm, messageSearchOpen, chatId, currentMessages]);
+
+  const loadMoreSearchResults = useCallback(async () => {
+    const term = messageSearchTerm.trim();
+    const cursor = searchCursorRef.current;
+    if (
+      !messageSearchOpen ||
+      !term ||
+      !chatId ||
+      !searchHasMore ||
+      !cursor ||
+      searchLoading ||
+      searchLoadMoreRef.current
+    ) {
+      return;
+    }
+
+    const requestId = searchRequestId.current;
+    searchLoadMoreRef.current = true;
+    setSearchLoading(true);
+    setSearchLoadMoreError("");
+
+    try {
+      const response: any = await searchChatMessagesService({
+        q: term,
+        chatId: String(chatId),
+        limit: 25,
+        before: cursor,
+      });
+      if (requestId !== searchRequestId.current) return;
+
+      const page = readChatSearchPage<MessageRecord>(response);
+      setSearchResults((previous) =>
+        mergeChatSearchItems(previous, page.items, (message) =>
+          String(message.id ?? message.messageId ?? message.message_id ?? ""),
+        ),
+      );
+      searchCursorRef.current = page.nextCursor;
+      setSearchHasMore(page.hasMore && Boolean(page.nextCursor));
+    } catch (error) {
+      if (requestId === searchRequestId.current) {
+        setSearchLoadMoreError(
+          error instanceof Error ? error.message : "Unable to load more matching messages.",
+        );
+      }
+    } finally {
+      searchLoadMoreRef.current = false;
+      if (requestId === searchRequestId.current) setSearchLoading(false);
+    }
+  }, [chatId, messageSearchOpen, messageSearchTerm, searchHasMore, searchLoading]);
 
   // Close the chat options menu on Escape or an outside click.
   useEffect(() => {
@@ -797,6 +912,9 @@ export default function ChatWindow({
           filteredSearchMessages: searchResults,
           searchLoading,
           searchError,
+          searchHasMore,
+          searchLoadMoreError,
+          onLoadMoreSearchResults: loadMoreSearchResults,
           onClearChat,
           onOpenAddMembers,
           onOpenChatMenu,
@@ -844,7 +962,7 @@ export default function ChatWindow({
           blockedUserIds,
           chatBoxRef,
           chatId,
-          currentMessages,
+          currentMessages: messagesWithSearchJump,
           currentUser,
           handleBlockUser,
           handleCopyMessage,
@@ -969,6 +1087,9 @@ export default function ChatWindow({
           {...{
             actionsMessage,
             availableChats,
+            availableChatsHasMore,
+            loadingMoreChats,
+            onLoadMoreChats,
             composerInputRef,
             currentMessages,
             currentUser,

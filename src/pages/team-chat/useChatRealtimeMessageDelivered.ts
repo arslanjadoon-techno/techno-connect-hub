@@ -20,7 +20,7 @@ export function useChatRealtimeMessageDelivered({ setMessagesByChat }: any) {
         let updated = false;
 
         // History can be indexed by conversation id and by the local
-        // buddy/channel id. Update every matching copy so a receipt cannot be
+        // buddy/group id. Update every matching copy so a receipt cannot be
         // lost because the server and UI used different chat keys.
         Object.keys(next).forEach((key) => {
           const messages = next[key];

@@ -2,7 +2,7 @@ import {
   sendConversationMessageService,
   sendDirectMessageService,
 } from "@/services/Team-chat/chat.service";
-import { getBuddySendId, getChannelId, normalizeChatError } from "./chatHealper";
+import { getBuddySendId, getGroupId, normalizeChatError } from "./chatHealper";
 import { mergeChatMessages } from "./chatMessageState";
 
 export function useChatMessageUtilities(
@@ -25,12 +25,12 @@ export function useChatMessageUtilities(
     const hasAttachments = Array.isArray(message?.attachments) && message.attachments.length > 0;
     if ((!text && !hasAttachments) || !target) return;
 
-    const isChannelTarget = target.__conversationType === "channel";
-    const targetChatId = isChannelTarget ? getChannelId(target) : target.directConversationId;
+    const isGroupTarget = target.__conversationType === "group";
+    const targetChatId = isGroupTarget ? getGroupId(target) : target.directConversationId;
     try {
       const forwardedText = text || "[Attachment]";
       let response: any;
-      if (isChannelTarget) {
+      if (isGroupTarget) {
         response = await sendConversationMessageService(targetChatId, forwardedText, {
           metadata: { forwardedFrom: message.id },
         });

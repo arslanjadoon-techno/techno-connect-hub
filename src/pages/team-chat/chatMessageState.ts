@@ -1,6 +1,7 @@
 import { receiptStatusRank } from "./chatReceiptStatus";
 import { getMessageTimestamp } from "./ChatSystemUtils";
 import { getChatStateKeys } from "./chatConversationKeys";
+import { compareChatMessageClientSequence } from "./chatMessageOrder";
 
 export type ChatRecord = Record<string, any>;
 
@@ -149,14 +150,6 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
   return messages
     .map((message, index) => ({ message, index, time: getMessageTimestamp(message) }))
     .sort((first, second) => {
-      const firstClientSequence = Number(
-        first.message.clientSequence ?? first.message.metadata?.clientSequence,
-      );
-      const secondClientSequence = Number(
-        second.message.clientSequence ?? second.message.metadata?.clientSequence,
-      );
-      const firstAuthorId = String(first.message.authorId ?? first.message.author_id ?? "");
-      const secondAuthorId = String(second.message.authorId ?? second.message.author_id ?? "");
       const firstSendState = String(
         first.message.sendState ?? first.message.send_state ?? "",
       ).toLowerCase();
@@ -181,20 +174,15 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
       // the middle of the server-ordered timeline.
       if (firstIsPending !== secondIsPending) return firstIsPending ? 1 : -1;
 
-      // Keep only still-pending optimistic messages from the same sender in
-      // local submission order. Once a message is accepted, CreatedAt from
-      // the server is the canonical ordering value and must win over any
-      // client-only sequence metadata retained during reconciliation.
-      if (
-        firstAuthorId &&
-        firstAuthorId === secondAuthorId &&
-        firstIsPending &&
-        secondIsPending &&
-        Number.isFinite(firstClientSequence) &&
-        Number.isFinite(secondClientSequence) &&
-        firstClientSequence !== secondClientSequence
-      ) {
-        return firstClientSequence - secondClientSequence;
+      // Keep pending messages from the same sender in submission order.
+      // Accepted messages use server timestamps, with client sequence only
+      // breaking an exact timestamp tie.
+      const clientSequenceOrder = compareChatMessageClientSequence(
+        first.message,
+        second.message,
+      );
+      if (firstIsPending && secondIsPending && clientSequenceOrder !== null) {
+        return clientSequenceOrder;
       }
 
       if (first.time !== second.time) {
@@ -202,6 +190,11 @@ export function sortMessagesByTime<T extends ChatRecord>(messages: T[]): T[] {
         if (second.time === 0) return -1;
         return first.time - second.time;
       }
+
+      // The database timestamp can tie for messages accepted within the same
+      // clock tick. Preserve the sender's submitted order before comparing
+      // random server IDs, including after optimistic messages are confirmed.
+      if (clientSequenceOrder !== null) return clientSequenceOrder;
 
       // CreatedAt has microsecond precision in the chat database, but use a
       // deterministic server-ID tie-breaker for exact timestamp collisions.
@@ -284,9 +277,9 @@ export const createOptimisticMessage = ({
     id: clientMessageId,
     clientMessageId,
     chatId:
-      selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId || selectedChat.id,
+      selectedChat.type === "group" ? selectedChat.id : selectedChat.chatId || selectedChat.id,
     chat_id:
-      selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId || selectedChat.id,
+      selectedChat.type === "group" ? selectedChat.id : selectedChat.chatId || selectedChat.id,
     text: text || (hasFiles ? "[Attachment]" : ""),
     createdAt,
     sentAt: createdAt,

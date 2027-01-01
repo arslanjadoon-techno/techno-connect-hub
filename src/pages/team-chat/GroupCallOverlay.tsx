@@ -15,6 +15,8 @@ interface Props {
   onEnd: () => void;
 }
 
+const CONTROL = "h-9 w-9 shrink-0 rounded-full bg-muted text-foreground hover:bg-accent";
+
 export default function GroupCallOverlay({
   activeCall,
   minimized,
@@ -30,15 +32,22 @@ export default function GroupCallOverlay({
   );
   if (!activeCall) return null;
   const isVideoCall = activeCall.type === "video";
+  const count = activeCall.participants.length;
+  const cameraLabel = mediaControls?.cameraEnabled === false ? "Turn camera on" : "Turn camera off";
+  const micLabel = mediaControls?.micEnabled === false ? "Unmute microphone" : "Mute microphone";
 
   return (
     <>
-      <Dialog open modal={!minimized} onOpenChange={() => undefined}>
+      {/* Our own backdrop, because a non-modal dialog does not draw one */}
+      {!minimized && <div aria-hidden="true" className="fixed inset-0 z-40 bg-black/80" />}
+
+      {/* modal stays false: changing it would remount the call panel */}
+      <Dialog open modal={false} onOpenChange={() => undefined}>
         <DialogContent
           forceMount
-          overlayClassName={minimized ? "hidden" : undefined}
+          overlayClassName="hidden"
           aria-hidden={minimized}
-          className={`max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[min(94vw,980px)] ${minimized ? "pointer-events-none invisible opacity-0" : ""} gap-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-white/10 bg-transparent p-0 shadow-2xl shadow-slate-950/50 transition-opacity [&>button]:hidden`}
+          className={`max-h-[calc(100dvh-1rem)] w-[calc(100vw-1rem)] max-w-[min(94vw,980px)] ${minimized ? "pointer-events-none invisible opacity-0" : ""} gap-0 overflow-y-auto overflow-x-hidden rounded-3xl border border-border bg-transparent p-0 shadow-2xl transition-opacity [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>button]:hidden`}
         >
           <GroupWebRtcCallPanel
             activeCall={activeCall}
@@ -50,16 +59,17 @@ export default function GroupCallOverlay({
           />
         </DialogContent>
       </Dialog>
+
       {minimized && (
-        <div className="fixed bottom-3 left-3 right-3 z-50 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-white/10 bg-slate-950/95 px-3 py-3 text-white shadow-2xl shadow-slate-950/30 backdrop-blur-xl sm:bottom-4 sm:left-auto sm:right-4 sm:flex-nowrap sm:gap-3 sm:px-4">
+        <div className="fixed bottom-3 left-3 right-3 z-50 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-border bg-popover px-3 py-3 text-popover-foreground shadow-2xl sm:bottom-4 sm:left-auto sm:right-4 sm:flex-nowrap sm:gap-3 sm:px-4">
           <div className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-sky-400/30 to-indigo-500/30 ring-1 ring-white/10">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
               {isVideoCall ? <Video className="h-4 w-4" /> : <Phone className="h-4 w-4" />}
             </span>
             <span className="min-w-0 truncate">
               {isVideoCall ? "Group video call" : "Group voice call"}
-              <span className="block truncate text-xs text-slate-400">
-                {activeCall.participants.length} participants
+              <span className="block truncate text-xs text-muted-foreground">
+                {count} {count === 1 ? "participant" : "participants"}
               </span>
             </span>
           </div>
@@ -67,27 +77,42 @@ export default function GroupCallOverlay({
             <Button
               size="icon"
               variant="ghost"
-              className="h-9 w-9 shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20"
+              className={CONTROL}
               onClick={() => mediaControls?.toggleCamera()}
               disabled={!mediaControls}
-              aria-label={mediaControls?.cameraEnabled === false ? "Turn camera on" : "Turn camera off"}
-              title={mediaControls?.cameraEnabled === false ? "Turn camera on" : "Turn camera off"}
+              aria-label={cameraLabel}
+              title={cameraLabel}
             >
-              {mediaControls?.cameraEnabled === false ? <VideoOff className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+              {mediaControls?.cameraEnabled === false ? (
+                <VideoOff className="h-4 w-4" />
+              ) : (
+                <Video className="h-4 w-4" />
+              )}
             </Button>
           )}
           <Button
             size="icon"
             variant="ghost"
-            className="h-9 w-9 shrink-0 rounded-full bg-white/10 text-white hover:bg-white/20"
+            className={CONTROL}
             onClick={() => mediaControls?.toggleMicrophone()}
             disabled={!mediaControls}
-            aria-label={mediaControls?.micEnabled === false ? "Unmute microphone" : "Mute microphone"}
-            title={mediaControls?.micEnabled === false ? "Unmute microphone" : "Mute microphone"}
+            aria-label={micLabel}
+            title={micLabel}
           >
-            {mediaControls?.micEnabled === false ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+            {mediaControls?.micEnabled === false ? (
+              <MicOff className="h-4 w-4" />
+            ) : (
+              <Mic className="h-4 w-4" />
+            )}
           </Button>
-          <Button size="icon" variant="outline" className="shrink-0" onClick={onRestore} aria-label="Maximize call" title="Maximize call">
+          <Button
+            size="icon"
+            variant="ghost"
+            className={CONTROL}
+            onClick={onRestore}
+            aria-label="Maximize call"
+            title="Maximize call"
+          >
             <Maximize2 className="h-4 w-4" />
           </Button>
           <Button size="sm" variant="destructive" className="shrink-0" onClick={onEnd}>

@@ -4,8 +4,8 @@ import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
-  getChannelName,
+  getGroupId,
+  getGroupName,
   getImageUrl,
   normalizeChatError,
 } from "./chatHealper";
@@ -50,15 +50,15 @@ type ChatGroupComposerOptions = {
   selectedChat: ChatRecord | null;
   selectedGroupParticipantIds?: Set<string>;
   uniqueUsersByIdentity: (users: ChatRecord[]) => ChatRecord[];
-  visibleChannels: ChatRecord[];
+  visibleGroups: ChatRecord[];
   addingMembers: boolean;
-  loadChannelHistory: (chat: ChatRecord) => Promise<unknown>;
+  loadGroupHistory: (chat: ChatRecord) => Promise<unknown>;
   navigate: (path: string) => void;
   setAddMemberUserIds: (value: any) => void;
   setAddMembersDialogOpen: (value: any) => void;
   setAddMembersError: (value: any) => void;
   setAddingMembers: (value: any) => void;
-  setChannels: (value: any) => void;
+  setGroups: (value: any) => void;
   setCreatingGroup: (value: any) => void;
   setGroupError: (value: any) => void;
   setGroupDialogOpen: (value: any) => void;
@@ -88,15 +88,15 @@ export function useChatGroupComposer({
   managedUsersLoading,
   selectedChat,
   uniqueUsersByIdentity,
-  visibleChannels,
+  visibleGroups,
   addingMembers,
-  loadChannelHistory,
+  loadGroupHistory,
   navigate,
   setAddMemberUserIds,
   setAddMembersDialogOpen,
   setAddMembersError,
   setAddingMembers,
-  setChannels,
+  setGroups,
   setCreatingGroup,
   setGroupError,
   setGroupDialogOpen,
@@ -281,15 +281,15 @@ export function useChatGroupComposer({
     try {
       const response: any = await createGroupChatService(groupTitle.trim(), groupUserIds);
       const conversation = response?.data?.data ?? response?.data ?? response;
-      const channelId = getChannelId(conversation);
+      const groupId = getGroupId(conversation);
 
-      setChannels((prev: ChatRecord[]) => upsertConversationRecord(prev, conversation));
+      setGroups((prev: ChatRecord[]) => upsertConversationRecord(prev, conversation));
       setSelectedChat({
-        type: "channel",
+        type: "group",
         source: "local",
-        id: channelId,
-        title: getChannelName(conversation),
-        subtitle: channelId,
+        id: groupId,
+        title: getGroupName(conversation),
+        subtitle: groupId,
         raw: conversation,
         imageUrl: getImageUrl(conversation),
         currentUserId,
@@ -297,8 +297,8 @@ export function useChatGroupComposer({
       setTab("conversations");
       setGroupDialogOpen(false);
 
-      if (channelId) {
-        navigate(`${CHAT_APP_BASE_PATH}/${encodeURIComponent(channelId)}`);
+      if (groupId) {
+        navigate(`${CHAT_APP_BASE_PATH}/${encodeURIComponent(groupId)}`);
       }
     } catch (error) {
       setGroupError(normalizeChatError(error));
@@ -575,11 +575,11 @@ export function useChatGroupComposer({
   );
 
   const selectedGroupParticipantIds = useMemo(() => {
-    const refreshedChannel = visibleChannels.find(
-      (channel) => getChannelId(channel) === selectedChat?.id,
+    const refreshedGroup = visibleGroups.find(
+      (group) => getGroupId(group) === selectedChat?.id,
     );
-    const participants = Array.isArray(refreshedChannel?.participants)
-      ? refreshedChannel.participants
+    const participants = Array.isArray(refreshedGroup?.participants)
+      ? refreshedGroup.participants
       : Array.isArray(selectedChat?.raw?.participants)
         ? selectedChat.raw.participants
         : [];
@@ -589,7 +589,7 @@ export function useChatGroupComposer({
         .map((participant: ChatRecord) => String(getBuddySendId(participant) || ""))
         .filter(Boolean),
     );
-  }, [selectedChat, visibleChannels]);
+  }, [selectedChat, visibleGroups]);
 
   const addableGroupMembers = useMemo(
     () =>
@@ -601,13 +601,13 @@ export function useChatGroupComposer({
   const selectedMentionableUsers = useMemo(() => {
     if (!selectedChat) return [];
 
-    const refreshedChannel = visibleChannels.find(
-      (channel) => getChannelId(channel) === selectedChat.id,
+    const refreshedGroup = visibleGroups.find(
+      (group) => getGroupId(group) === selectedChat.id,
     );
     const participants =
-      selectedChat.type === "channel" || selectedChat.type === "group"
-        ? Array.isArray(refreshedChannel?.participants)
-          ? refreshedChannel.participants
+      selectedChat.type === "group"
+        ? Array.isArray(refreshedGroup?.participants)
+          ? refreshedGroup.participants
           : Array.isArray(selectedChat.participants)
             ? selectedChat.participants
             : Array.isArray(selectedChat.raw?.participants)
@@ -626,7 +626,7 @@ export function useChatGroupComposer({
       ...participants,
       ...allVisibleBuddies.filter((user) => participantIds.has(String(getBuddySendId(user)))),
     ]);
-  }, [allVisibleBuddies, selectedChat, uniqueUsersByIdentity, visibleChannels]);
+  }, [allVisibleBuddies, selectedChat, uniqueUsersByIdentity, visibleGroups]);
 
   const openAddMembersDialog = useCallback(async () => {
     setAddMemberUserIds([]);
@@ -647,7 +647,7 @@ export function useChatGroupComposer({
   );
 
   const handleAddGroupMembers = async () => {
-    if (!selectedChat || selectedChat.type !== "channel" || addingMembers) return;
+    if (!selectedChat || selectedChat.type !== "group" || addingMembers) return;
     if (addMemberUserIds.length === 0) {
       setAddMembersError("Select at least one person.");
       return;
@@ -668,16 +668,16 @@ export function useChatGroupComposer({
       const updatedConversation =
         response.data?.data?.conversation || response.data?.data || selectedChat.raw;
 
-      setChannels((prev: ChatRecord[]) =>
-        prev.map((channel: ChatRecord) =>
-          getChannelId(channel) === selectedChat.id ? updatedConversation : channel,
+      setGroups((prev: ChatRecord[]) =>
+        prev.map((group: ChatRecord) =>
+          getGroupId(group) === selectedChat.id ? updatedConversation : group,
         ),
       );
       setSelectedChat((prev: ChatRecord | null) => {
         if (!prev || prev.id !== selectedChat.id) return prev;
         return {
           ...prev,
-          title: getChannelName(updatedConversation),
+          title: getGroupName(updatedConversation),
           participants:
             updatedConversation?.participants ||
             updatedConversation?.members ||
@@ -690,7 +690,7 @@ export function useChatGroupComposer({
         };
       });
       setAddMembersDialogOpen(false);
-      await loadChannelHistory({ ...selectedChat, id: selectedChat.id, chatId: selectedChat.id });
+      await loadGroupHistory({ ...selectedChat, id: selectedChat.id, chatId: selectedChat.id });
     } catch (error) {
       setAddMembersError(normalizeChatError(error));
     } finally {

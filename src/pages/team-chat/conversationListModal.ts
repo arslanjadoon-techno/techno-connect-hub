@@ -45,12 +45,12 @@ export function buildConversationIndexes({
   allVisibleBuddies,
   messagesByChat,
   isCurrentUserRecord,
-  visibleDirectChannels,
+  visibleDirectConversations,
 }: {
   allVisibleBuddies: ChatRecord[];
   messagesByChat: MessageMap;
   isCurrentUserRecord: (item: ChatRecord) => boolean;
-  visibleDirectChannels: ChatRecord[];
+  visibleDirectConversations: ChatRecord[];
 }): ConversationIndexes {
   const buddyByIdentity = new Map<string, ChatRecord>();
   const buddyOrderByIdentity = new Map<string, number>();
@@ -65,15 +65,15 @@ export function buildConversationIndexes({
 
   const directConversationByIdentity = new Map<string, ChatRecord>();
   const peerByConversation = new Map<ChatRecord, ChatRecord>();
-  visibleDirectChannels.forEach((channel) => {
-    const participants = Array.isArray(channel?.participants) ? channel.participants : [];
+  visibleDirectConversations.forEach((group) => {
+    const participants = Array.isArray(group?.participants) ? group.participants : [];
     const peer = participants.find((participant: ChatRecord) => !isCurrentUserRecord(participant));
-    if (peer) peerByConversation.set(channel, peer);
+    if (peer) peerByConversation.set(group, peer);
     participants.forEach((participant: ChatRecord) => {
       if (isCurrentUserRecord(participant)) return;
       getConversationIdentityValues(participant).forEach((value) => {
         if (!directConversationByIdentity.has(value)) {
-          directConversationByIdentity.set(value, channel);
+          directConversationByIdentity.set(value, group);
         }
       });
     });
@@ -277,8 +277,8 @@ const toDirectRow = ({
 export function buildConversationItems({
   allVisibleBuddies,
   visibleBuddies,
-  visibleDirectChannels,
-  visibleGroupChannels,
+  visibleDirectConversations,
+  visibleGroups,
   searchTerm,
   selectedChat,
   messagesByChat,
@@ -290,8 +290,8 @@ export function buildConversationItems({
 }: {
   allVisibleBuddies: ChatRecord[];
   visibleBuddies: ChatRecord[];
-  visibleDirectChannels: ChatRecord[];
-  visibleGroupChannels: ChatRecord[];
+  visibleDirectConversations: ChatRecord[];
+  visibleGroups: ChatRecord[];
   searchTerm: string;
   selectedChat: ChatRecord | null;
   messagesByChat: MessageMap;
@@ -307,7 +307,7 @@ export function buildConversationItems({
       allVisibleBuddies,
       isCurrentUserRecord,
       messagesByChat,
-      visibleDirectChannels,
+      visibleDirectConversations,
     });
   const buddiesForList = searchTerm.trim() ? allVisibleBuddies : visibleBuddies;
   const directRows = buddiesForList.map((buddy) => {
@@ -324,16 +324,16 @@ export function buildConversationItems({
   });
 
   if (!searchTerm.trim()) {
-    visibleDirectChannels.forEach((channel) => {
+    visibleDirectConversations.forEach((group) => {
       const peer =
-        indexes.peerByConversation.get(channel) ||
-        (channel.participants || []).find(
+        indexes.peerByConversation.get(group) ||
+        (group.participants || []).find(
           (participant: ChatRecord) => !isCurrentUserRecord(participant),
         );
       if (!peer) return;
-      const channelConversationId = conversationId(channel);
+      const groupConversationId = conversationId(group);
       const exists = directRows.some(
-        (row) => conversationId(row) === channelConversationId && Boolean(channelConversationId),
+        (row) => conversationId(row) === groupConversationId && Boolean(groupConversationId),
       );
       if (exists) return;
       const peerValues = getConversationIdentityValues(peer);
@@ -351,7 +351,7 @@ export function buildConversationItems({
       directRows.push(
         toDirectRow({
           buddy,
-          conversation: channel,
+          conversation: group,
           isCurrentUserRecord,
           getUnreadCount: unread,
           conversationIndexes: indexes,
@@ -364,10 +364,10 @@ export function buildConversationItems({
     selectedChat?.type || selectedChat?.conversationType || selectedChat?.raw?.type || "",
   ).toLowerCase();
   // The selected chat is always a conversation here. Treat it as direct unless
-  // it is explicitly a group/channel; this also covers restored direct chats
+  // it is explicitly a group/group; this also covers restored direct chats
   // whose server DTO has not yet supplied a type discriminator.
   const selectedIsDirect =
-    Boolean(selectedChat) && selectedType !== "channel" && selectedType !== "group";
+    Boolean(selectedChat) && selectedType !== "group" && selectedType !== "group";
   // A direct chat can be opened from a user search before the server-side
   // conversation id is attached to the local row. Keep the user id as a
   // sidebar-only fallback, but never use it as a persisted conversation id.
@@ -460,7 +460,7 @@ export function buildConversationItems({
 
   const items: ChatRecord[] = [
     ...directRows,
-    ...visibleGroupChannels.map((channel) => ({ ...channel, __conversationType: "channel" })),
+    ...visibleGroups.map((group) => ({ ...group, __conversationType: "group" })),
   ];
   const currentName = String(
     currentUser?.name || currentUser?.displayName || currentUser?.display_name || "",
@@ -471,7 +471,7 @@ export function buildConversationItems({
     .trim()
     .toLowerCase();
   const filtered = items.filter((item) => {
-    if (item.__conversationType === "channel") return true;
+    if (item.__conversationType === "group") return true;
     if (isCurrentUserRecord(item)) return false;
     const itemName = String(getBuddyName(item) || "")
       .trim()

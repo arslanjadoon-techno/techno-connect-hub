@@ -1,12 +1,12 @@
 import { useCallback } from "react";
-import { getBuddySendId, getChannelId } from "./chatHealper";
+import { getBuddySendId, getGroupId } from "./chatHealper";
 import { CHAT_APP_BASE_PATH } from "./chatRoutes";
 
 export function useChatRealtimeMemberRemoved({
   currentUserId,
   selectedChat,
   navigate,
-  setChannels,
+  setGroups,
   setSelectedChat,
   setMessagesByChat,
 }: any) {
@@ -40,15 +40,15 @@ export function useChatRealtimeMemberRemoved({
         return { ...conversation, participants, members, raw };
       };
 
-      setChannels((previous: any[]) =>
+      setGroups((previous: any[]) =>
         previous
-          .map((channel) =>
-            String(getChannelId(channel)) === String(chatId)
-              ? removeParticipant(channel)
-              : channel,
+          .map((group) =>
+            String(getGroupId(group)) === String(chatId)
+              ? removeParticipant(group)
+              : group,
           )
           .filter(
-            (channel) => !isCurrentUserRemoved || String(getChannelId(channel)) !== String(chatId),
+            (group) => !isCurrentUserRemoved || String(getGroupId(group)) !== String(chatId),
           ),
       );
 
@@ -74,7 +74,7 @@ export function useChatRealtimeMemberRemoved({
       navigate,
       selectedChat?.chatId,
       selectedChat?.id,
-      setChannels,
+      setGroups,
       setMessagesByChat,
       setSelectedChat,
     ],

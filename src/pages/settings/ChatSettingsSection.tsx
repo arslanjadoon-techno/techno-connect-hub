@@ -10,7 +10,6 @@ import {
   getChatConversationsService,
   getChatSettingsService,
   getChatStatusService,
-  getChatUsersService,
   updateChatSettingsService,
   updateChatStatusService,
   unmuteConversationService,
@@ -54,16 +53,6 @@ function unwrapResponse(response: any): any {
     value = value.data;
   }
   return value ?? {};
-}
-
-function getArrayPayload(response: any): ChatRecord[] {
-  const value = unwrapResponse(response);
-  if (Array.isArray(value)) return value;
-  if (!value || typeof value !== "object") return [];
-  for (const key of ["data", "users", "contacts", "conversations", "channels", "groups", "chats", "list"]) {
-    if (Array.isArray(value[key])) return value[key];
-  }
-  return [];
 }
 
 function getConversationId(conversation: ChatRecord): string {
@@ -185,7 +174,7 @@ export default function ChatSettingsSection() {
   const [notificationPermission, setNotificationPermission] = useState(readPermission);
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const [mutedChatIds, setMutedChatIds] = useState<string[]>([]);
-  const [chatUsers, setChatUsers] = useState<ChatRecord[]>([]);
+  const [blockedUserProfiles, setBlockedUserProfiles] = useState<ChatRecord[]>([]);
   const [conversations, setConversations] = useState<ChatRecord[]>([]);
 
   useEffect(() => {
@@ -195,12 +184,9 @@ export default function ChatSettingsSection() {
       setLoading(true);
       setLoadError("");
       try {
-        const [settingsResponse, usersResponse, conversationsResponse, statusResponse] =
+        const [settingsResponse, conversationsResponse, statusResponse] =
           await Promise.all([
             getChatSettingsService(),
-            // Load the full chat directory so blocked users are not reduced to
-            // an ID when they fall outside the default first page.
-            getChatUsersService({ excludeSelf: true, limit: 1000 }),
             getChatConversationsService(),
             getChatStatusService().catch(() => null),
           ]);
@@ -225,35 +211,7 @@ export default function ChatSettingsSection() {
         setMutedChatIds(
           Array.isArray(settings?.mutedChatIds) ? settings.mutedChatIds.map(String) : [],
         );
-        const directoryUsers = getArrayPayload(usersResponse);
-        const foundUserIds = new Set(
-          directoryUsers.map((user) => String(getBuddySendId(user) || "")).filter(Boolean),
-        );
-        const missingBlockedUserIds = nextBlockedUserIds.filter((id) => !foundUserIds.has(id));
-        const missingUserResponses = await Promise.all(
-          missingBlockedUserIds.map((id) =>
-            getChatUsersService({ excludeSelf: true, search: id, limit: 10 }).catch(() => null),
-          ),
-        );
-        if (!active) return;
-        const resolvedBlockedUsers = missingUserResponses.flatMap((response) =>
-          response ? getArrayPayload(response) : [],
-        );
-        const usersById = new Map<string, ChatRecord>();
-        [...settingsBlockedUsers, ...resolvedBlockedUsers, ...directoryUsers].forEach((user) => {
-          const id = String(getBuddySendId(user) || "").trim();
-          if (!id) return;
-
-          const previous = usersById.get(id) || {};
-          const merged = { ...previous, ...user };
-          const imageUrl = getImageUrl(user) || getImageUrl(previous);
-          if (imageUrl) {
-            merged.profileImage = imageUrl;
-            merged.imageUrl = imageUrl;
-          }
-          usersById.set(id, merged);
-        });
-        setChatUsers(Array.from(usersById.values()));
+        setBlockedUserProfiles(settingsBlockedUsers);
         setConversations(conversationsResponse.data);
 
         if (typeof settings?.desktopNotifications === "boolean") {
@@ -292,10 +250,10 @@ export default function ChatSettingsSection() {
   const blockedUsers = useMemo(
     () =>
       blockedUserIds.map((id) => {
-        const match = chatUsers.find((user) => String(getBuddySendId(user)) === String(id));
+        const match = blockedUserProfiles.find((user) => String(getBuddySendId(user)) === String(id));
         return match || { id };
       }),
-    [blockedUserIds, chatUsers],
+    [blockedUserIds, blockedUserProfiles],
   );
 
   const mutedConversations = useMemo(

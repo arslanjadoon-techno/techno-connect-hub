@@ -25,7 +25,7 @@ export function useChatPageState() {
   const [buddies, setBuddies] = useState<ChatRecord[]>([]);
   const [managedUsers, setManagedUsers] = useState<ChatRecord[]>([]);
   const [managedUsersLoading, setManagedUsersLoading] = useState(false);
-  const [channels, setChannels] = useState<ChatRecord[]>([]);
+  const [groups, setGroups] = useState<ChatRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [selectedChat, setSelectedChat] = useState<ChatState>(null);
@@ -82,7 +82,7 @@ export function useChatPageState() {
     addMembersError,
     addingMembers,
     buddies,
-    channels,
+    groups,
     chatBoxRef,
     chatClearVersionsRef,
     creatingGroup,
@@ -124,7 +124,7 @@ export function useChatPageState() {
     setAddMembersError,
     setAddingMembers,
     setBuddies,
-    setChannels,
+    setGroups,
     setCreatingGroup,
     setCurrentStatus,
     setGroupDialogOpen,

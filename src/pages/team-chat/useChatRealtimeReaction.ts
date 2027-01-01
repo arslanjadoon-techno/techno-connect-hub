@@ -136,7 +136,7 @@ const addRealtimeReactionToMessage = (
 };
 
 export function useChatRealtimeReaction({
-  channels,
+  groups,
   buddies,
   currentUserEmail,
   currentUserId,
@@ -174,7 +174,7 @@ export function useChatRealtimeReaction({
       ).trim();
 
       if (chatId && messageId && setMessagesByChat) {
-        const localKey = resolveLocalChatKey({ chatId, channels, buddies, currentUserId });
+        const localKey = resolveLocalChatKey({ chatId, groups, buddies, currentUserId });
         const stateKeys = Array.from(
           new Set(
             [localKey, chatId, selectedChat?.id, selectedChat?.chatId]
@@ -231,7 +231,7 @@ export function useChatRealtimeReaction({
     },
     [
       buddies,
-      channels,
+      groups,
       currentUserEmail,
       currentUserId,
       mutedChatIds,

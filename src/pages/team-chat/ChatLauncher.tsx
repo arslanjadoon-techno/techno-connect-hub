@@ -11,8 +11,8 @@ import {
   getBuddyEmail,
   getBuddyName,
   getBuddySendId,
-  getChannelId,
-  getChannelName,
+  getGroupId,
+  getGroupName,
   getImageUrl,
   getUnreadCount,
 } from "./chatHealper";
@@ -47,23 +47,23 @@ const openChatInNewTab = (chatId?: string | number) => {
 
 export default function ChatLauncher() {
   const [buddies, setBuddies] = useState<ChatRecord[]>([]);
-  const [channels, setChannels] = useState<ChatRecord[]>([]);
+  const [groups, setGroups] = useState<ChatRecord[]>([]);
   const [open, setOpen] = useState(false);
   const currentUser = getStoredUser() as ChatRecord | null;
 
   const fetchChatData = useCallback(async () => {
     try {
-      const [buddyResponse, channelResponse] = await Promise.all([
+      const [buddyResponse, groupResponse] = await Promise.all([
         getChatUsersService({ excludeSelf: true }),
         getChatConversationsService(),
       ]);
       const buddyData = getArrayPayload(buddyResponse);
-      const channelData = channelResponse.data;
+      const groupData = groupResponse.data;
       setBuddies(buddyData.filter((buddy) => !isCurrentUserRecord(buddy, currentUser)).slice(0, 8));
-      setChannels(dedupeConversationRecords(channelData).slice(0, 5));
+      setGroups(dedupeConversationRecords(groupData).slice(0, 5));
     } catch {
       setBuddies([]);
-      setChannels([]);
+      setGroups([]);
     }
   }, [currentUser]);
 
@@ -72,8 +72,8 @@ export default function ChatLauncher() {
   }, [fetchChatData]);
 
   const totalUnreadCount = useMemo(
-    () => channels.reduce((total, channel) => total + getUnreadCount(channel), 0),
-    [channels],
+    () => groups.reduce((total, group) => total + getUnreadCount(group), 0),
+    [groups],
   );
 
   // const openCall = (buddy: ChatRecord) => openChatInNewTab(getBuddySendId(buddy));
@@ -171,21 +171,21 @@ export default function ChatLauncher() {
               )}
             </div>
             <h3 className="mb-2 mt-5 text-xs font-extrabold uppercase tracking-wide text-muted-foreground">
-              Groups / channels
+              Groups
             </h3>
             <div className="space-y-1">
-              {channels.map((channel) => {
-                const id = getChannelId(channel);
-                const name = String(getChannelName(channel));
+              {groups.map((group) => {
+                const id = getGroupId(group);
+                const name = String(getGroupName(group));
                 return (
                   <button
-                    key={getConversationKey(channel) || String(id)}
+                    key={getConversationKey(group) || String(id)}
                     type="button"
                     className="flex w-full items-center gap-3 rounded-md p-2 text-left hover:bg-accent"
                     onClick={() => openChatInNewTab(id)}
                   >
                     <Avatar>
-                      <AvatarImage src={getImageUrl(channel)} />
+                      <AvatarImage src={getImageUrl(group)} />
                       <AvatarFallback>
                         <UsersRound />
                       </AvatarFallback>
@@ -197,7 +197,7 @@ export default function ChatLauncher() {
                   </button>
                 );
               })}
-              {channels.length === 0 && (
+              {groups.length === 0 && (
                 <p className="p-4 text-sm text-muted-foreground">No conversations available.</p>
               )}
             </div>

@@ -10,7 +10,7 @@ const getChatKeys = (chat: ChatRecord): string[] =>
 export function useChatPin({ selectedChat, currentUserId, setMessagesByChat, setSendError }: any) {
   const handlePinMessage = async (message: ChatRecord) => {
     if (!selectedChat || !message?.id) return;
-    const chatId = selectedChat.type === "channel" ? selectedChat.id : selectedChat.chatId;
+    const chatId = selectedChat.type === "group" ? selectedChat.id : selectedChat.chatId;
     if (!chatId) {
       setSendError("Open this conversation before pinning a message.");
       return;

@@ -53,6 +53,9 @@ export default function ChatComposerPanel(props: Record<string, any>) {
   const {
     actionsMessage,
     availableChats = [],
+    availableChatsHasMore = false,
+    loadingMoreChats = false,
+    onLoadMoreChats,
     composerInputRef,
     currentMessages = [],
     currentUser,
@@ -133,7 +136,7 @@ export default function ChatComposerPanel(props: Record<string, any>) {
   );
 
   const mentionCandidates = useMemo<MentionCandidate[]>(() => {
-    if (selectedChat?.type !== "channel" && selectedChat?.type !== "group") {
+    if (selectedChat?.type !== "group") {
       return [];
     }
 
@@ -364,7 +367,7 @@ export default function ChatComposerPanel(props: Record<string, any>) {
           <input ref={fileInputRef} type="file" multiple hidden onChange={props.handleFileUpload} />
 
           {pendingFiles.length > 0 && (
-            <div className="flex gap-2 overflow-x-auto px-3 pt-2">
+            <div className="flex gap-2 overflow-x-auto px-3 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {pendingFiles.map((file: File, index: number) => (
                 <div
                   key={`${file.name}-${index}`}
@@ -393,7 +396,7 @@ export default function ChatComposerPanel(props: Record<string, any>) {
           )}
 
           {mentionQuery !== null && filteredMentionMembers.length > 0 && (
-            <div className="max-h-48 overflow-y-auto border-b bg-popover p-1">
+            <div className="max-h-48 overflow-y-auto border-b bg-popover p-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {filteredMentionMembers.map(({ member, email, name, isAll }) => (
                 <button
                   key={isAll ? "mention-all" : String(getBuddySendId(member) || email)}
@@ -438,10 +441,10 @@ export default function ChatComposerPanel(props: Record<string, any>) {
               onPaste={handlePaste}
               onBlur={() => onTyping?.(false)}
               rows={1}
-              className="min-h-[40px] min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2 text-sm font-normal shadow-none focus-visible:ring-0"
+              className="min-h-[40px] min-w-0 flex-1 resize-none rounded-none border-0 bg-transparent px-1 py-2 text-sm font-normal shadow-none focus-visible:ring-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             />
 
-            {(selectedChat?.type === "channel" || selectedChat?.type === "group") && (
+            {(selectedChat?.type === "group") && (
               <>
                 {canRequestOtp && (
                   <OTPDialog
@@ -502,6 +505,7 @@ export default function ChatComposerPanel(props: Record<string, any>) {
             <Button
               size="icon"
               variant="ghost"
+              disabled={busy && !recording}
               onClick={toggleRecording}
               title={recording ? "Stop recording" : "Record voice message"}
               aria-label={recording ? "Stop recording" : "Record voice message"}
@@ -558,6 +562,9 @@ export default function ChatComposerPanel(props: Record<string, any>) {
       />
       <ForwardMessageDialog
         availableChats={availableChats}
+        availableChatsHasMore={availableChatsHasMore}
+        loadingMoreChats={loadingMoreChats}
+        onLoadMoreChats={onLoadMoreChats}
         forwardMessage={actionsMessage}
         selectedChat={selectedChat}
         onClose={() => setActionsMessage(null)}
@@ -566,7 +573,11 @@ export default function ChatComposerPanel(props: Record<string, any>) {
 
           try {
             for (const target of targets) {
-              await handleForwardMessage?.(actionsMessage, target);
+              try {
+                await handleForwardMessage?.(actionsMessage, target);
+              } catch (error) {
+                console.error("Forward failed", target, error);
+              }
             }
           } finally {
             setActionsMessage(null);
