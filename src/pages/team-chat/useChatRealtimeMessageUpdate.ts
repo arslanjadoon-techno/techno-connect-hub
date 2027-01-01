@@ -156,21 +156,21 @@ export function useChatRealtimeMessageUpdate({
       const createConversationPreview = () => {
         if (!isDirectConversation && !previewTitle) return null;
         return {
-        id: String(chatId),
-        chatId: String(chatId),
-        conversationId: String(chatId),
-        type: isDirectConversation ? "direct" : "group",
-        isDirect: isDirectConversation,
-        ...(previewTitle ? { title: String(previewTitle) } : {}),
-        participants:
-          matchingConversation?.participants ||
-          (directSidebarParticipant ? [directSidebarParticipant] : []),
-        lastMessage: normalizedMessage,
-        last_message: normalizedMessage,
-        lastMessageAt:
-          normalizedMessage.createdAt || normalizedMessage.created_at || normalizedMessage.sentAt,
-        last_message_at:
-          normalizedMessage.createdAt || normalizedMessage.created_at || normalizedMessage.sentAt,
+          id: String(chatId),
+          chatId: String(chatId),
+          conversationId: String(chatId),
+          type: isDirectConversation ? "direct" : "group",
+          isDirect: isDirectConversation,
+          ...(previewTitle ? { title: String(previewTitle) } : {}),
+          participants:
+            matchingConversation?.participants ||
+            (directSidebarParticipant ? [directSidebarParticipant] : []),
+          lastMessage: normalizedMessage,
+          last_message: normalizedMessage,
+          lastMessageAt:
+            normalizedMessage.createdAt || normalizedMessage.created_at || normalizedMessage.sentAt,
+          last_message_at:
+            normalizedMessage.createdAt || normalizedMessage.created_at || normalizedMessage.sentAt,
         };
       };
       if (deletedAt && typeof window !== "undefined") {

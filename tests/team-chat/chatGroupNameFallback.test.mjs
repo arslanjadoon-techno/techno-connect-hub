@@ -46,6 +46,7 @@ test("realtime preview stores a title only when a group title is known", () => {
     realtimeUpdateSource,
     /\.\.\.\(previewTitle \? \{ title: String\(previewTitle\) \} : \{\}\)/,
   );
+  assert.match(realtimeUpdateSource, /if \(!isDirectConversation && !previewTitle\) return null;/);
   assert.doesNotMatch(
     realtimeUpdateSource,
     /matchingConversation\?\.title \|\| selectedChat\?\.title \|\| "Group"/,
