@@ -146,10 +146,9 @@ export class CommissionService {
     const query = this.buildQueryString({
       month: params.month ?? defaultMonth,
       year: params.year ?? defaultYear,
-      trendMonths: params.trendMonths ?? params.month ?? defaultMonth,
     });
 
-    const url = `${LEASING_COMMISSION_API_BASE_URL}${COMMISSION_API_PATHS.getDashboard}${query}`;
+    const url = `${API_BASE_URL}${COMMISSION_API_PATHS.getDailyCommissionDashboard}${query}`;
     const response = await fetch(url);
 
     if (!response.ok) {
