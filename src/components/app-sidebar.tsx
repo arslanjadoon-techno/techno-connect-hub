@@ -81,6 +81,7 @@ import { RECON_PAGE_URLS, useReconAccess } from "@/pages/portals/recon/useReconA
 import { hasOtpAccess, hasPortalAccess } from "@/lib/otp-access";
 import { LEASING_PAGE_PERMISSION_KEYS } from "@/lib/leasing-permissions";
 import { HOUSING_LEASING_PAGE_PERMISSION_KEYS } from "@/lib/housing-leasing-permissions";
+import { isSalesPointsNavItemAllowed } from "@/lib/commission-access";
 import { getChatConversationsService } from "@/services/Team-chat/chat.service";
 import { getUnreadCount } from "@/pages/team-chat/chatHealper";
 import {
@@ -866,26 +867,13 @@ export function AppSidebar() {
       };
     }
 
-    // Commission Dashboard only visible to admin role in commission portal
+    // Sales Points (Commission) Portal role-based navigation filtering.
+    // Standard 'user' role only sees My Sales Points, Privacy, and Support.
     if (key === "commission") {
-      const roleInCommission = getPortalRole("commission");
-      const isCommAdmin = roleInCommission.includes("admin");
-      if (isCommAdmin) {
-        return {
-          ...master,
-          items: master.items.filter(
-            (i) => i.url !== "/sales-points/my-sales-points" && i.url !== "/sales-points/houses",
-          ),
-        };
-      }
+      const userWithAccess = { ...user, portalAccess: portalAccessList };
       return {
         ...master,
-        items: master.items.filter(
-          (i) =>
-            i.url !== "/sales-points/dashboard" &&
-            i.url !== "/sales-points/daily-sales-points" &&
-            i.url !== "/sales-points/structure",
-        ),
+        items: master.items.filter((i) => isSalesPointsNavItemAllowed(i.url, userWithAccess)),
       };
     }
 

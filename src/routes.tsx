@@ -149,6 +149,7 @@ import MisPrivacyPage from "@/pages/mis/MisPrivacyPage";
 import MisSupportPage from "@/pages/mis/MisSupportPage";
 import AddDevicesPage from "@/pages/mis/AddDevicesPage";
 import { canAccessAddDevices } from "@/lib/device-access";
+import { isCommissionAdmin, isCommissionUserRole } from "@/lib/commission-access";
 import NotFoundInApp from "@/pages/shell/NotFoundInApp";
 import ComingSoon from "@/pages/shell/ComingSoon";
 import ReportingApp from "./pages/portals/reporting/ReportingApp";
@@ -175,23 +176,23 @@ function ProtectedRoute({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Commission Dashboard is only visible to role 'admin'. */
+/** Restricts Sales Points admin pages to the 'admin' role in the commission portal. */
 function CommissionAdminOnly({ children }: { children: ReactNode }) {
-  let isAdmin = false;
-  try {
-    const raw = window.localStorage.getItem("user");
-    if (raw) {
-      const u = JSON.parse(raw);
-      const access = Array.isArray(u?.portalAccess) ? u.portalAccess : [];
-      isAdmin = access.some(
-        (p: any) =>
-          p?.portalName?.toLowerCase() === "commission" && p?.roleName?.toLowerCase() === "admin",
-      );
-    }
-  } catch {
-    /* ignore */
+  const { user: authUser } = useAuth();
+  const currentUser = authUser || getStoredUser();
+  if (!isCommissionAdmin(currentUser)) {
+    return <Navigate to="/sales-points/my-sales-points" replace />;
   }
-  if (!isAdmin) return <Navigate to="/sales-points/my-sales-points" replace />;
+  return <>{children}</>;
+}
+
+/** Restricts non-personal Sales Points pages (such as Houses) from the standard 'user' role. */
+function CommissionNonUserOnly({ children }: { children: ReactNode }) {
+  const { user: authUser } = useAuth();
+  const currentUser = authUser || getStoredUser();
+  if (isCommissionUserRole(currentUser)) {
+    return <Navigate to="/sales-points/my-sales-points" replace />;
+  }
   return <>{children}</>;
 }
 
@@ -559,7 +560,9 @@ export function AppRoutes() {
           path="/sales-points/houses"
           element={
             <PortalRouteGuard portalKey="commission">
-              <HousesPage />
+              <CommissionNonUserOnly>
+                <HousesPage />
+              </CommissionNonUserOnly>
             </PortalRouteGuard>
           }
         />
