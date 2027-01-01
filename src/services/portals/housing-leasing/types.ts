@@ -65,6 +65,12 @@ export interface HousingLeaseRecord {
   // HousingLandlord
   landLordName?: string | null;
   landLordContactNumber?: string | null;
+  // Property Management (housing_property_management)
+  propertyMgtName?: string | null;
+  propertyMgtPointOfContact?: string | null;
+  propertyMgtPhoneNumber?: string | null;
+  propertyMgtEmail?: string | null;
+  propertyMgtAddress?: string | null;
   landLordEmail?: string | null;
   landLordRemarks?: string | null;
   landLordAddress?: string | null;
@@ -90,6 +96,7 @@ export interface HousingLeaseRecord {
   movingInAssets?: string | null;
   assignmentDate?: string | null;
   leaseSignedBy?: string | null;
+  registeredEmail?: string | null;
   takeOverDate?: string | null;
   commencementDateRent?: string | null;
   leaseStatus?: string | null;
@@ -198,6 +205,8 @@ export interface HousingRentalPaymentDetail {
   paymentMode?: string | null;
   bankName?: string | null;
   checkAddress?: string | null;
+  /** Utilities from the rent agreement covering this month (display only). */
+  utilities?: number | null;
 }
 
 export interface HousingFinancialMonthlyFiguresUpdate {
@@ -208,6 +217,7 @@ export interface HousingFinancialMonthlyFiguresUpdate {
   adjustment: number;
   cam_charges: number;
   other_charges: number;
+  utilities?: number | null;
   cam_Reconciliation_Charges: number;
   security_deposit_assignmentfee: number;
   credit_available: number;
@@ -270,6 +280,7 @@ export interface HousingOccupant {
   employeeName?: string | null;
   employeeEmail?: string | null;
   employeePhone?: string | null;
+  employeePersonalEmail?: string | null;
   moveInDate: string;
   moveOutDate?: string | null;
   status?: string | null;

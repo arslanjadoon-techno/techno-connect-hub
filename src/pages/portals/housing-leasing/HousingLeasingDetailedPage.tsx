@@ -1,4 +1,4 @@
-﻿import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -218,11 +218,14 @@ export default function HousingLeasingDetailedPage() {
   const canWriteOtherDetails = useCanWrite("housingleasing.edit_other_details");
   const canShowRoomSpecification = useCanShow("housingleasing.edit_room_specification");
   const canWriteRoomSpecification = useCanWrite("housingleasing.edit_room_specification");
+  const canShowPropertyMgmt = useCanShow("housingleasing.edit_property_management_information");
+  const canWritePropertyMgmt = useCanWrite("housingleasing.edit_property_management_information");
   const anyWriteAccess =
     canWriteGeneralInfo ||
     canWriteLeaseStatus ||
     canWriteRemarks ||
     canWriteLandlordInfo ||
+    canWritePropertyMgmt ||
     canWriteTenantDetails ||
     canWriteBilling ||
     canWriteFinancial ||
@@ -897,6 +900,12 @@ export default function HousingLeasingDetailedPage() {
                 editing={isEditing && canWriteGeneralInfo}
                 onChange={(v) => set("leaseSignedBy", v)}
               />
+              <EditableField
+                label="Registered Email"
+                value={f.registeredEmail ?? ""}
+                editing={isEditing && canWriteGeneralInfo}
+                onChange={(v) => set("registeredEmail", v)}
+              />
               <div>
                 <div className="mb-1 text-xs font-semibold text-muted-foreground">Market</div>
                 {isEditing && canWriteGeneralInfo ? (
@@ -1035,8 +1044,7 @@ export default function HousingLeasingDetailedPage() {
         </Card>
       )}
 
-      {/* Landlord Details (renamed from Landlord Information) - trimmed to
-          the fields this spec actually wants shown; landLordContactNumber/
+      {/* Landlord Details (renamed from Landlord Information).
           landLordAddress/landLordIndividualOrCompany stay in the DB, unused,
           same non-destructive pattern as AppliancesByOwner/Tenant. */}
       {canShowLandlordInfo && (
@@ -1056,6 +1064,12 @@ export default function HousingLeasingDetailedPage() {
               onChange={(v) => set("landLordPointOfContact", v)}
             />
             <EditableField
+              label="Contact Number"
+              value={f.landLordContactNumber ?? ""}
+              editing={isEditing && canWriteLandlordInfo}
+              onChange={(v) => set("landLordContactNumber", v)}
+            />
+            <EditableField
               label="POC Email"
               value={f.landLordEmail ?? ""}
               editing={isEditing && canWriteLandlordInfo}
@@ -1067,6 +1081,49 @@ export default function HousingLeasingDetailedPage() {
               value={f.website ?? ""}
               editing={isEditing && canWriteLandlordInfo}
               onChange={(v) => set("website", v)}
+            />
+          </div>
+        </Card>
+      )}
+
+      {/* Property Management - the unit's property management company
+          (housing_property_management), saved with the rest of the page. */}
+      {canShowPropertyMgmt && (
+        <Card className="p-4">
+          <h2 className="mb-3 text-base font-bold">Property Management</h2>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <EditableField
+              label="POC"
+              value={f.propertyMgtPointOfContact ?? ""}
+              editing={isEditing && canWritePropertyMgmt}
+              onChange={(v) => set("propertyMgtPointOfContact", v)}
+            />
+            <EditableField
+              label="Name"
+              value={f.propertyMgtName ?? ""}
+              editing={isEditing && canWritePropertyMgmt}
+              onChange={(v) => set("propertyMgtName", v)}
+            />
+            <EditableField
+              label="Contact Number"
+              value={f.propertyMgtPhoneNumber ?? ""}
+              editing={isEditing && canWritePropertyMgmt}
+              onChange={(v) => set("propertyMgtPhoneNumber", v)}
+            />
+            <EditableField
+              label="Email"
+              value={f.propertyMgtEmail ?? ""}
+              editing={isEditing && canWritePropertyMgmt}
+              type="email"
+              onChange={(v) => set("propertyMgtEmail", v)}
+            />
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-3">
+            <EditableField
+              label="Address"
+              value={f.propertyMgtAddress ?? ""}
+              editing={isEditing && canWritePropertyMgmt}
+              onChange={(v) => set("propertyMgtAddress", v)}
             />
           </div>
         </Card>
@@ -1813,6 +1870,7 @@ export default function HousingLeasingDetailedPage() {
                   <th className="px-3 py-2">Name</th>
                   <th className="px-3 py-2">Emp ID</th>
                   <th className="px-3 py-2">Phone Number</th>
+                  <th className="px-3 py-2">Personal Email</th>
                   <th className="px-3 py-2">POC</th>
                   <th className="px-3 py-2">Move In</th>
                   <th className="px-3 py-2">Move Out</th>
@@ -1831,11 +1889,11 @@ export default function HousingLeasingDetailedPage() {
                     <Fragment key={o.id}>
                       <tr className="border-b last:border-0">
                         <td className="px-3 py-2">
-                          <div>{o.employeeName ?? `User #${o.userId}`}</div>
-                          <div className="text-xs text-muted-foreground">{o.employeeEmail}</div>
+                          {o.employeeName ?? `User #${o.userId}`}
                         </td>
                         <td className="px-3 py-2">{o.userId}</td>
-                        <td className="px-3 py-2">{o.employeePhone ?? "—"}</td>
+                        <td className="px-3 py-2">{o.employeePhone?.trim() || "—"}</td>
+                        <td className="px-3 py-2">{o.employeePersonalEmail?.trim() || "—"}</td>
                         <td className="px-3 py-2">
                           {canWriteOccupants ? (
                             <Select
@@ -1904,7 +1962,7 @@ export default function HousingLeasingDetailedPage() {
                       </tr>
                       {shiftingOccupantId === o.id && (
                         <tr>
-                          <td colSpan={canWriteOccupants ? 9 : 8} className="pb-3">
+                          <td colSpan={canWriteOccupants ? 10 : 9} className="pb-3">
                             <div className="flex flex-wrap items-end gap-3 rounded-md border p-3">
                               <div className="min-w-[200px]">
                                 <div className="mb-1 text-xs font-semibold text-muted-foreground">

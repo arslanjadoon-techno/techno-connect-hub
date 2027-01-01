@@ -399,7 +399,7 @@ export function DataTable<T>({
               tableDataSlice.map((row, idx) => (
                 <TableRow
                   key={getRowKey(row, idx)}
-                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  onClick={onRowClick ? (e) => { if (!(e.target as HTMLElement).closest("button, a, input, textarea, select, [role=checkbox]")) onRowClick(row); } : undefined}
                   className={cn(
                     onRowClick ? "cursor-pointer transition-colors hover:bg-accent/50" : undefined,
                     rowClassName ? rowClassName(row, idx) : undefined,

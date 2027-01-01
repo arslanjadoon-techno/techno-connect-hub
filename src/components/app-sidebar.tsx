@@ -52,7 +52,9 @@ import {
   Scale,
   Link2,
   Share2,
+  Users,
 } from "lucide-react";
+import { getSchedulingScope } from "@/services/portals/scheduling/types";
 import { canAccessAddDevices } from "@/lib/device-access";
 
 import {
@@ -302,7 +304,11 @@ const MASTER_PORTAL_GROUPS: Record<string, Group> = {
   scheduling: {
     title: "Scheduling",
     icon: CalendarDays,
-    items: [{ title: "Dashboard", url: "/scheduling/dashboard", icon: BarChart3 }],
+    items: [
+      { title: "My Schedule", url: "/scheduling/my-schedule", icon: CalendarDays },
+      { title: "Team Schedule", url: "/scheduling/team", icon: Users },
+      { title: "Upload Schedule", url: "/scheduling/upload", icon: Upload },
+    ],
   },
   reporting: {
     title: "Reporting",
@@ -822,6 +828,21 @@ export function AppSidebar() {
       };
     }
 
+    // Scheduling Portal: everyone gets My Schedule; MM/DM also Team Schedule;
+    // back office/admin also Upload. The API enforces the same scope server-side.
+    if (key === "scheduling") {
+      const scope = getSchedulingScope(getPortalRole("scheduling") || user.roleName || user.role);
+      return {
+        ...master,
+        items: master.items.filter(
+          (i) =>
+            i.url === "/scheduling/my-schedule" ||
+            (i.url === "/scheduling/team" && scope !== "self") ||
+            (i.url === "/scheduling/upload" && scope === "all"),
+        ),
+      };
+    }
+
     // Surveillance Portal Role-Wise Categorization:
     // - admin: Dashboard + Request Reports + Validate and Assign + Submit Report (all 4 pages)
     // - surveillance_manager: Dashboard + Request Reports + Validate and Assign (3 pages)
@@ -1087,11 +1108,11 @@ export function AppSidebar() {
       <SidebarFooter className="border-t border-sidebar-border/60 py-2.5 px-3">
         <div className="flex items-center justify-center select-none tracking-tight">
           {collapsed ? (
-            <span title="Version 3.2.8" className="text-[10px]">
-              v3.2.8
+            <span title="Version 3.3.0" className="text-[10px]">
+              v3.3.0
             </span>
           ) : (
-            <span className="text-[14px] text-white font-medium">Version - 3.2.8</span>
+            <span className="text-[14px] text-white font-medium">Version - 3.3.0</span>
           )}
         </div>
       </SidebarFooter>

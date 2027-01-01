@@ -82,6 +82,13 @@ function shownCommission(r: Row, isDaily: boolean): number | null | undefined {
   return ((r as Record<string, unknown>).final_Commission as number | undefined) ?? r.commission;
 }
 
+// Daily: BOX COMMISSION includes HSI Commission, like the team sheet (HSI also keeps its own column)
+function shownBoxCommission(r: Row, isDaily: boolean): number | null | undefined {
+  if (!isDaily) return r.box_Commission;
+  if (r.box_Commission == null && r.hsI_Commission == null) return r.box_Commission;
+  return Math.round(((r.box_Commission ?? 0) + (r.hsI_Commission ?? 0)) * 100) / 100;
+}
+
 function useSortable(rows: Row[], isDaily = false) {
   const [sortKey, setSortKey] = useState<"employee_Name" | "commission" | null>(null);
   const [dir, setDir] = useState<SortDir>(null);
@@ -146,12 +153,29 @@ function SortableHeader({
   );
 }
 
-const getTodayDate = (): string => {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
+const extractHierarchyName = (list: unknown, singular: unknown, fallback?: unknown): string => {
+  if (Array.isArray(list) && list.length > 0) {
+    const first = list[0];
+    if (typeof first === "string" && first.trim()) return first.trim();
+    if (
+      first &&
+      typeof first === "object" &&
+      typeof (first as { name?: unknown }).name === "string"
+    ) {
+      const name = (first as { name: string }).name.trim();
+      if (name) return name;
+    }
+  }
+  if (
+    singular &&
+    typeof singular === "object" &&
+    typeof (singular as { name?: unknown }).name === "string"
+  ) {
+    const name = (singular as { name: string }).name.trim();
+    if (name) return name;
+  }
+  if (typeof fallback === "string" && fallback.trim()) return fallback.trim();
+  return "";
 };
 
 // Daily Commission dates: the page always works with the business (sales) date in Houston time.
@@ -164,7 +188,7 @@ const toSalesDateRow = (row: Row): Row => {
   return { ...row, year, month, day };
 };
 
-// "legacy" = old commission API, "daily" = dailyCommission (view based) API
+// "legacy" = My Commission page, "daily" = Daily Commission page (both use GetDailyCommission)
 type CommissionSource = "legacy" | "daily";
 
 // Daily summary shows only eligible employees: Eligible is "Yes" / "YES" / "No" from v_final_summary.
@@ -221,11 +245,16 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           .toLowerCase()
           .replace(/[\s_-]/g, "");
 
-        const isManagerOrAdmin =
-          rawRole.includes("admin") ||
-          rawRole.includes("manager") ||
-          rawRole.includes("supervisor") ||
-          rawRole.includes("director");
+        const isAdmin = rawRole.includes("admin");
+        const isStateManager = rawRole.includes("statemanager");
+        const isMarketManager = rawRole.includes("marketmanager");
+        const isDistrictManager = rawRole.includes("districtmanager");
+
+        const isManagerOrAdmin = isAdmin || isStateManager || isMarketManager || isDistrictManager;
+
+        const stateName = extractHierarchyName(u?.states, u?.state, u?.stateName);
+        const marketName = extractHierarchyName(u?.markets, u?.market, u?.marketName);
+        const districtName = extractHierarchyName(u?.districts, u?.district, u?.districtName);
 
         // Accurately extract NTID: Check u.ntid, or if u.email contains it (e.g., "IVQ44285" or "IVQ44285@domain.com"), or u.username
         let ntid = (u?.ntid || u?.empCode || "").trim();
@@ -239,13 +268,33 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         }
 
         const fullName = (u?.fullName || `${u?.firstName || ""} ${u?.lastName || ""}`).trim();
-        return { isManagerOrAdmin, roleName: rawRole, ntid, fullName, rawUser: u };
+        return {
+          isManagerOrAdmin,
+          isAdmin,
+          isStateManager,
+          isMarketManager,
+          isDistrictManager,
+          stateName,
+          marketName,
+          districtName,
+          roleName: rawRole,
+          ntid,
+          fullName,
+          rawUser: u,
+        };
       }
     } catch (e) {
       console.error("Error reading user auth in CommissionPage:", e);
     }
     return {
       isManagerOrAdmin: false,
+      isAdmin: false,
+      isStateManager: false,
+      isMarketManager: false,
+      isDistrictManager: false,
+      stateName: "",
+      marketName: "",
+      districtName: "",
       roleName: "user",
       ntid: "",
       fullName: "",
@@ -254,6 +303,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   }, []);
 
   const isManagerOrAdmin = userAuthInfo.isManagerOrAdmin;
+  const showMarketFilter = userAuthInfo.isAdmin || userAuthInfo.isStateManager;
 
   // Manager/Admin state
   const [rows, setRows] = useState<Row[]>([]);
@@ -265,14 +315,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const [userRows, setUserRows] = useState<Row[]>([]);
   const [userLoading, setUserLoading] = useState<boolean>(true);
 
-  // Filter states: date & market (defaults to today's date)
-  // Views that read Daily Commission snapshots: the daily manager summary and My Commission (which always reads
-  // the daily API). They open on the latest business date (yesterday in Houston); the legacy manager page keeps today.
-  const usesDailyData = isDaily || !userAuthInfo.isManagerOrAdmin;
-  const DEFAULT_DATE = useMemo(
-    () => (usesDailyData ? latestBusinessDate() : getTodayDate()),
-    [usesDailyData],
-  );
+  // All views now read Daily Commission snapshots and open on the latest business date in Houston time.
+  const DEFAULT_DATE = useMemo(() => latestBusinessDate(), []);
   const [selectedDate, setSelectedDate] = useState<string>(DEFAULT_DATE);
   const [selectedMarket, setSelectedMarket] = useState<string>("all");
 
@@ -302,9 +346,9 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   // Selected employee for detail modal breakdown (in Manager/Admin view)
   const [selectedEmployee, setSelectedEmployee] = useState<Row | null>(null);
 
-  // Load markets for Manager/Admin view
+  // Load markets only for roles that can see the market filter (admin & state manager)
   useEffect(() => {
-    if (!isManagerOrAdmin) return;
+    if (!showMarketFilter) return;
     let active = true;
     const fetchMarkets = async () => {
       try {
@@ -323,7 +367,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     return () => {
       active = false;
     };
-  }, [isManagerOrAdmin]);
+  }, [showMarketFilter]);
 
   // Daily loads the whole day once and pages on the client, so page / size changes do not refetch it
   const fetchPage = isDaily ? 1 : page;
@@ -352,15 +396,64 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         return;
       }
 
-      const res = await commissionService.getAllEmployeeCommissionMarketWiseWithPagination({
-        fromDate: selectedDate,
-        toDate: selectedDate,
+      const storedDate = snapshotDateFor(selectedDate);
+      let stateFilter: string | undefined;
+      let marketFilter: string | undefined;
+      let districtFilter: string | undefined;
+
+      if (userAuthInfo.isAdmin) {
+        // Admin receives unrestricted results unless a market is explicitly chosen from the filter.
+        marketFilter = selectedMarket !== "all" ? selectedMarket : undefined;
+      } else if (userAuthInfo.isStateManager) {
+        if (!userAuthInfo.stateName) {
+          setRows([]);
+          setPaginationInfo({
+            totalRecords: 0,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          });
+          return;
+        }
+        stateFilter = userAuthInfo.stateName;
+        marketFilter = selectedMarket !== "all" ? selectedMarket : undefined;
+      } else if (userAuthInfo.isMarketManager) {
+        if (!userAuthInfo.marketName) {
+          setRows([]);
+          setPaginationInfo({
+            totalRecords: 0,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          });
+          return;
+        }
+        marketFilter = userAuthInfo.marketName;
+      } else if (userAuthInfo.isDistrictManager) {
+        if (!userAuthInfo.districtName) {
+          setRows([]);
+          setPaginationInfo({
+            totalRecords: 0,
+            totalPages: 1,
+            hasPreviousPage: false,
+            hasNextPage: false,
+          });
+          return;
+        }
+        districtFilter = userAuthInfo.districtName;
+      }
+
+      const res = await commissionService.getDailyCommission({
+        fromDate: storedDate,
+        toDate: storedDate,
         page: fetchPage,
         pageSize: fetchPageSize,
-        market: selectedMarket !== "all" ? selectedMarket : undefined,
+        state: stateFilter,
+        market: marketFilter,
+        district: districtFilter,
       });
 
-      setRows(res.data);
+      setRows((res.data as Row[]).map(toSalesDateRow));
       setPaginationInfo({
         totalRecords: res.totalRecords,
         totalPages: res.totalPages,
@@ -381,7 +474,22 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     }
     // pageSize is read only for the daily page count, which the table recomputes itself
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, selectedMarket, fetchPage, fetchPageSize, searchTerm, isManagerOrAdmin, isDaily]);
+  }, [
+    selectedDate,
+    selectedMarket,
+    fetchPage,
+    fetchPageSize,
+    searchTerm,
+    isManagerOrAdmin,
+    isDaily,
+    userAuthInfo.isAdmin,
+    userAuthInfo.isStateManager,
+    userAuthInfo.isMarketManager,
+    userAuthInfo.isDistrictManager,
+    userAuthInfo.stateName,
+    userAuthInfo.marketName,
+    userAuthInfo.districtName,
+  ]);
 
   // Fetch single employee commission data for standard User by their NTID (without OTP)
   const fetchUserCommissionData = useCallback(async () => {
@@ -465,6 +573,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         const row = r as Row & Record<string, unknown>;
         const out: Record<string, unknown> = { date: selectedDate };
         for (const c of columns) out[c.key] = row[c.field] ?? "";
+        out.boxCommission = shownBoxCommission(r, true) ?? "";
         return out;
       });
       exportToExcel(
@@ -533,6 +642,44 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     return match || null;
   }, [userRows, selectedDate]);
 
+  // Group available dates by month (newest month and newest date first) for the dropdown
+  const availableDatesByMonth = useMemo(() => {
+    if (!userRows.length) return [];
+    const monthFormatter = new Intl.DateTimeFormat("en-US", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+    const seenDates = new Set<string>();
+    const groups = new Map<
+      string,
+      { monthKey: string; label: string; items: Array<{ date: string; commission: number }> }
+    >();
+
+    for (const r of userRows) {
+      if (!r.year || !r.month || !r.day) continue;
+      const monthKey = `${r.year}-${String(r.month).padStart(2, "0")}`;
+      const dateStr = `${monthKey}-${String(r.day).padStart(2, "0")}`;
+      if (seenDates.has(dateStr)) continue;
+      seenDates.add(dateStr);
+
+      let group = groups.get(monthKey);
+      if (!group) {
+        const label = monthFormatter.format(new Date(Date.UTC(r.year, r.month - 1, 1)));
+        group = { monthKey, label, items: [] };
+        groups.set(monthKey, group);
+      }
+      group.items.push({ date: dateStr, commission: r.commission ?? 0 });
+    }
+
+    return Array.from(groups.values())
+      .sort((a, b) => b.monthKey.localeCompare(a.monthKey))
+      .map((group) => ({
+        ...group,
+        items: group.items.sort((a, b) => b.date.localeCompare(a.date)),
+      }));
+  }, [userRows]);
+
   // Aggregated MTD Stats for single User
   const userMtdStats = useMemo(() => {
     if (!userRows.length) {
@@ -581,8 +728,8 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
       ),
       accessor: (r) => formatCurrency(shownCommission(r, isDaily)),
     },
-    { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(r.box_Commission) },
-    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(isDaily ? r.acc_Commission : r.acc_Sales) },
+    { key: "box", header: "BOX COMM.", accessor: (r) => formatCurrency(shownBoxCommission(r, isDaily)) },
+    { key: "acc", header: "ACC COMM.", accessor: (r) => formatCurrency(r.acc_Commission ?? r.acc_Sales) },
     { key: "vas", header: "VAS COMM.", accessor: (r) => formatCurrency(r.vaS_Commission) },
     ...(isDaily
       ? [
@@ -633,7 +780,10 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     ...MRC_KEYS.map((k) => ({
       key: `mrc${k}`,
       header: `${k} MRC`,
-      accessor: (r: Row) => ((r as Record<string, unknown>)[`_${k}_MRC`] as number) ?? 0,
+      accessor: (r: Row) =>
+        ((r as Record<string, unknown>)[`mrc_${k}`] as number | undefined) ??
+        ((r as Record<string, unknown>)[`_${k}_MRC`] as number | undefined) ??
+        0,
     })),
     { key: "flex50", header: "FLEX 50", accessor: (r) => num(r, "flex_50") },
     { key: "flex60", header: "FLEX 60", accessor: (r) => num(r, "flex_60") },
@@ -665,7 +815,15 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "accS", header: "ACC SALES", accessor: (r) => num(r, "acc_Sales") },
     { key: "csat", header: "CSAT", accessor: (r) => num(r, "csat") },
     { key: "accComm", header: "ACC COMMISSION", accessor: (r) => money(r, "acc_Commission") },
-    { key: "wuc", header: "WRITE-UPS CHARGEBACKS", accessor: (r) => formatCurrency(r.write_Ups_Chargebacks) },
+    {
+      key: "wuc",
+      header: "WRITE-UPS CHARGEBACKS",
+      accessor: (r) =>
+        formatCurrency(
+          ((r as Record<string, unknown>).write_Ups as number | undefined) ??
+            r.write_Ups_Chargebacks,
+        ),
+    },
     { key: "contest", header: "CONTEST PAYOUT", accessor: (r) => formatCurrency(r.contest) },
     { key: "affirm", header: "AFFIRM PAYOUT", accessor: (r) => money(r, "affirm_Payout") },
     { key: "promo10", header: "PROMO10", accessor: (r) => num(r, "promo10") },
@@ -679,7 +837,7 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
   const dailyDetailCols: Column<Row>[] = [
     ...detailCols.slice(0, 5),
     { key: "totalBox", header: "TOTAL BOX", accessor: (r) => r.total_Box ?? 0 },
-    { key: "boxC", header: "BOX COMMISSION", accessor: (r) => formatCurrency(r.box_Commission) },
+    { key: "boxC", header: "BOX COMMISSION", accessor: (r) => formatCurrency(shownBoxCommission(r, true)) },
     { key: "accS", header: "ACC SALES", accessor: (r) => formatCurrency(r.acc_Sales) },
     { key: "accComm", header: "ACC COMMISSION", accessor: (r) => formatCurrency(r.acc_Commission) },
     { key: "ret95", header: "95 DAY RETENTION", accessor: (r) => num(r, "retention_95") || 0 },
@@ -701,8 +859,19 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
     { key: "eligible", header: "ELIGIBLE", accessor: (r) => text(r, "eligible") },
   ];
 
+  const visibleMarkets = useMemo(() => {
+    if (userAuthInfo.isStateManager && userAuthInfo.stateName) {
+      const targetState = userAuthInfo.stateName.toLowerCase();
+      const filtered = marketsList.filter(
+        (m) => m.state?.name?.trim().toLowerCase() === targetState,
+      );
+      return filtered.length > 0 ? filtered : marketsList;
+    }
+    return marketsList;
+  }, [marketsList, userAuthInfo.isStateManager, userAuthInfo.stateName]);
+
   const filtersActive =
-    selectedDate !== DEFAULT_DATE || (isManagerOrAdmin && selectedMarket !== "all");
+    selectedDate !== DEFAULT_DATE || (showMarketFilter && selectedMarket !== "all");
 
   const resetFilters = () => {
     setSelectedDate(DEFAULT_DATE);
@@ -775,82 +944,119 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
           <>
             {/* Selected Date Summary Metric Cards (Shows exact selected date values or $0.00 / 0 if no record) */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-emerald-200/80 bg-emerald-50/90 dark:border-emerald-800/60 dark:bg-emerald-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-emerald-800/80 dark:text-emerald-200/80 flex items-center justify-between">
                   <span>Total Commission</span>
-                  <DollarSign className="w-4 h-4 text-emerald-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300">
+                    <DollarSign className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display text-emerald-600 dark:text-emerald-400">
+                <div className="mt-2 text-2xl font-bold font-display text-emerald-700 dark:text-emerald-300">
                   {formatCurrency(currentSelectedUserRow?.commission ?? 0)}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-[11px] text-emerald-800/70 dark:text-emerald-200/70 mt-1">
                   {currentSelectedUserRow ? `For ${selectedDate}` : "No sales on this date"}
                 </p>
               </Card>
 
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-sky-200/80 bg-sky-50/90 dark:border-sky-800/60 dark:bg-sky-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-sky-800/80 dark:text-sky-200/80 flex items-center justify-between">
                   <span>Boxes Sold</span>
-                  <Boxes className="w-4 h-4 text-blue-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-sky-500/15 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300">
+                    <Boxes className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display">
+                <div className="mt-2 text-2xl font-bold font-display text-sky-700 dark:text-sky-300">
                   {currentSelectedUserRow?.total_Box ?? 0}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
+                <p className="text-[11px] text-sky-800/70 dark:text-sky-200/70 mt-1">
                   Box Comm: {formatCurrency(currentSelectedUserRow?.box_Commission ?? 0)}
                 </p>
               </Card>
 
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-violet-200/80 bg-violet-50/90 dark:border-violet-800/60 dark:bg-violet-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-violet-800/80 dark:text-violet-200/80 flex items-center justify-between">
                   <span>Box Commission</span>
-                  <Wallet className="w-4 h-4 text-violet-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/15 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300">
+                    <Wallet className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display">
+                <div className="mt-2 text-2xl font-bold font-display text-violet-700 dark:text-violet-300">
                   {formatCurrency(currentSelectedUserRow?.box_Commission ?? 0)}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Base box payout</p>
+                <p className="text-[11px] text-violet-800/70 dark:text-violet-200/70 mt-1">
+                  Base box payout
+                </p>
               </Card>
 
-              <Card className="p-4 border bg-card/60 relative overflow-hidden">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground flex items-center justify-between">
+              <Card className="p-4 border border-amber-200/80 bg-amber-50/90 dark:border-amber-800/60 dark:bg-amber-950/35 relative overflow-hidden shadow-xs">
+                <div className="text-xs font-medium uppercase tracking-wider text-amber-800/80 dark:text-amber-200/80 flex items-center justify-between">
                   <span>Final After Deduction</span>
-                  <TrendingUp className="w-4 h-4 text-amber-500" />
+                  <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-500/15 text-amber-600 dark:bg-amber-500/20 dark:text-amber-300">
+                    <TrendingUp className="w-4 h-4" />
+                  </span>
                 </div>
-                <div className="mt-2 text-2xl font-bold font-display">
+                <div className="mt-2 text-2xl font-bold font-display text-amber-700 dark:text-amber-300">
                   {formatCurrency(
                     currentSelectedUserRow?.final_Commission_After_Deduction ??
+                      ((currentSelectedUserRow as Record<string, unknown> | null)
+                        ?.final_Commission as number | undefined) ??
                       currentSelectedUserRow?.commission ??
                       0,
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground mt-1">Net day earnings</p>
+                <p className="text-[11px] text-amber-800/70 dark:text-amber-200/70 mt-1">
+                  Net day earnings
+                </p>
               </Card>
             </div>
 
-            {/* Quick Available Dates Switcher Strip */}
-            {userRows.length > 0 && (
-              <div className="flex items-center gap-2 overflow-x-auto pb-1">
-                <span className="text-xs font-medium text-muted-foreground whitespace-nowrap">
-                  Available Dates:
-                </span>
-                <div className="flex gap-1.5 flex-nowrap">
-                  {userRows.map((r, idx) => {
-                    const rDate = `${r.year}-${String(r.month).padStart(2, "0")}-${String(r.day).padStart(2, "0")}`;
-                    const isSelected = rDate === selectedDate;
+            {/* Month-wise separate dropdowns (latest month first) */}
+            {availableDatesByMonth.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2.5 rounded-lg border bg-card/60 px-3.5 py-2.5 shadow-xs">
+                <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground whitespace-nowrap mr-1">
+                  <Calendar className="w-4 h-4 text-primary" />
+                  <span>Month wise available Dates:</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {availableDatesByMonth.map((group) => {
+                    const isActiveMonth = group.items.some((item) => item.date === selectedDate);
                     return (
-                      <button
-                        key={`${rDate}-${idx}`}
-                        type="button"
-                        onClick={() => setSelectedDate(rDate)}
-                        className={`px-3 py-1 rounded-full text-xs font-mono transition-all whitespace-nowrap border ${
-                          isSelected
-                            ? "bg-primary text-primary-foreground border-primary font-semibold shadow-xs"
-                            : "bg-background hover:bg-muted text-muted-foreground border-border"
-                        }`}
+                      <Select
+                        key={group.monthKey}
+                        value={isActiveMonth ? selectedDate : ""}
+                        onValueChange={(value) => {
+                          if (value) setSelectedDate(value);
+                        }}
                       >
-                        {rDate} ({formatCurrency(r.commission)})
-                      </button>
+                        <SelectTrigger
+                          className={`h-9 min-w-[185px] w-auto gap-2 bg-background text-xs font-medium transition-colors ${
+                            isActiveMonth
+                              ? "border-primary/60 ring-1 ring-primary/20 text-foreground"
+                              : "text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <SelectValue placeholder={`${group.label} (${group.items.length})`} />
+                        </SelectTrigger>
+                        <SelectContent className="max-h-72">
+                          <div className="flex items-center justify-between px-2 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground border-b mb-1">
+                            <span>{group.label}</span>
+                            <span className="font-normal normal-case">
+                              {group.items.length} {group.items.length === 1 ? "day" : "days"}
+                            </span>
+                          </div>
+                          {group.items.map((item) => (
+                            <SelectItem key={item.date} value={item.date} className="text-xs font-mono">
+                              <span className="inline-flex items-center gap-2">
+                                <span className="font-medium text-foreground">{item.date}</span>
+                                <span className="text-muted-foreground">
+                                  ({formatCurrency(item.commission)})
+                                </span>
+                              </span>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     );
                   })}
                 </div>
@@ -920,23 +1126,25 @@ export default function CommissionPage({ source = "legacy" }: { source?: Commiss
         />
       </div>
 
-      {/* Markets Dropdown Filter (Visible for Managers & Admins) */}
-      <div className="flex flex-col">
-        <span className="text-xs font-medium text-muted-foreground mb-1">Market</span>
-        <Select value={selectedMarket} onValueChange={handleMarketChange} disabled={marketsLoading}>
-          <SelectTrigger className="w-[190px] h-9">
-            <SelectValue placeholder={marketsLoading ? "Loading markets..." : "All Markets"} />
-          </SelectTrigger>
-          <SelectContent className="max-h-72">
-            <SelectItem value="all">All Markets</SelectItem>
-            {marketsList.map((m) => (
-              <SelectItem key={m.id} value={m.name}>
-                {m.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {/* Markets Dropdown Filter (Visible only for Admins & State Managers) */}
+      {showMarketFilter && (
+        <div className="flex flex-col">
+          <span className="text-xs font-medium text-muted-foreground mb-1">Market</span>
+          <Select value={selectedMarket} onValueChange={handleMarketChange} disabled={marketsLoading}>
+            <SelectTrigger className="w-[190px] h-9">
+              <SelectValue placeholder={marketsLoading ? "Loading markets..." : "All Markets"} />
+            </SelectTrigger>
+            <SelectContent className="max-h-72">
+              <SelectItem value="all">All Markets</SelectItem>
+              {visibleMarkets.map((m) => (
+                <SelectItem key={m.id} value={m.name}>
+                  {m.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
 
       <FilterReset active={filtersActive} onReset={resetFilters} />
     </div>
@@ -1122,48 +1330,80 @@ function UserCommissionDashboard({
     { label: "Box Commission", value: formatCurrency(row.box_Commission), icon: Wallet },
   ];
 
+  const record = row as Record<string, unknown>;
+  const getNumber = (key: string, fallbackKey?: string): number => {
+    const raw = record[key] ?? (fallbackKey ? record[fallbackKey] : undefined) ?? 0;
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+
   const dailyHidden = ["Activation / Retention (Bridge)", "Contest Earnings", "Write-ups / Chargebacks"];
+  const writeUpsValue = getNumber("write_Ups", "write_Ups_Chargebacks");
+  const finalCommissionValue =
+    row.final_Commission_After_Deduction ??
+    (record.final_Commission as number | undefined) ??
+    row.commission;
+
+  const uploadDateRaw = typeof record.upload_Date === "string" ? record.upload_Date.trim() : "";
+  const formattedUploadDate = uploadDateRaw ? uploadDateRaw.slice(0, 10) : "";
+
   const breakdown = [
-    { label: isDaily ? "Acc Sales" : "Acc Sales Units", value: isDaily ? formatCurrency(row.acc_Sales) : String(row.acc_Sales ?? 0), isCurrency: isDaily },
-    { label: "Acc Sales Commission", value: formatCurrency(isDaily ? row.acc_Commission : row.acc_Sales), isCurrency: true },
+    { label: "Acc Sales", value: formatCurrency(row.acc_Sales), isCurrency: true },
+    { label: "Acc Sales Commission", value: formatCurrency(row.acc_Commission ?? row.acc_Sales), isCurrency: true },
     {
       label: "Activation / Retention (Bridge)",
       value: formatCurrency(row.activation_Retention_Commission),
       isCurrency: true,
     },
+    { label: "95 Day Retention", value: String(getNumber("retention_95")), isCurrency: false },
+    { label: "Activation Bridge", value: formatCurrency(getNumber("activation_Bridge")), isCurrency: true },
     { label: "VAS Commission", value: formatCurrency(row.vaS_Commission), isCurrency: true },
-    { label: "HSI Units", value: String(row.hsi ?? 0), isCurrency: false },
+    { label: "HSI Units", value: String(getNumber("hsi")), isCurrency: false },
     { label: "HSI Commission", value: formatCurrency(row.hsI_Commission), isCurrency: true },
-    ...(row.affirm_Count !== undefined
-      ? [
-          { label: "Affirm Count", value: row.affirm_Count === null ? "—" : String(row.affirm_Count), isCurrency: false },
-          {
-            label: "Affirm Commission",
-            value: row.affirm_Commission === null || row.affirm_Commission === undefined ? "—" : formatCurrency(row.affirm_Commission),
-            isCurrency: true,
-          },
-        ]
-      : []),
+    { label: "PROMO10 Commission", value: formatCurrency(getNumber("promo10_Commission")), isCurrency: true },
+    { label: "Other Spiff", value: formatCurrency(getNumber("other_Spiff")), isCurrency: true },
+    {
+      label: "Affirm Count",
+      value: row.affirm_Count === null || row.affirm_Count === undefined ? "0" : String(row.affirm_Count),
+      isCurrency: false,
+    },
+    {
+      label: "Affirm Commission",
+      value: formatCurrency(getNumber("affirm_Commission")),
+      isCurrency: true,
+    },
     { label: "Contest Earnings", value: formatCurrency(row.contest), isCurrency: true },
     {
       label: "Write-ups / Chargebacks",
-      value: formatCurrency(row.write_Ups_Chargebacks),
+      value: formatCurrency(writeUpsValue),
       isCurrency: true,
-      negative: (row.write_Ups_Chargebacks ?? 0) > 0,
+      negative: writeUpsValue > 0,
     },
   ].filter((b) => !isDaily || !dailyHidden.includes(b.label));
 
   const mrc = MRC_KEYS.map((k) => ({
     label: `${k} MRC`,
-    value: Number((row as Record<string, unknown>)[`_${k}_MRC`] ?? 0),
-  })).filter((x) => x.value > 0);
+    value: getNumber(`mrc_${k}`, `_${k}_MRC`),
+  }));
 
   const web = WEB_KEYS.map((w) => ({
     label: w.label,
-    value: Number((row as Record<string, unknown>)[w.k] ?? 0),
-  })).filter((x) => x.value > 0);
+    value: getNumber(w.k, w.k === "l40" ? "upg_Lt40" : `upg_${w.label}`),
+  }));
+
+  const promoAndWebFlags = [
+    { label: "PROMO10", value: getNumber("promo10") },
+    { label: "40L1WEB", value: getNumber("web_40L1") },
+  ];
 
   const formattedRecordDate = `${row.year ?? 0}-${String(row.month ?? 0).padStart(2, "0")}-${String(row.day ?? 0).padStart(2, "0")}`;
+
+  const sectionCardClass =
+    "p-5 border border-slate-300/90 bg-slate-200/75 shadow-xs dark:border-slate-700/80 dark:bg-slate-800/70";
+  const nonZeroTierBadgeClass =
+    "rounded-lg border border-teal-400/80 bg-teal-100/90 px-3 py-1 text-xs font-mono font-semibold text-teal-800 shadow-xs dark:border-teal-500/60 dark:bg-teal-500/20 dark:text-teal-200";
+  const zeroTierBadgeClass =
+    "rounded-lg border border-slate-300/90 bg-white px-3 py-1 text-xs font-mono font-medium text-slate-600 dark:border-slate-700 dark:bg-slate-900/70 dark:text-slate-300";
 
   return (
     <div className="space-y-5">
@@ -1196,6 +1436,14 @@ function UserCommissionDashboard({
                 <span>
                   Date: <strong className="font-mono">{formattedRecordDate}</strong>
                 </span>
+                {formattedUploadDate && (
+                  <>
+                    <span>•</span>
+                    <span>
+                      Upload Date: <strong className="font-mono">{formattedUploadDate}</strong>
+                    </span>
+                  </>
+                )}
               </div>
             </div>
           </div>
@@ -1204,7 +1452,7 @@ function UserCommissionDashboard({
             <div className="text-right">
               <span className="text-xs text-muted-foreground block">Day Net Earnings</span>
               <span className="text-2xl font-black font-display text-primary">
-                {formatCurrency(row.final_Commission_After_Deduction ?? row.commission)}
+                {formatCurrency(finalCommissionValue)}
               </span>
             </div>
           </div>
@@ -1243,10 +1491,10 @@ function UserCommissionDashboard({
         </div>
       )}
 
-      {/* Two Columns: Commission Breakdown & MRC/Web Mix */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      {/* Two Columns: Commission Breakdown & Split Sales Mix Sections */}
+      <div className="grid gap-5 lg:grid-cols-2 items-start">
         {/* Left Column: Earnings Breakdown */}
-        <Card className="p-5 border">
+        <Card className={sectionCardClass}>
           <div className="flex items-center justify-between mb-3">
             <h2 className="font-display text-base font-semibold flex items-center gap-2">
               <ShoppingBag className="w-4 h-4 text-primary" />
@@ -1255,7 +1503,7 @@ function UserCommissionDashboard({
             <span className="text-xs text-muted-foreground font-mono">Day Breakdown</span>
           </div>
 
-          <div className="divide-y divide-border/60">
+          <div className="divide-y divide-slate-300/70 dark:divide-slate-700/70">
             {breakdown.map((b) => (
               <div key={b.label} className="flex items-center justify-between py-2 text-sm">
                 <span className="text-muted-foreground">{b.label}</span>
@@ -1271,69 +1519,77 @@ function UserCommissionDashboard({
           </div>
         </Card>
 
-        {/* Right Column: MRC & Web Mix */}
+        {/* Right Column: Three Separate Sections (MRC, Upgrade Sales, Promos) */}
         {!isDaily && (
-        <Card className="p-5 border space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold flex items-center gap-2">
-              <Layers className="w-4 h-4 text-primary" />
-              <span>MRC & Web Sales Mix</span>
-            </h2>
-            <span className="text-xs text-muted-foreground">Non-zero tiers</span>
-          </div>
-
-          <div className="space-y-4 pt-1">
-            <div>
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Monthly Recurring Charge (MRC)</span>
-                <span className="text-[11px] font-normal">
-                  {mrc.reduce((acc, m) => acc + m.value, 0)} total
-                </span>
+          <div className="space-y-4">
+            <Card className={`${sectionCardClass} space-y-3`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Monthly Recurring Charge (MRC)</span>
+                </h2>
+                <div className="flex items-center gap-2 text-xs text-muted-foreground whitespace-nowrap">
+                  <span>{mrc.reduce((acc, m) => acc + m.value, 0)} total</span>
+                  <span>•</span>
+                  <span>All tiers</span>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                {mrc.length === 0 ? (
-                  <span className="text-xs text-muted-foreground italic py-1">
-                    No MRC bucket sales for this date
+                {mrc.map((m) => (
+                  <span
+                    key={m.label}
+                    className={m.value > 0 ? nonZeroTierBadgeClass : zeroTierBadgeClass}
+                  >
+                    {m.label}: <strong>{m.value}</strong>
                   </span>
-                ) : (
-                  mrc.map((m) => (
-                    <span
-                      key={m.label}
-                      className="rounded-lg border border-primary/30 bg-primary/10 px-3 py-1 text-xs font-mono font-medium text-primary shadow-xs"
-                    >
-                      {m.label}: <strong>{m.value}</strong>
-                    </span>
-                  ))
-                )}
+                ))}
               </div>
-            </div>
+            </Card>
 
-            <div className="pt-2 border-t">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center justify-between">
-                <span>Web Sales Tiers</span>
-                <span className="text-[11px] font-normal">
+            <Card className={`${sectionCardClass} space-y-3`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Upgrade Sales</span>
+                </h2>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
                   {web.reduce((acc, w) => acc + w.value, 0)} total
                 </span>
               </div>
               <div className="flex flex-wrap gap-2">
-                {web.length === 0 ? (
-                  <span className="text-xs text-muted-foreground italic py-1">
-                    No Web tier sales for this date
+                {web.map((w) => (
+                  <span
+                    key={w.label}
+                    className={w.value > 0 ? nonZeroTierBadgeClass : zeroTierBadgeClass}
+                  >
+                    {w.label}: <strong>{w.value}</strong>
                   </span>
-                ) : (
-                  web.map((w) => (
-                    <span
-                      key={w.label}
-                      className="rounded-lg border bg-muted px-3 py-1 text-xs font-mono font-medium text-foreground"
-                    >
-                      {w.label}: <strong>{w.value}</strong>
-                    </span>
-                  ))
-                )}
+                ))}
               </div>
-            </div>
+            </Card>
+
+            <Card className={`${sectionCardClass} space-y-3`}>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-display text-base font-semibold flex items-center gap-2">
+                  <ShoppingBag className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                  <span>Promos</span>
+                </h2>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">
+                  {promoAndWebFlags.reduce((acc, item) => acc + item.value, 0)} total
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {promoAndWebFlags.map((item) => (
+                  <span
+                    key={item.label}
+                    className={item.value > 0 ? nonZeroTierBadgeClass : zeroTierBadgeClass}
+                  >
+                    {item.label}: <strong>{item.value}</strong>
+                  </span>
+                ))}
+              </div>
+            </Card>
           </div>
-        </Card>
         )}
       </div>
     </div>

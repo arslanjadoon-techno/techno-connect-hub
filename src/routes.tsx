@@ -92,6 +92,11 @@ import BulkUploadUtilitiesPage from "@/pages/portals/housing-leasing/BulkUploadU
 import RequestLeavePage from "@/pages/portals/leave-management/RequestLeave";
 import ApproveLeavePage from "@/pages/portals/leave-management/ApproveLeave";
 
+// ---------- Scheduling Portal ---------- //
+import MySchedulePage from "@/pages/portals/scheduling/MySchedulePage";
+import TeamSchedulePage from "@/pages/portals/scheduling/TeamSchedulePage";
+import UploadSchedulePage from "@/pages/portals/scheduling/UploadSchedulePage";
+
 // ---------- Surveillance Portal ---------- //
 import SurveillanceDashboardPage from "@/pages/portals/surveillance/SurveillanceDashboardPage";
 import ReportRequestsPage from "@/pages/portals/surveillance/ReportRequestsPage";
@@ -885,12 +890,30 @@ export function AppRoutes() {
           }
         />
 
-        {/* ---------- Upcoming Scheduling Portal ---------- */}
+        {/* ---------- Scheduling Portal ---------- */}
+        <Route path="/scheduling" element={<Navigate to="/scheduling/my-schedule" replace />} />
+        <Route path="/scheduling/dashboard" element={<Navigate to="/scheduling/my-schedule" replace />} />
         <Route
-          path="/scheduling/dashboard"
+          path="/scheduling/my-schedule"
           element={
             <PortalRouteGuard portalKey="scheduling">
-              <ComingSoon title="Scheduling Portal Dashboard" />
+              <MySchedulePage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/scheduling/team"
+          element={
+            <PortalRouteGuard portalKey="scheduling">
+              <TeamSchedulePage />
+            </PortalRouteGuard>
+          }
+        />
+        <Route
+          path="/scheduling/upload"
+          element={
+            <PortalRouteGuard portalKey="scheduling">
+              <UploadSchedulePage />
             </PortalRouteGuard>
           }
         />

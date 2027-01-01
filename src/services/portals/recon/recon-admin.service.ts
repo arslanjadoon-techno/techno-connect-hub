@@ -91,8 +91,8 @@ export class ReconAdminService {
     return Number(response.data) || 0;
   }
 
-  async deleteFileData(fileType: number, fromDate: string, toDate: string): Promise<string> {
-    const response = await this.http.delete<number>(`${RECON_API_PATHS.deleteFileData}?${new URLSearchParams({ fileType: String(fileType), fromDate, toDate })}`);
+  async deleteFileData(fileType: number, keys: string[]): Promise<string> {
+    const response = await this.http.delete<number>(RECON_API_PATHS.deleteFileData, { fileType, keys });
     return response.message;
   }
 
@@ -217,8 +217,8 @@ export class ReconAdminService {
     return response.data as ReconLock;
   }
 
-  async getReconManualVerifyMatch(fileTypeId: number, recordKey: string, days: number): Promise<ReconManualVerify[]> {
-    const response = await this.http.get<ReconManualVerify[]>(RECON_API_PATHS.getReconManualVerifyMatch, { fileTypeId, recordKey, days });
+  async getReconManualVerifyMatch(fileTypeId: number, recordKey: string, days: number, sourceId?: number): Promise<ReconManualVerify[]> {
+    const response = await this.http.get<ReconManualVerify[]>(RECON_API_PATHS.getReconManualVerifyMatch, { fileTypeId, recordKey, days, ...(sourceId ? { sourceId } : {}) });
     return Array.isArray(response.data) ? response.data : [];
   }
 

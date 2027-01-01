@@ -90,7 +90,9 @@ export interface CommissionPaginationParams {
   toDate: string;
   page?: number;
   pageSize?: number;
+  state?: string;
   market?: string;
+  district?: string;
   search?: string;
 }
 

@@ -201,7 +201,7 @@ export default function HousingOccupantsPage() {
       filteredOccupants.map((o) => ({
         house: unitNameById.get(o.unitId) ?? `Unit ${o.unitId}`,
         name: o.employeeName ?? `User #${o.userId}`,
-        email: o.employeeEmail ?? "",
+        email: o.employeePersonalEmail ?? "",
         empId: o.userId,
         phone: o.employeePhone ?? "",
         poc: o.pointOfContactName ?? "—",
@@ -214,7 +214,7 @@ export default function HousingOccupantsPage() {
       {
         house: "House",
         name: "Name",
-        email: "Email",
+        email: "Personal Email",
         empId: "Emp ID",
         phone: "Phone Number",
         poc: "POC",
@@ -644,7 +644,7 @@ export default function HousingOccupantsPage() {
                     <th className="whitespace-nowrap px-3 py-2">House</th>
                     <th className="px-3 py-2">Name</th>
                     <th className="px-3 py-2">Emp ID</th>
-                    <th className="px-3 py-2">Email</th>
+                    <th className="whitespace-nowrap px-3 py-2">Personal Email</th>
                     <th className="whitespace-nowrap px-3 py-2">Phone Number</th>
                     <th className="px-3 py-2">POC</th>
                     <th className="whitespace-nowrap px-3 py-2">Move In</th>
@@ -668,7 +668,7 @@ export default function HousingOccupantsPage() {
                             {o.employeeName ?? `User #${o.userId}`}
                           </td>
                           <td className="px-3 py-2">{o.userId}</td>
-                          <td className="px-3 py-2">{o.employeeEmail?.trim() || "—"}</td>
+                          <td className="px-3 py-2">{o.employeePersonalEmail?.trim() || "—"}</td>
                           <td className="whitespace-nowrap px-3 py-2">{o.employeePhone?.trim() || "—"}</td>
                           <td className="px-3 py-2">
                             <span className="text-sm">{o.pointOfContactName ?? ""}</span>

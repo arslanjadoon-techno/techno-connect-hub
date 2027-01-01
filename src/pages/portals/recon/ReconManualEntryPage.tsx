@@ -39,10 +39,11 @@ import {
 import { ReconDateRangePicker } from "./components/ReconDateRangePicker";
 import { MultiSelect } from "@/components/multi-select";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { ClipboardList, Download, FileSpreadsheet, Loader2, MoreHorizontal, Paperclip, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ReconAttachmentList, ReconAttachmentsDialog, attachmentKeys } from "./components/ReconAttachmentsDialog";
 import { toast } from "sonner";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ReconAccess, ReconPage, useReconAccess } from "./useReconAccess";
 import { useReconDateRange } from "./useReconDateRange";
 
@@ -113,7 +114,7 @@ export default function ReconManualEntryPage() {
   const [attachId, setAttachId] = useState<number | null>(null);
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [deleteAllOpen, setDeleteAllOpen] = useState(false);
-  const [deleteAllText, setDeleteAllText] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [deletingAll, setDeletingAll] = useState(false);
 
   useEffect(() => {
@@ -138,6 +139,7 @@ export default function ReconManualEntryPage() {
     if (!entryTypeId || !dateRange?.from) return;
     try {
       setLoading(true);
+      setSelectedIds([]);
       setRows(await reconAdminService.getManualEntries(Number(entryTypeId), formatApiDate(dateRange.from), formatApiDate(dateRange.to ?? dateRange.from)));
     } catch (error) {
       setRows([]);
@@ -215,11 +217,14 @@ export default function ReconManualEntryPage() {
     }
   };
 
+  const deleteRows = selectedIds.length ? filteredRows.filter((r) => selectedIds.includes(r.id)) : filteredRows;
+  const deleteFilters = selectedIds.length ? [["Selected", `${selectedIds.length} row(s) picked in the table`]] : [["Type", selectedType?.name ?? ""], ["Date", dateRange?.from ? `${formatApiDate(dateRange.from)} to ${formatApiDate(dateRange.to ?? dateRange.from)}` : ""], ["Market", marketFilter.join(", ")], ["Search", search.trim()]].filter(([, value]) => value);
+
   const handleDeleteAll = async () => {
     setDeletingAll(true);
     try {
-      await reconAdminService.deleteManualEntries(filteredRows.map((r) => r.id));
-      toast.success(`${filteredRows.length} entries deleted.`);
+      await reconAdminService.deleteManualEntries(deleteRows.map((r) => r.id));
+      toast.success(`${deleteRows.length} entries deleted.`);
       setDeleteAllOpen(false);
       await loadEntries();
     } catch (error) {
@@ -284,6 +289,7 @@ export default function ReconManualEntryPage() {
   };
 
   const columns: Column<ReconManualEntry>[] = [
+    ...(access.removeAll ? [{ key: "select", header: "", className: "w-8", accessor: (r: ReconManualEntry) => <Checkbox checked={selectedIds.includes(r.id)} onCheckedChange={(c) => setSelectedIds((p) => (c ? [...p, r.id] : p.filter((x) => x !== r.id)))} /> }] : []),
     ...fields.map((f) => ({
       key: f,
       header: labelOf(f),
@@ -355,8 +361,9 @@ export default function ReconManualEntryPage() {
               </DropdownMenuItem>}
             </DropdownMenuContent>
           </DropdownMenu>
-          {access.removeAll && <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteAllText(""); setDeleteAllOpen(true); }} disabled={filteredRows.length === 0}>
-            <Trash2 className="mr-1.5 h-4 w-4" /> Delete All ({filteredRows.length})
+          {selectedIds.length > 0 && <Button variant="outline" size="sm" onClick={() => setSelectedIds([])}><X className="mr-1.5 h-4 w-4" /> Clear ({selectedIds.length})</Button>}
+          {access.removeAll && <Button variant="outline" size="sm" className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive" onClick={() => { setDeleteAllOpen(true); }} disabled={deleteRows.length === 0}>
+            <Trash2 className="mr-1.5 h-4 w-4" /> {selectedIds.length ? `Delete selected (${deleteRows.length})` : `Delete All (${deleteRows.length})`}
           </Button>}
           {access.add && <Button size="sm" onClick={openAdd} disabled={!selectedType}>
             <Plus className="mr-1.5 h-4 w-4" /> Add Entry
@@ -392,6 +399,8 @@ export default function ReconManualEntryPage() {
         ) : (
           <DataTable<ReconManualEntry>
             rows={filteredRows}
+            onRowClick={access.removeAll ? (row) => setSelectedIds((p) => (p.includes(row.id) ? p.filter((x) => x !== row.id) : [...p, row.id])) : undefined}
+            rowClassName={(row) => (selectedIds.includes(row.id) ? "bg-primary/10 hover:bg-primary/15" : undefined)}
             columns={columns}
             hideSearch
             stickyHeader
@@ -473,20 +482,17 @@ export default function ReconManualEntryPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2 text-destructive">
-              <Trash2 className="h-5 w-5" /> Delete {filteredRows.length} {selectedType?.name} entries?
+              <Trash2 className="h-5 w-5" /> Delete {deleteRows.length} {selectedType?.name} entries?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {filteredRows.length === rows.length ? `All ${selectedType?.name} entries in the selected dates will be removed.` : `Only the ${filteredRows.length} rows shown by the current filter will be removed.`} This cannot be undone. Export Excel first if you need a backup.
+              <span className="font-bold text-foreground">{deleteRows.length} row(s)</span>{selectedIds.length ? "" : " matching these filters"} will be permanently deleted. This cannot be undone.
+              <span className="mt-2 block space-y-0.5">{deleteFilters.map(([label, value]) => <span key={label} className="block"><span className="font-medium text-foreground">{label}:</span> {value}</span>)}</span>
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <div className="space-y-1.5">
-            <p className="text-sm">Type <span className="rounded bg-muted px-1.5 py-0.5 font-mono font-semibold">DELETE</span> to confirm</p>
-            <Input value={deleteAllText} onChange={(e) => setDeleteAllText(e.target.value)} placeholder="DELETE" className="h-9" autoFocus />
-          </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deletingAll}>Cancel</AlertDialogCancel>
-            <Button variant="destructive" onClick={() => void handleDeleteAll()} disabled={deleteAllText !== "DELETE" || deletingAll}>
-              {deletingAll && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete {filteredRows.length}
+            <Button variant="destructive" onClick={() => void handleDeleteAll()} disabled={deletingAll}>
+              {deletingAll && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Delete {deleteRows.length}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
