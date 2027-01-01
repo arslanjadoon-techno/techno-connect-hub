@@ -112,7 +112,7 @@ export default function AddDevicesPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border/60 pb-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground mb-1">
-              <Link to="/ai-chat" className="hover:text-foreground transition-colors">
+              <Link to="/chat" className="hover:text-foreground transition-colors">
                 MIS
               </Link>
               <span>/</span>

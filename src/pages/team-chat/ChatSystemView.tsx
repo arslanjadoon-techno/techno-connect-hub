@@ -56,6 +56,7 @@ export default function ChatSystemView(props: Record<string, any>) {
     handleBlockUser,
     handleCancelComposerMode,
     handleClearChat,
+    handleCloseChat,
     handleCopyMessage,
     handleCreateGroup,
     importGroupMemberIds,
@@ -337,6 +338,7 @@ export default function ChatSystemView(props: Record<string, any>) {
                 onOpenMedia={() => navigate(`${CHAT_APP_BASE_PATH}/media`)}
                 onToggleGroupMute={handleToggleChatMute}
                 onClearChat={handleClearChat}
+                onCloseChat={handleCloseChat}
                 setInputValue={setInputValue}
                 setSelectedChat={setSelectedChat}
               />

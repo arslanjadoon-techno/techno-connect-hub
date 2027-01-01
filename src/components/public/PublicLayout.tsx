@@ -82,7 +82,7 @@ export default function PublicLayout({ children }: PublicLayoutProps) {
             {/* Login or Dashboard Button */}
             {user ? (
               <Button asChild size="sm" className="gap-1.5 text-xs sm:text-sm">
-                <Link to="/ai-chat">
+                <Link to="/chat">
                   <LayoutDashboard className="h-3.5 w-3.5" />
                   <span>Dashboard</span>
                 </Link>

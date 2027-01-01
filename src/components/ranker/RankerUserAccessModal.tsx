@@ -60,7 +60,7 @@ export function RankerUserAccessModal({ isOpen }: Props) {
           <Button
             type="button"
             variant="default"
-            onClick={() => navigate("/ai-chat")}
+            onClick={() => navigate("/chat")}
             className="w-full sm:w-auto text-xs font-semibold"
           >
             <ArrowLeft className="h-3.5 w-3.5 mr-1.5" />

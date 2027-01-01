@@ -182,6 +182,11 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
     setTypingUsersByChat,
   } = pageState;
 
+  const handleCloseChat = useCallback(() => {
+    setSelectedChat(null);
+    navigate(CHAT_APP_BASE_PATH);
+  }, [navigate, setSelectedChat]);
+
   useEffect(() => {
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -194,13 +199,12 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
       if (!isChatRoute || isChatHome) return;
 
       event.preventDefault();
-      setSelectedChat(null);
-      navigate(CHAT_APP_BASE_PATH);
+      handleCloseChat();
     };
 
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
-  }, [location.pathname, navigate, setSelectedChat]);
+  }, [handleCloseChat, location.pathname]);
 
   const { refreshSelectedChatMessages } = useChatMessageHistory({
     selectedChat,
@@ -623,6 +627,7 @@ export default function ChatSystem({ standalone = false, adminPage = false }) {
         handleBlockUser,
         handleCancelComposerMode,
         handleClearChat,
+        handleCloseChat,
         handleCopyMessage,
         handleCreateGroup,
         importGroupMemberIds,

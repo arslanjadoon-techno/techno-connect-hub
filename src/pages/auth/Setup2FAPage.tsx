@@ -69,7 +69,7 @@ export default function Setup2FAPage() {
         setSession(res.data.token, res.data.user, res.data.permissions ?? []);
         toast.success(res.message || "2FA verified — signed in successfully");
         setDone(true);
-        navigate("/ai-chat");
+        navigate("/chat");
         return;
       }
 

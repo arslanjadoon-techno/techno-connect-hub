@@ -1,4 +1,4 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import {
   LayoutDashboard,
@@ -53,6 +53,12 @@ import {
   Link2,
   Share2,
   Users,
+  MessageCircle,
+  Phone,
+  UsersRound,
+  Paperclip,
+  StickyNote,
+  Shield,
 } from "lucide-react";
 import { getSchedulingScope } from "@/services/portals/scheduling/types";
 import { canAccessAddDevices } from "@/lib/device-access";
@@ -70,21 +76,13 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/lib/auth";
 import { RECON_PAGE_URLS, useReconAccess } from "@/pages/portals/recon/useReconAccess";
-import { useTheme } from "@/lib/theme";
 import { hasOtpAccess, hasPortalAccess } from "@/lib/otp-access";
 import { LEASING_PAGE_PERMISSION_KEYS } from "@/lib/leasing-permissions";
 import { HOUSING_LEASING_PAGE_PERMISSION_KEYS } from "@/lib/housing-leasing-permissions";
-import SidebarRail from "@/pages/team-chat/sidebar/SidebarRail";
+import { getChatConversationsService } from "@/services/Team-chat/chat.service";
+import { getUnreadCount } from "@/pages/team-chat/chatHealper";
 import {
   getSurveillanceRole,
   canAccessSurveillanceDashboard,
@@ -95,9 +93,21 @@ import {
 } from "@/services/portals/surveillance/types";
 import { surveillanceService } from "@/services/portals/surveillance/surveillance.service";
 
-type SubItem = { title: string; url: string; icon?: any };
-type Item = { title: string; url: string; icon: any; children?: SubItem[] };
+type SubItem = { title: string; url: string; icon?: any; badge?: number };
+type Item = { title: string; url: string; icon: any; children?: SubItem[]; badge?: number };
 type Group = { title: string; icon: any; items: Item[] };
+
+// Temporarily hidden from the sidebar menu until AI Chat is implemented.
+// Set to true to restore the menu item without modifying routes or page code.
+const SHOW_AI_CHAT_MENU_ITEM = false;
+const TEAM_CHAT_GROUP_TITLE = "Team Chat";
+const TEAM_CHAT_SUBROUTE_PREFIXES = [
+  "/chat/groups",
+  "/chat/calls",
+  "/chat/media",
+  "/chat/notes",
+  "/chat/admin",
+];
 
 const topItems: Item[] = [
   { title: "AI Chat", url: "/ai-chat", icon: Sparkles },
@@ -437,8 +447,13 @@ function CollapsibleGroupItem({
     <SidebarMenuItem key={item.url}>
       <SidebarMenuButton asChild isActive={isActive(item.url)} size="sm">
         <Link to={item.url} onClick={handleLinkClick} className="flex items-center gap-2">
-          <item.icon className="h-4 w-4" />
-          <span>{item.title}</span>
+          <item.icon className="h-4 w-4 shrink-0" />
+          <span className="flex-1 truncate">{item.title}</span>
+          {typeof item.badge === "number" && item.badge > 0 && (
+            <span className="ml-auto min-w-4 rounded-full bg-destructive px-1 text-center text-[10px] font-medium leading-4 text-destructive-foreground">
+              {item.badge > 99 ? "99+" : item.badge}
+            </span>
+          )}
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -580,14 +595,17 @@ function formatRoleName(roleStr: string): string {
 export function AppSidebar() {
   const { state, isMobile, setOpenMobile } = useSidebar();
   const collapsed = state === "collapsed";
-  const { user: authUser, logout, permissions } = useAuth();
+  const { user: authUser, permissions } = useAuth();
   const reconAccess = useReconAccess();
-  const { theme, setTheme } = useTheme();
-  const navigate = useNavigate();
   const location = useLocation();
   const pathname = location.pathname;
   const [openGroup, setOpenGroup] = useState<string | null>(null);
-  const [teamChatOpen, setTeamChatOpen] = useState(() => pathname.startsWith("/chat"));
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
+
+  // Follow the active route whenever navigation changes so only the active group stays open.
+  useEffect(() => {
+    setOpenGroup(null);
+  }, [pathname]);
 
   // "Shared with me" (Surveillance requests shared from Validate & Assign)
   // only appears once something has actually been shared with this user -
@@ -609,11 +627,56 @@ export function AppSidebar() {
     };
   }, [authUser]);
 
-  const isActive = (p: string) => pathname === p || pathname.startsWith(p + "/");
+  useEffect(() => {
+    if (!authUser || !hasPortalAccess(authUser, "chat")) {
+      setChatUnreadCount(0);
+      return;
+    }
+
+    let cancelled = false;
+    const handleUnreadUpdate = (event: Event) => {
+      const value = Number((event as CustomEvent).detail);
+      if (Number.isFinite(value)) {
+        setChatUnreadCount(value);
+      }
+    };
+
+    window.addEventListener("chat:unread-count", handleUnreadUpdate);
+
+    getChatConversationsService()
+      .then((response) => {
+        if (cancelled) return;
+        const unreadCount = response.data.reduce((sum, row) => sum + getUnreadCount(row), 0);
+        setChatUnreadCount(unreadCount);
+      })
+      .catch(() => {
+        // Keep the existing unread count if the request fails.
+      });
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("chat:unread-count", handleUnreadUpdate);
+    };
+  }, [authUser]);
+
+  const isActive = (p: string) => {
+    if (p === "/chat") {
+      return (
+        (pathname === "/chat" || pathname.startsWith("/chat/")) &&
+        !TEAM_CHAT_SUBROUTE_PREFIXES.some(
+          (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+        )
+      );
+    }
+    return pathname === p || pathname.startsWith(p + "/");
+  };
   const groupActive = (g: Group) =>
-    g.items.some((i) => isActive(i.url) || (i.children?.some((c) => isActive(c.url)) ?? false)) ||
-    (g.title === "Surveillance" && pathname.startsWith("/surveillance/"));
-  // Accordion: only one group open at a time. `null` = follow the active route.
+    g.title === TEAM_CHAT_GROUP_TITLE
+      ? pathname === "/chat" || pathname.startsWith("/chat/")
+      : g.items.some((i) => isActive(i.url) || (i.children?.some((c) => isActive(c.url)) ?? false)) ||
+        (g.title === "Surveillance" && pathname.startsWith("/surveillance/"));
+  // Unified accordion: only one group (Team Chat or a portal) can be open at a time.
+  // `null` means follow the active route.
   const isGroupOpen = (g: Group) => (openGroup === null ? groupActive(g) : openGroup === g.title);
   const toggleGroup = (g: Group) => setOpenGroup(isGroupOpen(g) ? "" : g.title);
 
@@ -657,8 +720,34 @@ export function AppSidebar() {
       .toLowerCase()
       .replace(/[\s_-]/g, "");
 
+  const isChatAdmin = [...(user?.roles || []), user?.role].some(
+    (role) => String(role).toLowerCase() === "chatadmin",
+  );
+
+  const teamChatGroup: Group = {
+    title: TEAM_CHAT_GROUP_TITLE,
+    icon: MessagesSquare,
+    items: [
+      {
+        title: "Conversations",
+        url: "/chat",
+        icon: MessageCircle,
+        badge: chatUnreadCount,
+      },
+      { title: "Groups", url: "/chat/groups/new", icon: UsersRound },
+      { title: "Calls", url: "/chat/calls", icon: Phone },
+      { title: "Media", url: "/chat/media", icon: Paperclip },
+      { title: "Notes", url: "/chat/notes", icon: StickyNote },
+      ...(isChatAdmin ? [{ title: "Admin", url: "/chat/admin", icon: Shield }] : []),
+    ],
+  };
+
   const workspaceItems = [
-    ...topItems.filter((item) => item.url !== "/chat" || hasPortalAccess(user, "chat")),
+    ...topItems.filter((item) => {
+      if (item.url === "/ai-chat" && !SHOW_AI_CHAT_MENU_ITEM) return false;
+      if (item.url === "/chat" && !hasPortalAccess(user, "chat")) return false;
+      return true;
+    }),
     ...(sharedWithMeCount > 0
       ? [{ title: "Shared with me", url: SHARED_SURVEILLANCE_BASE, icon: Share2 }]
       : []),
@@ -938,55 +1027,35 @@ export function AppSidebar() {
         <SidebarGroup>
           {!collapsed && <SidebarGroupLabel>Workspace</SidebarGroupLabel>}
           <SidebarGroupContent>
-            <SidebarMenu>
-              {workspaceItems.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  {item.url === "/chat" ? (
-                    <SidebarMenuButton
-                      isActive={isActive(item.url)}
-                      tooltip={item.title}
-                      onClick={() => {
-                        if (!isActive(item.url)) {
-                          setTeamChatOpen(true);
-                          navigate(item.url);
-                          return;
-                        }
-                        setTeamChatOpen((open) => !open);
-                      }}
-                    >
-                      <item.icon className="h-4 w-4" />
-                      {!collapsed && <span className="flex-1">{item.title}</span>}
-                      {!collapsed &&
-                        (teamChatOpen ? (
-                          <ChevronUp className="h-4 w-4 opacity-70" />
-                        ) : (
-                          <ChevronDown className="h-4 w-4 opacity-70" />
-                        ))}
-                    </SidebarMenuButton>
-                  ) : (
+            {workspaceItems.map((item) =>
+              item.url === "/chat" ? (
+                <CollapsibleGroup
+                  key={item.title}
+                  group={teamChatGroup}
+                  collapsed={collapsed}
+                  isActive={isActive}
+                  active={groupActive(teamChatGroup)}
+                  open={isGroupOpen(teamChatGroup)}
+                  onToggle={() => toggleGroup(teamChatGroup)}
+                />
+              ) : (
+                <SidebarMenu key={item.title}>
+                  <SidebarMenuItem>
                     <SidebarMenuButton asChild isActive={isActive(item.url)} tooltip={item.title}>
-                      <Link to={item.url} className="flex items-center gap-2">
+                      <Link
+                        to={item.url}
+                        onClick={() => {
+                          if (isMobile) setOpenMobile(false);
+                        }}
+                        className="flex items-center gap-2"
+                      >
                         <item.icon className="h-4 w-4" />
                         {!collapsed && <span>{item.title}</span>}
                       </Link>
                     </SidebarMenuButton>
-                  )}
-                </SidebarMenuItem>
-              ))}
-            </SidebarMenu>
-            {location.pathname.startsWith("/chat") && teamChatOpen && (
-              <div className="mt-1 border-t border-sidebar-border/50 pt-1">
-                <SidebarRail
-                  embedded
-                  currentUser={user}
-                  currentUserName={user?.name || user?.email || "Current user"}
-                  onOpenCalls={() => navigate("/chat/calls")}
-                  onOpenMedia={() => navigate("/chat/media")}
-                  onOpenNotes={() => navigate("/chat/notes")}
-                  onCreateGroup={() => navigate("/chat/groups/new")}
-                  onTabSelect={() => navigate("/chat")}
-                />
-              </div>
+                  </SidebarMenuItem>
+                </SidebarMenu>
+              ),
             )}
           </SidebarGroupContent>
         </SidebarGroup>

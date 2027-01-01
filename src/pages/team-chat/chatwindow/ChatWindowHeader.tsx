@@ -65,6 +65,7 @@ export default function ChatWindowHeader(props: Record<string, any>) {
     messageSearchOpen,
     messageSearchTerm,
     onClearChat,
+    onCloseChat,
     onOpenAddMembers,
     onOpenChatMenu,
     onLeaveGroup,
@@ -383,6 +384,23 @@ export default function ChatWindowHeader(props: Record<string, any>) {
           }}
         >
           <MoreHorizontal />
+        </Button>
+
+        <Button
+          size="icon"
+          variant="ghost"
+          className={`h-9 w-9 shrink-0 ${messageSearchOpen ? "hidden sm:inline-flex" : "inline-flex"}`}
+          title={isGroup ? "Close group chat" : "Close conversation"}
+          aria-label={isGroup ? "Close group chat" : "Close conversation"}
+          onClick={() => {
+            if (onCloseChat) {
+              onCloseChat();
+            } else {
+              setSelectedChat?.(null);
+            }
+          }}
+        >
+          <X className="h-5 w-5" />
         </Button>
 
         {chatMenuOpen && (

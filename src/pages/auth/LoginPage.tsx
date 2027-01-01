@@ -30,7 +30,7 @@ export default function LoginPage() {
     : `linear-gradient(135deg, #f8fafc 0%, color-mix(in srgb, ${palette.primary} 4%, #f1f5fb) 50%, #e8effc 100%)`;
 
   useEffect(() => {
-    if (user) navigate("/ai-chat");
+    if (user) navigate("/chat");
   }, [user, navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -101,7 +101,7 @@ export default function LoginPage() {
       if (token && userData) {
         setSession(token, userData, data.permissions ?? []);
         toast.success(result.message || "Login successful.");
-        navigate("/ai-chat");
+        navigate("/chat");
         return;
       }
 
@@ -109,7 +109,7 @@ export default function LoginPage() {
       if (data.token) {
         setSession(data.token, data.user || {}, data.permissions ?? []);
         toast.success(result.message || "Login successful.");
-        navigate("/ai-chat");
+        navigate("/chat");
         return;
       }
 

@@ -22,8 +22,8 @@ export default function NotFoundInApp() {
         </p>
       </div>
       <Button asChild variant="outline" className="gap-2">
-        <Link to="/ai-chat">
-          <ArrowLeft className="h-4 w-4" /> Back to AI Chat
+        <Link to="/chat">
+          <ArrowLeft className="h-4 w-4" /> Back to Team Chat
         </Link>
       </Button>
     </div>

@@ -157,6 +157,10 @@ import RetentionActivationPage from "./pages/portals/reporting/retention-activat
 import ProfitabilityPage from "./pages/portals/reporting/profitability/page";
 import OtpApprovalPage from "@/pages/portals/otp/OtpApprovalPage";
 
+// Default landing page while AI Chat is temporarily hidden from navigation.
+const DEFAULT_LANDING_ROUTE = "/chat";
+const NO_CHAT_ACCESS_FALLBACK_ROUTE = "/settings";
+
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const token = peekValidAuthToken();
@@ -297,7 +301,7 @@ function UserManagementOnly({ children }: { children: ReactNode }) {
   } catch {
     /* ignore */
   }
-  if (!isAllowed) return <Navigate to="/ai-chat" replace />;
+  if (!isAllowed) return <Navigate to={DEFAULT_LANDING_ROUTE} replace />;
   return <>{children}</>;
 }
 
@@ -358,7 +362,12 @@ function PortalRouteGuard({ portalKey, children }: { portalKey: string; children
     /* ignore */
   }
 
-  if (!isAllowed) return <Navigate to="/ai-chat" replace />;
+  if (!isAllowed) {
+    // Avoid a redirect loop when a user does not have Team Chat portal access.
+    const fallbackRoute =
+      portalKey.toLowerCase() === "chat" ? NO_CHAT_ACCESS_FALLBACK_ROUTE : DEFAULT_LANDING_ROUTE;
+    return <Navigate to={fallbackRoute} replace />;
+  }
   return <>{children}</>;
 }
 
@@ -366,7 +375,7 @@ function PortalRouteGuard({ portalKey, children }: { portalKey: string; children
 function PermissionRouteGuard({ permKey, children }: { permKey: string; children: ReactNode }) {
   const entry = getStoredPermissions().find((p) => p.permissionKey === permKey);
   const isAllowed = (entry?.accessLevel ?? "hide") !== "hide";
-  if (!isAllowed) return <Navigate to="/ai-chat" replace />;
+  if (!isAllowed) return <Navigate to={DEFAULT_LANDING_ROUTE} replace />;
   return <>{children}</>;
 }
 
@@ -375,7 +384,7 @@ function OtpRouteGuard({ children }: { children: ReactNode }) {
   return hasOtpAccess(permissions, "manager", user) ? (
     <>{children}</>
   ) : (
-    <Navigate to="/ai-chat" replace />
+    <Navigate to={DEFAULT_LANDING_ROUTE} replace />
   );
 }
 
@@ -392,7 +401,7 @@ function RankerPortalGuard() {
 function AddDevicesRouteGuard({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   if (!canAccessAddDevices(user?.email)) {
-    return <Navigate to="/ai-chat" replace />;
+    return <Navigate to={DEFAULT_LANDING_ROUTE} replace />;
   }
   return <>{children}</>;
 }
@@ -415,7 +424,7 @@ export function AppRoutes() {
   return (
     <Routes>
       {/* ---------- Authentication ---------- */}
-      <Route path="/" element={<Navigate to="/ai-chat" replace />} />
+      <Route path="/" element={<Navigate to={DEFAULT_LANDING_ROUTE} replace />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<ResetPasswordPage />} />

@@ -110,6 +110,7 @@ interface ChatWindowProps {
   onOpenAddMembers?: () => void;
   onToggleGroupMute?: (...args: any[]) => any;
   onClearChat?: (...args: any[]) => any;
+  onCloseChat?: () => void;
   onTyping?: (typing: boolean) => void;
   typingUser?: boolean | string;
   setInputValue?: (value: string) => void;
@@ -225,6 +226,7 @@ export default function ChatWindow({
   onOpenChatMenu,
   onToggleGroupMute,
   onClearChat,
+  onCloseChat,
   onOpenAddMembers,
   onTyping,
   typingUser,
@@ -916,6 +918,7 @@ export default function ChatWindow({
           searchLoadMoreError,
           onLoadMoreSearchResults: loadMoreSearchResults,
           onClearChat,
+          onCloseChat,
           onOpenAddMembers,
           onOpenChatMenu,
           onLeaveGroup,

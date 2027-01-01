@@ -40,14 +40,14 @@ export default function Verify2FAPage() {
         if (res?.data?.token && res?.data?.user) {
           setSession(res.data.token, res.data.user, res.data.permissions ?? []);
           toast.success(res.message || "Signed in successfully");
-          navigate("/ai-chat");
+          navigate("/chat");
           return;
         }
       } else if (email) {
         const res = await authApi.twoFaLoginVerify(email, code.trim());
         setSession(res.data.token, res.data.user, (res.data as any).permissions ?? []);
         toast.success(res.message || "Signed in successfully");
-        navigate("/ai-chat");
+        navigate("/chat");
         return;
       } else {
         toast.error("Session expired. Please sign in again.");
