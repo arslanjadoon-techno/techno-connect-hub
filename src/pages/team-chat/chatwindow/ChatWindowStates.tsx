@@ -12,7 +12,7 @@ interface ChatItem {
 }
 export function EmptyChatState() {
   return (
-    <div className="flex h-full items-center justify-center bg-gradient-to-b from-muted/10 via-background to-background px-6 py-8">
+    <div className="flex h-full items-center justify-center bg-[#f7f5f3] px-6 py-8">
       <div className="w-full max-w-md rounded-2xl border border-border/70 bg-card/80 px-6 py-10 text-center shadow-sm backdrop-blur">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
           <MessageCircle className="h-6 w-6" />
